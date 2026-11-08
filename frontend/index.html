@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="UTF-8" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>OpenTutor</title>
+		<script>
+			// Applied before the first paint, so the theme never flashes.
+			// The stored preference wins over the system setting; when it is
+			// "system" (or absent) the operating system decides.
+			(() => {
+				const STORAGE_KEY = 'opentutor.appearance.theme';
+				const stored = (() => {
+					try {
+						return window.localStorage.getItem(STORAGE_KEY);
+					} catch {
+						return null;
+					}
+				})();
+				const preference =
+					stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'system';
+				const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+				const apply = () =>
+					document.documentElement.classList.toggle(
+						'dark',
+						preference === 'dark' || (preference === 'system' && systemDark.matches),
+					);
+				apply();
+				systemDark.addEventListener('change', apply);
+			})();
+		</script>
+	</head>
+	<body>
+		<div id="root"></div>
+		<script type="module" src="/src/main.tsx"></script>
+	</body>
+</html>
