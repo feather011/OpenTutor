@@ -1,46 +1,77 @@
 ---
 name: code-review
-description: "Review the changes since a fixed point (commit, branch, tag, or merge-base) along two axes: Standards (does the code follow this repo's documented coding standards?) and Spec (does the code match what the originating issue/spec asked for?). Runs both reviews in parallel sub-agents and reports them side by side. Use when the user wants to review a branch, a PR, work-in-progress changes, or asks to \"review since X\"."
+description: "Review the current change set — committed, staged, unstaged and untracked files — along two axes: Standards (does the code follow this repo's documented coding standards?) and Spec (does the code match the originating issue/spec, including OpenSpec changes?). Runs both reviews in parallel sub-agents and reports them side by side. Use when the user wants to review a branch, a PR, work-in-progress changes, or asks to \"review since X\"."
 ---
 
-Two-axis review of the diff between `HEAD` and a fixed point the user supplies:
+Two-axis review of the current change set:
 
 - **Standards**: does the code conform to this repo's documented coding standards?
 - **Spec**: does the code faithfully implement the originating issue / spec?
 
+The change set is everything that differs from the baseline: commits since the baseline, staged changes, unstaged changes, and untracked files. A `git diff` alone is not enough — untracked files never appear in it.
+
 Both axes run as **parallel sub-agents** so they don't pollute each other's context, then this skill aggregates their findings. Start every sub-agent with a fresh context window.
 
-The issue tracker should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
+The issue tracker conventions are in `docs/agents/issue-tracker.md`. Read that file when a finding depends on a ticket. Specifications and design belong to OpenSpec under `openspec/changes/<change>/`; do not expect them in `.scratch/`.
+
+## OpenTutor defaults
+
+This project-local skill is OpenTutor's default review method. A user-level skill with the same name may exist; prefer this project version.
+
+- Specs live under `openspec/changes/<change>/`.
+- Reviewing uncommitted work is normal here; never require a commit before starting.
 
 ## Process
 
-### 1. Pin the fixed point
+### 1. Define the change set
 
-Whatever the user said is the fixed point (a commit SHA, branch name, tag, `main`, `HEAD~5`, etc.). If they didn't specify one, ask for it.
+**Baseline.** If the user supplied a fixed point (commit SHA, branch, tag, `main`, `HEAD~5`, etc.), use it. Otherwise use `HEAD`: the review then covers the working tree since the last commit, which is the common case in this repo. Do not block on asking for a baseline when the user has already described the change.
 
-Capture the diff command once: `git diff <fixed-point>...HEAD` (three-dot, so the comparison is against the merge-base). Also note the list of commits via `git log <fixed-point>..HEAD --oneline`.
+Collect all four parts:
 
-Before going further, confirm the fixed point resolves (`git rev-parse <fixed-point>`) and the diff is non-empty. A bad ref or empty diff should fail here, not inside two parallel sub-agents.
+| Part | Command |
+| --- | --- |
+| Committed since baseline | `git diff <baseline>...HEAD` |
+| Staged | `git diff --cached` |
+| Unstaged | `git diff` |
+| Untracked | `git ls-files --others --exclude-standard` |
+
+- Confirm the baseline resolves: `git rev-parse <baseline>`.
+- List commits: `git log <baseline>..HEAD --oneline`.
+- Read every untracked implementation file in full; it has no diff to review. Read untracked `openspec/` specs for the Spec axis.
+- Treat files under `openspec/` and `.scratch/` as specification and evidence inputs, not implementation. Use them for the Spec axis; review them as code only when the user asks to review those records.
+- Ignore generated and ignored artifacts (they are already excluded by `--exclude-standard`).
+- If the four parts are empty, or contain only `openspec/` and `.scratch/` records, stop and say there is nothing to review before spawning sub-agents.
+
+Build one change-set manifest from these parts — the commands, the commit list and the untracked file list — and pass it to both sub-agents.
 
 ### 2. Identify the spec source
 
 Look for the originating spec, in this order:
 
-1. Issue references in the commit messages (`#123`, `Closes #45`, GitLab `!67`, etc.), fetched via the workflow in the tracker doc.
-2. A path the user passed as an argument.
-3. A spec file under `docs/`, `specs/`, or `.scratch/` matching the branch name or feature.
-4. If nothing is found, ask the user where the spec is. If they say there isn't one, the **Spec** sub-agent will skip and report "no spec available".
+1. A path the user passed as an argument.
+2. An OpenSpec change under `openspec/changes/<change>/`: read `proposal.md`, `design.md`, `tasks.md`, and every `specs/**/spec.md`. Match the change by explicit name, branch name, or the change whose files appear in the change set.
+3. Issue references in the commit messages (`#123`, `Closes #45`, GitLab `!67`, etc.), fetched via the workflow in the tracker doc.
+4. A spec file under `docs/`, `specs/`, or `.scratch/` matching the branch name or feature.
+5. If nothing is found, ask the user where the spec is. If they say there isn't one, the **Spec** sub-agent will skip and report "no spec available".
 
 ### 3. Identify the standards sources
 
-Search the repo for every file that documents how code should be written. When `CODING_STANDARDS.md` or `CONTRIBUTING.md` exists, it must be on the list.
+Search the repo for every file that documents how code should be written. When present, these must be on the list:
+
+- `CLAUDE.md` and any nested `CLAUDE.md` / `AGENTS.md`.
+- `docs/engineering/` (project-specific practices such as test commands).
+- `CODING_STANDARDS.md` and `CONTRIBUTING.md`.
+- Linter, formatter and type-checker configs.
+
+Report only what tooling does not already enforce.
 
 On top of whatever the repo documents, the Standards axis always carries the **smell baseline** below: a fixed set of Fowler code smells (_Refactoring_, ch.3) that applies even when a repo documents nothing. Two rules bind it:
 
 - **The repo overrides.** A documented repo standard always wins; where it endorses something the baseline would flag, suppress the smell.
 - **Always a judgement call.** Each smell is a labelled heuristic ("possible Feature Envy"), never a hard violation. Like any standard here, skip anything tooling already enforces.
 
-Each smell reads *what it is* → *how to fix*; match it against the diff:
+Each smell reads *what it is* → *how to fix*; match it against the change set:
 
 - **Mysterious Name**: a function, variable, or type whose name doesn't reveal what it does or holds. → rename it; if no honest name comes, the design's murky.
 - **Duplicated Code**: the same logic shape appears in more than one hunk or file in the change. → extract the shared shape, call it from both.
@@ -61,15 +92,15 @@ Issue both sub-agent calls together, in the foreground, and aggregate the report
 
 **Standards sub-agent prompt** should include:
 
-- The full diff command and commit list.
+- The change-set manifest from step 1: the baseline, the four git commands, the commit list, and the full list of untracked files. Tell the sub-agent to read untracked files directly — `git diff` will not show them.
 - The list of standards-source files you found in step 3, **plus the smell baseline from step 3** pasted in full (the sub-agent has no other access to it).
-- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Under 400 words."
+- The brief: "Report, per file where relevant, (a) every place the change set violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the affected code. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Under 400 words."
 
 **Spec sub-agent prompt** should include:
 
-- The diff command and commit list.
-- The path or fetched contents of the spec.
-- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding. Under 400 words."
+- The change-set manifest from step 1, including untracked files.
+- The path or fetched contents of the spec. For an OpenSpec change, include `proposal.md`, `design.md`, `tasks.md` and the relevant `specs/**/spec.md`.
+- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the change set that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding. Under 400 words."
 
 If the spec is missing, skip the Spec sub-agent and note this in the final report.
 
