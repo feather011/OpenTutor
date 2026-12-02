@@ -4,9 +4,10 @@
 		"target": "es2023",
 		"lib": ["ES2023", "DOM"],
 		"module": "esnext",
-		"types": ["vite/client", "vite-plugin-svgr/client"],
+		"types": ["vite/client", "vite-plugin-svgr/client", "node"],
 		"skipLibCheck": true,
 		"ignoreDeprecations": "6.0",
+		"resolveJsonModule": true,
 
 		/* Bundler mode */
 		"moduleResolution": "bundler",

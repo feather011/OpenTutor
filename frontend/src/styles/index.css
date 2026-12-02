@@ -45,10 +45,10 @@ svg.lucide {
 	color-scheme: light;
 
 	/* Base surfaces */
-	--text: #6b6f76;
-	--text-h: #18191c;
-	--bg: #f4f5f6;
-	--border: oklch(0.84 0 0); /* 1.64:1 on white — visible without reading as a wireframe */
+	--text: #526171;
+	--text-h: #18212b;
+	--bg: #fafaf8;
+	--border: #dcd9cf; /* visible without reading as a wireframe */
 	--code-bg: #f1f2f4;
 	--accent: rgba(24, 25, 28, 0.05);
 	--accent-bg: rgba(24, 25, 28, 0.06);
@@ -68,23 +68,23 @@ svg.lucide {
 	}
 
 	/* shadcn semantic tokens */
-	--background: oklch(1 0 0);
-	--foreground: #18191c;
+	--background: #ffffff;
+	--foreground: #18212b;
 
-	--card: oklch(1 0 0);
+	--card: #ffffff;
 	--card-foreground: oklch(0.145 0 0);
 
 	--popover: oklch(1 0 0);
 	--popover-foreground: oklch(0.145 0 0);
 
-	--primary: #18191c;
-	--primary-foreground: oklch(0.985 0 0);
+	--primary: #244f79;
+	--primary-foreground: #ffffff;
 
-	--secondary: #f7f8f9;
-	--secondary-foreground: oklch(0.205 0 0);
+	--secondary: #f3f1ea;
+	--secondary-foreground: #18212b;
 
-	--muted: #f7f8f9;
-	--muted-foreground: #6b6f76;
+	--muted: #f4f2ec;
+	--muted-foreground: #526171;
 
 	--accent-foreground: oklch(0.205 0 0);
 
@@ -111,10 +111,14 @@ svg.lucide {
 	--sidebar-ring: oklch(0.708 0 0);
 
 	/* App-level tokens */
-	--text-secondary: #41454b;
-	--text-tertiary: #6b7078; /* 4.82:1 on the sidebar surface — meets AA for small text */
-	--text-data: #8e939a;
-	--surface-muted: #f1f2f4;
+	--text-secondary: #3c4a58;
+	--text-tertiary: #526171; /* meets AA for small text on the sidebar surface */
+	--text-data: #7a8794;
+	--surface-muted: #f3f1ea;
+	--reading-text: #18212b;
+	--reading-muted: #526171;
+	--reading-highlight: #fff2c2;
+	--reading-highlight-foreground: #18212b;
 	--row-hover: rgba(24, 25, 28, 0.02);
 	--panel-shadow: 0 1px 2px rgba(24, 25, 28, 0.05), 0 18px 40px -30px rgba(24, 25, 28, 0.28);
 	--tab-shadow: 0 1px 2px rgba(24, 25, 28, 0.07);
@@ -122,7 +126,7 @@ svg.lucide {
 
 @theme inline {
 	--font-heading: var(--font-sans);
-	--font-sans: 'Geist Variable', sans-serif;
+	--font-sans: 'Geist Variable', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
 	--font-mono: 'Geist Mono Variable', ui-monospace, monospace;
 	--color-canvas: var(--bg); /* → bg-canvas (app base; panels float on it) */
 	/* Menu-item inset, tied to the corner radius: a rounder item eats more
@@ -185,8 +189,8 @@ svg.lucide {
 	--card-foreground: oklch(0.985 0 0);
 	--popover: #16171d;
 	--popover-foreground: oklch(0.985 0 0);
-	--primary: oklch(0.922 0 0);
-	--primary-foreground: oklch(0.205 0 0);
+	--primary: #8ab4d9;
+	--primary-foreground: #10202e;
 	--secondary: #1e2027;
 	--secondary-foreground: oklch(0.985 0 0);
 	--muted: #1e2027;
@@ -211,10 +215,14 @@ svg.lucide {
 	--sidebar-border: transparent;
 	--sidebar-ring: oklch(0.556 0 0);
 
-	--text-secondary: #c3c7cd;
-	--text-tertiary: #868b93;
+	--text-secondary: #c3cbd6;
+	--text-tertiary: #9aa6b4;
 	--text-data: #8b9099;
 	--surface-muted: #24262d;
+	--reading-text: #e8edf3;
+	--reading-muted: #aab6c4;
+	--reading-highlight: #4a3f1f;
+	--reading-highlight-foreground: #fff4d6;
 	--row-hover: rgba(255, 255, 255, 0.04);
 	--panel-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 18px 40px -30px rgba(0, 0, 0, 0.8);
 	--tab-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);

@@ -1,13 +1,18 @@
 import { cjk } from '@streamdown/cjk';
 import { code } from '@streamdown/code';
-import { math } from '@streamdown/math';
+import { createMathPlugin } from '@streamdown/math';
 import { mermaid } from '@streamdown/mermaid';
 import * as React from 'react';
 import { Streamdown } from 'streamdown';
 
 import { cn } from '@/lib/utils';
 
-const DEFAULT_PLUGINS = { code, math, cjk, mermaid };
+const DEFAULT_PLUGINS = {
+	code,
+	math: createMathPlugin({ singleDollarTextMath: true }),
+	cjk,
+	mermaid,
+};
 
 function Markdown({
 	className,

@@ -9,6 +9,11 @@ dist
 dist-ssr
 *.local
 
+# Playwright 端到端测试产物
+test-results
+playwright-report
+blob-report
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

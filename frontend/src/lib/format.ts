@@ -120,9 +120,4 @@ export function greetingFor(date: Date = new Date()): string {
 }
 
 /** 今天对应的日期键（YYYY-MM-DD）。 */
-export function todayKey(now: Date = new Date()): string {
-	const year = now.getFullYear();
-	const month = `${now.getMonth() + 1}`.padStart(2, '0');
-	const day = `${now.getDate()}`.padStart(2, '0');
-	return `${year}-${month}-${day}`;
-}
+export { todayKey } from '@/lib/calendar-date';
