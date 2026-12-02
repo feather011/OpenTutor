@@ -14,10 +14,19 @@ HTTP 状态码按错误种类区分，调用方不需要解析 message 就能判
 | code | 状态码 | 含义 |
 | --- | --- | --- |
 | `authentication_required` | 401 | 缺少或无法识别用户身份 |
+| `invalid_credentials` | 401 | 提交的账号或密码不正确 |
+| `csrf_rejected` | 403 | 写请求的来源不在受信列表（仅配置受信来源时出现） |
 | `not_found` | 404 | 资源不存在（或不属于当前用户） |
 | `invalid_input` | 422 | 请求体/查询参数不满足约束 |
+| `conflict` | 409 | 目标当前状态不允许该操作（例如重复提交已完成的评估） |
 | `method_not_allowed` | 405 | 路由存在但方法不匹配 |
 | `internal_error` | 500 | 未预期的服务端错误 |
+
+`authentication_required` 与 `invalid_credentials` 都是 401，但**产品动作不同**：前者是
+"你还没登录，去登录页"，后者是"密码错了，就地重试"。客户端按 `code` 分流，不靠 message。
+
+`WWW-Authenticate` 只挂在 **401** 上：404 / 422 / 500 一律不带，否则客户端与监控看到
+422 却带着认证质询会误判。
 
 对应 spec：Business errors use one response contract。
 """
@@ -34,9 +43,12 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 __all__ = [
+    "AUTH_CHALLENGE",
     "ApiError",
     "AuthenticationRequired",
+    "Conflict",
     "ErrorCode",
+    "InvalidCredentials",
     "InvalidInput",
     "ResourceNotFound",
     "error_body",
@@ -45,13 +57,19 @@ __all__ = [
 
 logger = logging.getLogger("opentutor.api")
 
+#: 401 响应携带的认证质询。会话认证不是已注册的 HTTP 认证方案，因此用自定义 scheme。
+AUTH_CHALLENGE = 'Session realm="opentutor"'
+
 
 class ErrorCode:
     """错误码常量。"""
 
     AUTHENTICATION_REQUIRED = "authentication_required"
+    INVALID_CREDENTIALS = "invalid_credentials"
+    CSRF_REJECTED = "csrf_rejected"
     NOT_FOUND = "not_found"
     INVALID_INPUT = "invalid_input"
+    CONFLICT = "conflict"
     METHOD_NOT_ALLOWED = "method_not_allowed"
     HTTP_ERROR = "http_error"
     INTERNAL_ERROR = "internal_error"
@@ -90,6 +108,17 @@ class AuthenticationRequired(ApiError):
     code = ErrorCode.AUTHENTICATION_REQUIRED
 
 
+class InvalidCredentials(ApiError):
+    """提交的账号或密码不正确。
+
+    与 `AuthenticationRequired` 同为 401，但产品动作不同：这是"密码错了，就地重试"，
+    而不是"你还没登录"。文案对"账号不存在"与"密码错误"完全一致，避免账号枚举。
+    """
+
+    status_code = 401
+    code = ErrorCode.INVALID_CREDENTIALS
+
+
 class ResourceNotFound(ApiError):
     """目标资源不存在，或不属于当前用户。"""
 
@@ -104,6 +133,17 @@ class InvalidInput(ApiError):
     code = ErrorCode.INVALID_INPUT
 
 
+class Conflict(ApiError):
+    """目标当前状态不允许该操作。
+
+    典型场景：向已提交的评估重复提交，或编辑已完成的评估。它不同于 422——
+    请求本身没写错，错的是"现在不能这么做"。
+    """
+
+    status_code = 409
+    code = ErrorCode.CONFLICT
+
+
 def error_body(code: str, message: str, details: Any = None) -> dict[str, Any]:
     """构造统一错误响应体。"""
     body: dict[str, Any] = {"code": code, "message": message}
@@ -112,19 +152,36 @@ def error_body(code: str, message: str, details: Any = None) -> dict[str, Any]:
     return body
 
 
+#: 校验错误里只保留定位问题所必需的三项。
+#:
+#: `input` 会原样回显请求体——登录请求里就有明文密码；而且非 JSON 请求体
+#: （form / text）时它是 `bytes`，`json.dumps` 序列化失败会把 422 变成 500。
+#: `ctx` 可能含无法序列化的异常对象，`url` 是 pydantic 的文档链接，都不需要。
+_KEPT_VALIDATION_KEYS = ("type", "loc", "msg")
+
+
 def _sanitize_validation_errors(errors: Sequence[Any]) -> list[dict[str, Any]]:
     """把 pydantic 的校验错误压平成可 JSON 序列化的结构。
 
-    `ctx` 里可能带 ValueError 实例，无法直接序列化，因此丢弃；`loc` 元组转成列表。
+    只保留 `type` / `loc` / `msg`：丢弃 `input`（回显原始请求体，可能含密码）
+    与 `ctx`（可能带无法序列化的异常对象）。`loc` 元组转成列表。
     """
     sanitized: list[dict[str, Any]] = []
     for error in errors:
-        item = {key: value for key, value in dict(error).items() if key != "ctx"}
-        loc = item.get("loc")
+        source = dict(error)
+        entry: dict[str, Any] = {key: source[key] for key in _KEPT_VALIDATION_KEYS if key in source}
+        loc = entry.get("loc")
         if isinstance(loc, tuple):
-            item["loc"] = list(loc)
-        sanitized.append(item)
+            entry["loc"] = list(loc)
+        sanitized.append(entry)
     return sanitized
+
+
+def _auth_challenge_headers(status_code: int) -> dict[str, str] | None:
+    """401 才带 `WWW-Authenticate`；其余状态码一律不带。"""
+    if status_code == 401:
+        return {"WWW-Authenticate": AUTH_CHALLENGE}
+    return None
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -136,6 +193,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=exc.status_code,
             content=error_body(exc.code, exc.message, exc.details),
+            headers=_auth_challenge_headers(exc.status_code),
         )
 
     @app.exception_handler(RequestValidationError)
@@ -160,10 +218,13 @@ def register_exception_handlers(app: FastAPI) -> None:
             422: ErrorCode.INVALID_INPUT,
         }.get(exc.status_code, ErrorCode.HTTP_ERROR)
         detail = exc.detail if isinstance(exc.detail, str) else "请求无法处理"
+        headers = dict(getattr(exc, "headers", None) or {})
+        if exc.status_code == 401:
+            headers.setdefault("WWW-Authenticate", AUTH_CHALLENGE)
         return JSONResponse(
             status_code=exc.status_code,
             content=error_body(code, detail),
-            headers=getattr(exc, "headers", None),
+            headers=headers or None,
         )
 
     @app.exception_handler(Exception)

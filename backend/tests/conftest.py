@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.app import create_app
 from app.core.config import DEFAULT_DATABASE_URL, Settings
+from app.core.identity import IdentityResolver, build_identity_resolver
 from app.db.session import Database, create_database
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
@@ -139,9 +140,20 @@ def migrated_database_url(tmp_path: Path, make_alembic_config: Callable[[str], C
 
 
 @pytest.fixture
-def app(settings: Settings) -> FastAPI:
+def header_identity_resolver() -> IdentityResolver:
+    """业务 API 测试使用的**开发身份**解析器（`X-User-ID` 请求头）。
+
+    默认身份模式是 `session`，它要求携带服务端会话；业务 API 的用例在一个个请求上
+    声明"我是谁"远比逐个用例去登录要直接，因此这些用例显式装配 header 模式。
+    session 模式自身的语义由 `tests/test_identity.py` 按模式单独覆盖，不靠这里兜。
+    """
+    return build_identity_resolver("header")
+
+
+@pytest.fixture
+def app(settings: Settings, header_identity_resolver: IdentityResolver) -> FastAPI:
     """被测根应用。"""
-    return create_app(settings)
+    return create_app(settings, identity_resolver=header_identity_resolver)
 
 
 @pytest.fixture
@@ -168,9 +180,11 @@ def migrated_settings(migrated_database_url: str) -> Settings:
 
 
 @pytest.fixture
-def migrated_app(migrated_settings: Settings) -> FastAPI:
-    """连接已迁移数据库的被测应用。"""
-    return create_app(migrated_settings)
+def migrated_app(
+    migrated_settings: Settings, header_identity_resolver: IdentityResolver
+) -> FastAPI:
+    """连接已迁移数据库的被测应用（开发身份解析器，见 `header_identity_resolver`）。"""
+    return create_app(migrated_settings, identity_resolver=header_identity_resolver)
 
 
 @pytest.fixture

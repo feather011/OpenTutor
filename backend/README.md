@@ -11,7 +11,7 @@ Agent Runtime 将来会以子应用的形式挂载到根应用上，但业务逻
 
 - 独立的 FastAPI 根应用，全部业务路由注册在它上面，前缀 `/api`；
 - 统一的运行时配置（环境变量 + 默认值，非法值启动即报错）；
-- 统一的用户身份解析依赖（`X-User-ID`，缺失即拒绝，无默认兜底用户）；
+- 统一且**可注入**的身份解析依赖（默认取自已验证的服务端会话；`X-User-ID` 是默认关闭的开发开关，缺失一律拒绝、无默认兜底用户）；
 - 统一的错误响应契约（`{"code", "message"}` + 可选 `details`）；
 - `GET /api/health` 健康检查（组件探针注册表）；
 - 离线可运行的 pytest 测试装置。
@@ -29,18 +29,20 @@ Agent Runtime 将来会以子应用的形式挂载到根应用上，但业务逻
 
 - `learning_projects` 业务表（迁移 `0002_learning_projects`）：归属用户非空并建索引，
   **不保存任何关系 id 列表**；
-- 业务服务层 `app/domain/projects.py`：创建、列表（支持按状态过滤）、按 id 取回、更新，
+- 业务服务层 `app/domain/projects.py`：创建、列表（支持按状态过滤）、按 id 取回、更新、删除，
   业务规则不依赖 HTTP，也不依赖 ORM；
 - 关系派生的**唯一**入口 `app/domain/project_relations.py`，并用 `relationsAvailability`
   （**对象**，按关系类型逐项给出 `available` / `unavailable`）区分"确实没有关系"与
   "关系尚未持久化"；
-- 业务路由 `app/api/projects.py`：`POST/GET /api/projects`、`GET/PATCH /api/projects/{id}`
-  （**不提供 `DELETE`**：规格未要求删除）；
+- 业务路由 `app/api/projects.py`：`POST/GET /api/projects`、`GET/PATCH/DELETE /api/projects/{id}`
+  （删除只删项目与它的项目关联，**关联的资源本身保留**）；
 - 进度是派生值：`percent = 0`、`basis = "estimated"`、`evidenceCount = 0`，
   摘要描述"目前没有学习证据"、不依赖创建时间；`updatedAt` **微秒级**严格递增
   （保证范围是顺序更新，两次顺序更新在毫秒精度下可能显示相同）。
 
-尚未具备（属于后续分组）：资源与知识结构表、评估与证据表、前端真实 API 接入。
+已具备：资源、学习任务、知识结构（章节 / 知识点 / 资源关联 / 前置关系）、评估与学习证据
+（评估 / 题目 / 作答 / 掌握度）以及学习活动（由业务操作自动产生）的真实表与接口；
+尚未具备（属于后续分组）：主观题批改、学习计划。
 
 详细的架构说明见 [`docs/architecture/backend-foundation.md`](../docs/architecture/backend-foundation.md)。
 
@@ -54,7 +56,7 @@ backend/
 │   ├── core/
 │   │   ├── config.py      # 运行时配置
 │   │   ├── errors.py      # 统一错误契约与异常处理器
-│   │   ├── identity.py    # 身份解析依赖
+│   │   ├── identity.py    # 身份解析（session / header，可注入）
 │   │   ├── health.py      # 健康探针注册表
 │   │   ├── time.py        # UTC 时间工具与严格递增时间戳
 │   │   └── app.py         # 根应用工厂（含数据库生命周期）
@@ -211,19 +213,104 @@ uv run mypy app tests
 
 数据库打不开或还没迁移时，端点如实返回 `unhealthy` 并说明原因，不会假装正常。
 
-## 学习项目 API
+## 认证
 
-业务前缀默认 `/api`，所有业务接口都要求请求头 `X-User-ID`（缺失即 401）。
+默认身份模式是 `session`：先 `POST /api/auth/login` 用账号密码换一个 httpOnly 会话
+Cookie，之后所有业务请求都靠它认证。账号由运维侧命令开通（无自助注册）：
+
+```bash
+printf 'dev-password\n' | uv run python -m app seed-account alice
+```
+
+`X-User-ID` 请求头是**默认关闭的开发开关**：只有 `OT_AUTH_MODE=header` 时它才是身份
+来源，且该模式没有鉴权能力，仅用于本机开发（启动日志会打警告）。
+
+## 业务 API
+
+业务前缀默认 `/api`，所有业务接口都要求**有效会话**（缺失或过期一律 401）。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
+| `POST` | `/api/auth/login` | 凭据换会话 Cookie（响应体不含令牌） |
+| `POST` | `/api/auth/logout` | 撤销会话并清除 Cookie |
+| `GET` | `/api/auth/me` | 当前账号 |
 | `POST` | `/api/projects` | 创建项目（成功 201），**只有 `name` 必填** |
 | `GET` | `/api/projects` | 列出当前用户的项目，可用 `?status=paused` 过滤（**单值**，暂不分页） |
 | `GET` | `/api/projects/{id}` | 取单个项目 |
 | `PATCH` | `/api/projects/{id}` | 更新项目，未提供的字段保持不变 |
+| `DELETE` | `/api/projects/{id}` | 删除项目、它的资源关联、任务、知识结构与评估（204）；资源本身保留 |
+| `GET` | `/api/resources` | 列出资源，支持 `?projectId=` `?category=` `?type=` `?q=` |
+| `POST` | `/api/resources` | 创建资源（201），只有 `title` 必填 |
+| `GET` | `/api/resources/{id}` | 取单个资源 |
+| `GET` | `/api/resources/{id}/text?projectId=` | 按顺序取全文段落；TXT/Markdown 无页号，文本 PDF 带物理页号与提取覆盖信息 |
+| `GET` | `/api/resources/{id}/segments/{paragraphId}?projectId=` | 取一个可核验的文本/PDF 段落（引用展开）；PDF 同时返回物理页号；校验账号与项目，不可读返回 422 |
+| `POST` | `/api/resources/{id}/quick-practice` | 由当前资料生成两道单选题并直接创建可作答评估（201；同一 `clientRequestId` 重放 200；草稿不暴露给导师审题接口） |
+| `PATCH` | `/api/resources/{id}` | 更新资源；`projectIds` 提供即全量替换关联 |
+| `DELETE` | `/api/resources/{id}` | 硬删除资源及其项目关联（204） |
+| `GET` | `/api/tasks` | 列出任务，支持 `?projectId=` `?status=` |
+| `POST` | `/api/tasks` | 创建任务（201），`projectId` 与 `title` 必填；项目必须属于当前账号 |
+| `GET` | `/api/tasks/{id}` | 取单个任务 |
+| `PATCH` | `/api/tasks/{id}` | 更新任务；`dueDate: null` 清空截止日期，不提供表示不改；传 `projectId` 一律 422 |
+| `DELETE` | `/api/tasks/{id}` | 硬删除任务（204） |
+| `GET` | `/api/knowledge/chapters` | 列出章节，支持 `?projectId=` |
+| `POST` | `/api/knowledge/chapters` | 创建章节（201）；`projectId` 与 `title` 必填 |
+| `GET` | `/api/knowledge/chapters/{id}` | 取单个章节 |
+| `PATCH` | `/api/knowledge/chapters/{id}` | 改标题 / 说明 / 排序；`projectId` 不可改 |
+| `DELETE` | `/api/knowledge/chapters/{id}` | 删除章节及其知识点（204）；资源保留 |
+| `GET` | `/api/knowledge/nodes` | 列出知识点，支持 `?projectId=` `?chapterId=` `?resourceId=` |
+| `POST` | `/api/knowledge/nodes` | 创建知识点（201）；`chapterId` 与 `title` 必填 |
+| `GET` | `/api/knowledge/nodes/{id}` | 取单个知识点 |
+| `PATCH` | `/api/knowledge/nodes/{id}` | 改字段与关系；`resourceIds`/`prerequisiteIds` 提供即全量替换 |
+| `DELETE` | `/api/knowledge/nodes/{id}` | 删除知识点（204）；资源保留 |
+| `GET` | `/api/assessments` | 列出评估，支持 `?projectId=` `?status=` |
+| `POST` | `/api/assessments` | 创建草稿（201）；项目、标题与至少一道题必填 |
+| `GET` | `/api/assessments/{id}` | 详情（题目与选项，**不含正确答案**） |
+| `PATCH` | `/api/assessments/{id}` | 编辑（仅草稿；已完成 409） |
+| `DELETE` | `/api/assessments/{id}` | 删除评估与作答（204） |
+| `POST` | `/api/assessments/{id}/submit` | 提交作答并返回结果 |
+| `GET` | `/api/assessments/{id}/result` | 结果视图（未提交 409） |
+| `GET` | `/api/activities` | 列出活动（按时间倒序），支持 `?projectId=` `?limit=` |
+| `DELETE` | `/api/activities/{id}` | 删除自己的一条历史活动（204） |
+| `GET` | `/api/plan` | 学习计划区间视图（`?from=` `?to=`，跨度 ≤62 天；可选 `?today=`）；含 `reviewEntries` |
+| `POST` | `/api/plan/entries` | 安排任务（201）；已完成 422，重复安排 409 |
+| `PATCH` | `/api/plan/entries/{id}` | 移动安排日期 |
+| `DELETE` | `/api/plan/entries/{id}` | 取消安排（204）；任务保留 |
+| `POST` | `/api/question-bank/items` | 收藏已提交评估中的错题（201 新建 / 200 已存在；正确题 422） |
+| `GET` | `/api/question-bank/items` | 题库列表，可用 `?projectId=` / `?nodeId=` 过滤（仅本人项目） |
+| `GET` | `/api/question-bank/items/{id}` | 题目快照、原始错答（导入题为空）、知识点与复练记录；首次复练前不返回答案/解析/来源 |
+| `POST` | `/api/question-bank/items/{id}/attempts` | 提交一次复练，返回独立尝试（201） |
+| `PUT` | `/api/question-bank/items/{id}/nodes` | 全量替换题目的知识点关联（仅同项目节点） |
+| `POST` | `/api/question-bank/imports/preview` | 预览 CSV（`text/csv`，`?projectId=`）：分类计数与行状态，零写入 |
+| `POST` | `/api/question-bank/imports` | 确认导入；只保存有效且不重复的行（有新题 201 / 否则 200） |
+| `POST` | `/api/review-items` | 加入待复习（201 新建 / 200 已存在，不移动已改日期） |
+| `PATCH` | `/api/review-items/{id}` | 调整复习日期 |
+| `GET` | `/api/mentor/sessions` | 列出导师会话，支持 `?projectId=` `?limit=` |
+| `POST` | `/api/mentor/sessions` | 创建项目绑定会话（201） |
+| `GET` | `/api/mentor/sessions/{id}` | 会话摘要与项目可用性 |
+| `GET` | `/api/mentor/sessions/{id}/messages` | 消息分页 |
+| `POST` | `/api/mentor/sessions/{id}/messages` | 发送消息，返回 `text/event-stream`；`answerScope` 为 `general` / `project` / `selected`；可选 `focus {resourceId,paragraphId}` 只使用服务端核验的该段作为证据；并发 409 |
+| `POST` | `/api/mentor/sessions/{id}/messages/{messageId}/retry` | 重试失败助手消息 |
+| `POST` | `/api/mentor/sessions/{id}/interrupt` | 停止生成（202） |
+| `POST` | `/api/mentor/sessions/{id}/exercise-drafts` | 由选中资料生成两道单选题草稿（201）；只存草稿，不建评估 |
+| `GET` | `/api/mentor/exercise-drafts/{id}` | 读取自己的练习草稿（跨账号 404） |
+| `POST` | `/api/mentor/exercise-drafts/{id}/confirm` | 确认草稿并创建一份评估；重复/并发确认返回同一份 |
+| `PUT` | `/api/mentor/sessions/{id}/resources` | 全量替换本会话选中的资料（仅限本项目、本账号） |
+| `DELETE` | `/api/mentor/sessions/{id}` | 删除会话与消息（204） |
+| `GET` | `/api/mentor/credentials` | 列出当前账号的凭据与 `activeId`（只返回元数据） |
+| `POST` | `/api/mentor/credentials` | 新增凭据（201）；第一条自动设为 active |
+| `PATCH` | `/api/mentor/credentials/{id}` | 更新凭据（重新加密） |
+| `POST` | `/api/mentor/credentials/{id}/activate` | 切换当前使用中的凭据 |
+| `DELETE` | `/api/mentor/credentials/{id}` | 删除凭据；删除 active 时自动回退 |
+| `POST` | `/api/mentor/credentials/test` | 用表单凭据发起一次最小真实请求，返回耗时或可读错误；不落库 |
+| `GET` | `/api/mentor/credentials/providers` | AgentScope 支持的 Provider；归一化为 `{type, title, fields}` |
+| `GET` | `/api/mentor/credentials/models` | AgentScope 离线模型目录（`?provider=`）：name/label/status/contextSize |
 
 跨用户访问一律按 **404** 处理（不返回 403）。错误响应固定为
 `{"code", "message"}`（+ 可选 `details`）。
+
+任务的排序规则由服务端决定：未完成在前 → 截止日期升序（无截止日期的排在后面）
+→ 创建时间倒序。状态只有 `todo` / `in-progress` / `done`；切到 `done` 写
+`completedAt`，切回其它状态清空它。
 
 响应体 = 前端领域类型 `LearningProject` 的 15 个字段，外加 `relationsAvailability`
 ——一个**对象**，按关系类型（`resourceIds` / `knowledgeNodeIds` / `taskIds` /
@@ -235,5 +322,40 @@ uv run mypy app tests
 
 ## 相关文档
 
-- 变更规格：`openspec/changes/backend-foundation/`
+- 变更规格：`openspec/changes/backend-foundation/`、`openspec/changes/task-domain/`、
+  `openspec/changes/knowledge-domain/`、`openspec/changes/assessment-domain/`、
+  `openspec/changes/activity-domain/`
 - 架构说明：`docs/architecture/backend-foundation.md`
+
+
+## AI 导师（Mentor）
+
+- 默认关闭：`OT_MENTOR_ENABLED=false`。启用时必须配置 `OT_MENTOR_CREDENTIAL_KEY`
+  （base64 32 字节），缺失或非法会启动失败，不存在明文回退。
+- 凭据使用 AES-256-GCM 落库；API 永不返回原始密钥。Provider 类型由 AgentScope
+  `CredentialFactory` 校验，但存储完全由 OpenTutor 负责。
+- Runtime 只在一个薄适配器（`app/mentor/agentscope_runtime.py`）中使用 AgentScope
+  `Agent` / `Toolkit` / `reply_stream`；不挂载 AgentScope App，不使用其身份或 Session 存储。
+- 导师只读当前项目：6 个只读工具（任务、知识点、掌握度、评估摘要），`user_id` 与
+  `project_id` 由服务端闭包注入，模型不能指定别的账号或项目。
+- 会话/消息由 OpenTutor 持久化；`AgentState` 不落库，每轮从最近完整消息重建。
+- MVP 只支持**单个后端 Worker**；运行心跳与 stale 恢复用于防止永久 `streaming`。
+- `OT_MENTOR_FAKE_RUNTIME=true` 只用于本地预览/E2E，不调用模型；真实 Provider 需配置
+  `OT_MENTOR_CREDENTIAL_KEY` 与账号凭据后单独联调。
+
+错误码（前端按 `code` 分流，不解析 message）：
+
+| 状态 | code | 含义 |
+| --- | --- | --- |
+| 409 | `mentor_run_conflict` | 同一会话已有运行，本轮未落用户消息 |
+| 409 | `mentor_duplicate_message` | 相同 `clientMessageId` 已存在 |
+| 409 | `mentor_credential_required` | 未配置或已删除模型凭据 |
+| 409 | `project_unavailable` | 会话所属项目已删除，历史可读但禁止生成 |
+| 422 | `invalid_credential` | Provider 凭据结构非法（不回显原值） |
+| 503 | `mentor_credential_unavailable` | 凭据无法解密（密钥缺失或已轮换） |
+| 503 | `mentor_runtime_unavailable` | 导师功能启用但 Runtime 不可用 |
+| 503 | `project_deletion_blocked` | 项目删除期间仍有运行在启动，稍后重试 |
+
+SSE 的 `error` 事件使用 `code` 字段区分 `provider_auth_failed`、`rate_limited`、
+`provider_error`、`mentor_max_iterations`，`message` 只给通用中文提示。Provider 错误按
+HTTP 状态码（401/403 → 认证失败，429 → 限流）与 SDK 异常类型名映射，不回显 Provider 原始文本。

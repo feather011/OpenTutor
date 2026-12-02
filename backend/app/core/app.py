@@ -15,25 +15,49 @@ phase）。但根应用为将来预留了结构：`create_app(sub_apps=...)` 接
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI
 from starlette.types import ASGIApp
 
+from app.api.activities import create_activities_router
+from app.api.assessments import create_assessments_router
+from app.api.auth import create_auth_router
 from app.api.health import router as health_router
-from app.api.projects import router as projects_router
+from app.api.knowledge import create_knowledge_router
+from app.api.mentor import create_mentor_router
+from app.api.plan import create_plan_router
+from app.api.practice import create_practice_router
+from app.api.projects import create_projects_router
+from app.api.question_bank import create_question_bank_router, create_review_router
+from app.api.resources import create_resources_router
+from app.api.tasks import create_tasks_router
 from app.core.config import Settings, get_settings
+from app.core.csrf import OriginGuardMiddleware
 from app.core.errors import register_exception_handlers
 from app.core.health import HealthRegistry, Probe
+from app.core.identity import IdentityResolver, SessionReader, build_identity_resolver
+from app.core.secret_box import secret_box_from_config
 from app.db.health import database_probes
 from app.db.session import DatabaseFactory, create_database
+from app.domain.auth import AuthService
+from app.domain.mentor import MentorRunRegistry, MentorService
+from app.domain.mentor_credentials import MentorCredentialService
 
 __all__ = ["create_app"]
 
+logger = logging.getLogger("opentutor.app")
+
 API_TITLE = "OpenTutor Backend"
 API_DESCRIPTION = (
-    "OpenTutor 学习领域的业务后端。不依赖 AgentScope，Agent Runtime 将来以子应用形式挂载。"
+    "OpenTutor 学习领域的业务后端。不依赖 AgentScope，Agent Runtime 将来以子应用形式挂载。\n\n"
+    "**认证方式**：默认使用服务端会话，会话令牌由 `POST /api/auth/login` 下发的 httpOnly "
+    "Cookie 承载；业务请求必须携带有效会话。`X-User-ID` 请求头是**显式开启的开发开关**"
+    "（`OT_AUTH_MODE=header`），默认配置下不被接受。"
 )
 
 
@@ -43,6 +67,8 @@ def create_app(
     probes: Sequence[Probe] = (),
     sub_apps: Sequence[tuple[str, ASGIApp]] = (),
     database_factory: DatabaseFactory = create_database,
+    identity_resolver: IdentityResolver | None = None,
+    mentor_runtime: object | None = None,
 ) -> FastAPI:
     """构造根应用。
 
@@ -52,17 +78,72 @@ def create_app(
         sub_apps: 预留的子应用挂载点（路径前缀, ASGI 应用）。本阶段不使用。
         database_factory: 数据库句柄工厂，缺省用 `create_database`。
             测试可以注入替身来隔离数据库。
+        identity_resolver: 身份解析依赖，缺省按 `OT_AUTH_MODE` 构造。
+            注入替身即可替换整个认证机制，业务处理代码无需改动。
     """
     resolved = settings if settings is not None else get_settings()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        """应用生命周期：启动时创建数据库引擎，关闭时释放。"""
+        """应用生命周期：创建数据库、mentor 服务与周期恢复任务。"""
         database = database_factory(resolved.database_url)
         app.state.database = database
+        app.state.mentor_service = None
+        sweep_task: asyncio.Task[None] | None = None
         try:
+            if resolved.mentor_enabled:
+                runtime: Any = mentor_runtime
+                if runtime is None:
+                    if resolved.mentor_fake_runtime:
+                        from app.mentor.fake_runtime import FakeMentorRuntime
+
+                        logger.warning(
+                            "OT_MENTOR_FAKE_RUNTIME=true：导师使用确定性假 Runtime，不调用模型。"
+                        )
+                        runtime = FakeMentorRuntime()
+                    else:
+                        try:
+                            from app.mentor.agentscope_runtime import AgentScopeRuntime
+                        except ImportError:
+                            logger.exception(
+                                "Mentor is enabled but AgentScope is not installed; "
+                                "mentor endpoints will report mentor_runtime_unavailable."
+                            )
+                            runtime = None
+                        else:
+                            runtime = AgentScopeRuntime()
+                if runtime is not None:
+                    box = secret_box_from_config(resolved.mentor_credential_key.get_secret_value())
+                    credentials = MentorCredentialService(
+                        database.session_factory,
+                        box,
+                        validator=runtime.validate_credential,
+                    )
+                    registry = MentorRunRegistry()
+                    service = MentorService(
+                        database.session_factory, resolved, runtime, credentials, registry
+                    )
+                    app.state.mentor_service = service
+                    await service.recover_stale_runs()
+
+                    async def sweep() -> None:
+                        while True:
+                            await asyncio.sleep(resolved.mentor_stale_sweep_seconds)
+                            try:
+                                await service.recover_stale_runs()
+                            except Exception:
+                                logger.exception("Mentor stale-run sweep failed")
+
+                    sweep_task = asyncio.create_task(sweep())
             yield
         finally:
+            if sweep_task is not None:
+                sweep_task.cancel()
+                try:
+                    await sweep_task
+                except asyncio.CancelledError:
+                    pass
+            app.state.mentor_service = None
             try:
                 await database.dispose()
             finally:
@@ -79,6 +160,10 @@ def create_app(
 
     register_exception_handlers(app)
 
+    if resolved.trusted_origins:
+        # 只有显式配置白名单时才启用跨站来源校验；留空保持本地开发的既有行为。
+        app.add_middleware(OriginGuardMiddleware, trusted_origins=resolved.trusted_origins)
+
     registry = HealthRegistry()
     for probe in probes:
         registry.register(probe)
@@ -89,10 +174,93 @@ def create_app(
     app.state.health_registry = registry
     app.state.settings = resolved
 
+    resolver = (
+        identity_resolver
+        if identity_resolver is not None
+        else build_identity_resolver(
+            resolved.auth_mode,
+            session_reader=_session_reader(app),
+            cookie_name=resolved.auth_cookie_name,
+        )
+    )
+    app.state.identity_resolver = resolver
+
+    if resolved.auth_mode == "header":
+        # 开发开关被显式打开时必须在日志里响一声：这个模式下没有鉴权，
+        # 任何人都能凭一个请求头选择自己的身份。
+        logger.warning(
+            "OT_AUTH_MODE=header：当前使用开发身份请求头 X-User-ID，没有服务端鉴权。"
+            "该配置只用于本地开发，不要部署到可被他人访问的环境。"
+        )
+
+    if not resolved.auth_cookie_secure and not _is_loopback(resolved.host):
+        # 绑定到非环回地址却关闭 Secure：7 天有效的会话令牌会以明文上网。
+        logger.warning(
+            "OT_AUTH_COOKIE_SECURE=false 且监听地址 %s 不是环回：会话 Cookie 会以明文传输。"
+            "生产环境必须启用 HTTPS，并把 OT_AUTH_COOKIE_SECURE 设为 true。",
+            resolved.host,
+        )
+
     app.include_router(health_router, prefix=resolved.api_prefix)
-    app.include_router(projects_router, prefix=resolved.api_prefix)
+    app.include_router(create_auth_router(resolved), prefix=resolved.api_prefix)
+
+    async def before_project_delete(user_id: str, project_id: str) -> None:
+        service = getattr(app.state, "mentor_service", None)
+        if service is not None:
+            await service.begin_project_deletion(user_id, project_id)
+
+    async def after_project_delete(user_id: str, project_id: str, success: bool) -> None:
+        del user_id, success
+        service = getattr(app.state, "mentor_service", None)
+        if service is not None:
+            try:
+                await service.finish_project_deletion(project_id)
+            except Exception:
+                logger.exception("Failed to clear mentor project-deletion guard")
+
+    app.include_router(
+        create_projects_router(
+            resolver,
+            before_delete=before_project_delete,
+            after_delete=after_project_delete,
+        ),
+        prefix=resolved.api_prefix,
+    )
+    app.include_router(create_resources_router(resolver), prefix=resolved.api_prefix)
+    app.include_router(create_practice_router(resolver), prefix=resolved.api_prefix)
+    app.include_router(create_tasks_router(resolver), prefix=resolved.api_prefix)
+    app.include_router(create_knowledge_router(resolver), prefix=resolved.api_prefix)
+    app.include_router(create_assessments_router(resolver), prefix=resolved.api_prefix)
+    app.include_router(create_activities_router(resolver), prefix=resolved.api_prefix)
+    app.include_router(create_plan_router(resolver), prefix=resolved.api_prefix)
+    app.include_router(create_question_bank_router(resolver), prefix=resolved.api_prefix)
+    app.include_router(create_review_router(resolver), prefix=resolved.api_prefix)
+    if resolved.mentor_enabled:
+        app.include_router(create_mentor_router(resolver), prefix=resolved.api_prefix)
 
     for prefix, sub_app in sub_apps:
         app.mount(prefix, sub_app)
 
     return app
+
+
+def _is_loopback(host: str) -> bool:
+    """监听地址是否只在本机可达。"""
+    return host.strip().lower() in {"127.0.0.1", "::1", "localhost"}
+
+
+def _session_reader(app: FastAPI) -> SessionReader:
+    """把会话令牌换成账号标识的查询，供身份解析层使用。
+
+    查询走应用级数据库句柄，**每请求一个工作单元**：会话记录是持久化的，
+    所以服务重启后已签发的会话仍然有效。应用尚未启动时（没有引擎）一律视为无会话。
+    """
+
+    async def read(token: str) -> str | None:
+        database = getattr(app.state, "database", None)
+        if database is None:
+            return None
+        async with database.session_factory() as session:
+            return await AuthService(session).resolve_user_id(token)
+
+    return read

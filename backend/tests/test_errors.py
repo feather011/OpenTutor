@@ -112,6 +112,43 @@ def test_validation_error_details_are_json_serializable(error_client: TestClient
         assert isinstance(error["loc"], list)
 
 
+def test_validation_errors_do_not_echo_the_submitted_values(error_client: TestClient) -> None:
+    """校验错误不回显原始输入：`input` 会把请求体原样写进响应。"""
+    response = error_client.post("/api/payload", json={"name": "x", "count": "not-an-int"})
+
+    errors = response.json()["details"]["errors"]
+    assert all("input" not in error for error in errors)
+    assert "not-an-int" not in response.text
+
+
+def test_the_login_validation_error_does_not_echo_the_password(error_client: TestClient) -> None:
+    """缺少账号名的登录请求不能把密码回显到响应体里。"""
+    response = error_client.post("/api/auth/login", json={"password": "super-secret-pw"})
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "invalid_input"
+    assert "super-secret-pw" not in response.text
+    assert all("input" not in error for error in response.json()["details"]["errors"])
+
+
+@pytest.mark.parametrize(
+    "request_kwargs",
+    [
+        {"data": {"username": "alice", "password": "pw"}},
+        {"content": b"hello", "headers": {"Content-Type": "text/plain"}},
+    ],
+)
+def test_a_non_json_body_still_returns_the_unified_422(
+    error_client: TestClient, request_kwargs: dict[str, object]
+) -> None:
+    """非 JSON 请求体不能因为 bytes 无法序列化而变成 500。"""
+    response = error_client.post("/api/auth/login", **request_kwargs)  # type: ignore[arg-type]
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "invalid_input"
+    assert isinstance(response.json()["details"]["errors"], list)
+
+
 def test_unexpected_error_is_contained(error_app: FastAPI) -> None:
     """未预期异常 → 500 + internal_error，不泄露堆栈。"""
     with TestClient(error_app, raise_server_exceptions=False) as client:

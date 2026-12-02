@@ -9,6 +9,63 @@ Alembic 环境靠这一点拿到 `target_metadata`。
 
 from __future__ import annotations
 
+from app.models.activity import ActivityRow
+from app.models.assessment import (
+    AssessmentAnswerRow,
+    AssessmentNodeRow,
+    AssessmentQuestionRow,
+    AssessmentRow,
+)
+from app.models.knowledge import (
+    KnowledgeChapterRow,
+    KnowledgeNodePrerequisiteRow,
+    KnowledgeNodeResourceRow,
+    KnowledgeNodeRow,
+)
 from app.models.learning_project import LearningProjectRow
+from app.models.mentor import (
+    MentorCredentialRow,
+    MentorExerciseDraftRow,
+    MentorMessageRow,
+    MentorSessionRow,
+)
+from app.models.plan_entry import PlanEntryRow
+from app.models.question_bank import (
+    QuestionBankAttemptRow,
+    QuestionBankItemNodeRow,
+    QuestionBankItemRow,
+    ReviewItemRow,
+)
+from app.models.resource import ResourceFileRow, ResourceRow
+from app.models.resource_project import ResourceProjectRow
+from app.models.session import SessionRow
+from app.models.task import TaskRow
+from app.models.user import UserRow
 
-__all__ = ["LearningProjectRow"]
+__all__ = [
+    "ActivityRow",
+    "AssessmentAnswerRow",
+    "AssessmentNodeRow",
+    "AssessmentQuestionRow",
+    "AssessmentRow",
+    "KnowledgeChapterRow",
+    "KnowledgeNodePrerequisiteRow",
+    "KnowledgeNodeResourceRow",
+    "KnowledgeNodeRow",
+    "LearningProjectRow",
+    "MentorCredentialRow",
+    "MentorExerciseDraftRow",
+    "MentorMessageRow",
+    "MentorSessionRow",
+    "PlanEntryRow",
+    "QuestionBankAttemptRow",
+    "QuestionBankItemNodeRow",
+    "QuestionBankItemRow",
+    "ResourceFileRow",
+    "ResourceProjectRow",
+    "ResourceRow",
+    "ReviewItemRow",
+    "SessionRow",
+    "TaskRow",
+    "UserRow",
+]

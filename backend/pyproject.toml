@@ -12,7 +12,21 @@ dependencies = [
     "asyncpg>=0.29",
     "alembic>=1.13",
     "pydantic-settings>=2.4",
+    "jsonschema>=4.23",
+    "pypdf>=7.1",
 ]
+
+[project.optional-dependencies]
+# The mentor runtime is optional: the rest of the backend must run without the
+# heavy AgentScope/provider dependency tree.
+mentor = [
+    "agentscope",
+    "cryptography>=43",
+]
+
+[tool.uv.sources]
+# Local upstream checkout pinned by AGENTSCOPE_SETUP.md (782bd43f).
+agentscope = { path = "../agentscope", editable = true }
 
 [project.scripts]
 opentutor-backend = "app.__main__:main"
@@ -24,6 +38,7 @@ dev = [
     "httpx>=0.27",
     "ruff>=0.6",
     "mypy>=1.11",
+    "types-jsonschema>=4.26.0.20261006",
 ]
 
 [build-system]

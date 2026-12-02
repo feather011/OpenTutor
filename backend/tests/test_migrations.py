@@ -14,6 +14,7 @@ import sqlite3
 from collections.abc import Callable
 from pathlib import Path
 
+import pytest
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
@@ -43,7 +44,7 @@ def test_migration_history_starts_from_the_baseline(
     """迁移历史从基线开始，业务表由后续版本新增。"""
     script = ScriptDirectory.from_config(make_alembic_config("sqlite+aiosqlite:///:memory:"))
     assert script.get_base() == "0001_baseline"
-    assert script.get_heads() == ["0002_learning_projects"]
+    assert script.get_heads() == ["0027_session_archive"]
 
 
 def test_upgrade_head_creates_the_opentutor_version_table(
@@ -56,7 +57,7 @@ def test_upgrade_head_creates_the_opentutor_version_table(
     assert VERSION_TABLE in tables
     # 不使用 Alembic 的默认版本表名，避免与 AgentScope Storage 混淆。
     assert "alembic_version" not in tables
-    assert _version_rows(path) == ["0002_learning_projects"]
+    assert _version_rows(path) == ["0027_session_archive"]
 
 
 def test_downgrade_base_returns_to_the_empty_state(
@@ -79,7 +80,7 @@ def test_migrations_are_repeatable(
 
     command.upgrade(config, "head")
     first = _version_rows(path)
-    assert first == ["0002_learning_projects"]
+    assert first == ["0027_session_archive"]
 
     command.upgrade(config, "head")
     assert _version_rows(path) == first
@@ -166,3 +167,867 @@ def test_upgrade_head_is_idempotent_on_an_already_migrated_database(
     command.upgrade(config, "head")
 
     assert _tables(path) == before
+
+
+def test_upgrade_head_creates_the_account_and_session_tables(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    """身份层新增的两张表由迁移产生，列集合与 ORM 模型一致。"""
+    path = tmp_path / "auth-tables.db"
+    command.upgrade(make_alembic_config(_database_url(path)), "head")
+
+    tables = _tables(path)
+    assert {"users", "sessions"} <= tables
+
+    with sqlite3.connect(path) as connection:
+        user_columns = {row[1] for row in connection.execute("PRAGMA table_info(users)").fetchall()}
+        session_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(sessions)").fetchall()
+        }
+        session_indexes = {
+            row[1] for row in connection.execute("PRAGMA index_list(sessions)").fetchall()
+        }
+
+    assert user_columns == {"id", "username", "password_hash", "created_at"}
+    assert session_columns == {"id", "user_id", "token_hash", "created_at", "expires_at"}
+    # 令牌摘要是唯一索引：按令牌查会话是一次索引命中。
+    assert "ix_sessions_token_hash" in session_indexes
+    # 过期清理按范围删，必须有 expires_at 索引。
+    assert "ix_sessions_expires_at" in session_indexes
+
+
+def test_upgrade_head_creates_the_resource_tables(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    """资源表与关联表由迁移产生，列集合与 ORM 模型一致。"""
+    path = tmp_path / "resource-tables.db"
+    command.upgrade(make_alembic_config(_database_url(path)), "head")
+
+    tables = _tables(path)
+    assert {"resources", "resource_projects"} <= tables
+
+    with sqlite3.connect(path) as connection:
+        resource_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(resources)").fetchall()
+        }
+        link_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(resource_projects)").fetchall()
+        }
+        resource_indexes = {
+            row[1] for row in connection.execute("PRAGMA index_list(resources)").fetchall()
+        }
+        link_indexes = {
+            row[1] for row in connection.execute("PRAGMA index_list(resource_projects)").fetchall()
+        }
+
+    assert resource_columns == {
+        "id",
+        "user_id",
+        "title",
+        "type",
+        "category",
+        "source_name",
+        "source_url",
+        "source_chapter",
+        "source_page",
+        "model_summary",
+        "source_excerpt",
+        "summary_basis",
+        "keywords",
+        "created_at",
+        "updated_at",
+    }
+    assert link_columns == {"resource_id", "project_id"}
+    assert "ix_resources_user_id" in resource_indexes
+    assert "ix_resource_projects_project_id" in link_indexes
+
+
+def test_upgrade_head_creates_the_task_table(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    """任务表由迁移产生，列集合与 ORM 模型一致，并带两条查询索引。"""
+    path = tmp_path / "task-table.db"
+    command.upgrade(make_alembic_config(_database_url(path)), "head")
+
+    tables = _tables(path)
+    assert "tasks" in tables
+
+    with sqlite3.connect(path) as connection:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(tasks)").fetchall()}
+        indexes = {row[1] for row in connection.execute("PRAGMA index_list(tasks)").fetchall()}
+
+    assert columns == {
+        "id",
+        "user_id",
+        "project_id",
+        "title",
+        "detail",
+        "status",
+        "priority",
+        "due_date",
+        "estimated_minutes",
+        "created_at",
+        "updated_at",
+        "completed_at",
+    }
+    assert "ix_tasks_user_id" in indexes
+    assert "ix_tasks_project_id" in indexes
+
+
+def test_upgrade_head_creates_the_knowledge_tables(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    """知识结构四张表由迁移产生，列与索引与设计一致。"""
+    path = tmp_path / "knowledge-tables.db"
+    command.upgrade(make_alembic_config(_database_url(path)), "head")
+
+    tables = _tables(path)
+    assert {
+        "knowledge_chapters",
+        "knowledge_nodes",
+        "knowledge_node_resources",
+        "knowledge_node_prerequisites",
+    } <= tables
+
+    with sqlite3.connect(path) as connection:
+        chapter_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(knowledge_chapters)")
+        }
+        node_columns = {row[1] for row in connection.execute("PRAGMA table_info(knowledge_nodes)")}
+        chapter_indexes = {
+            row[1] for row in connection.execute("PRAGMA index_list(knowledge_chapters)")
+        }
+        node_indexes = {row[1] for row in connection.execute("PRAGMA index_list(knowledge_nodes)")}
+
+    assert chapter_columns == {
+        "id",
+        "user_id",
+        "project_id",
+        "title",
+        "description",
+        "position",
+        "created_at",
+        "updated_at",
+    }
+    assert node_columns == {
+        "id",
+        "chapter_id",
+        "title",
+        "objective",
+        "position",
+        "created_at",
+        "updated_at",
+    }
+    assert "ix_knowledge_chapters_user_id" in chapter_indexes
+    assert "ix_knowledge_chapters_project_id" in chapter_indexes
+    assert "ix_knowledge_nodes_chapter_id" in node_indexes
+
+
+def test_upgrade_head_creates_the_assessment_tables(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    """评估四张表由迁移产生，列与索引与设计一致。"""
+    path = tmp_path / "assessment-tables.db"
+    command.upgrade(make_alembic_config(_database_url(path)), "head")
+
+    tables = _tables(path)
+    assert {
+        "assessments",
+        "assessment_questions",
+        "assessment_answers",
+        "assessment_nodes",
+    } <= tables
+
+    with sqlite3.connect(path) as connection:
+        assessment_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(assessments)")
+        }
+        question_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(assessment_questions)")
+        }
+        assessment_indexes = {
+            row[1] for row in connection.execute("PRAGMA index_list(assessments)")
+        }
+
+    assert assessment_columns == {
+        "id",
+        "user_id",
+        "project_id",
+        "title",
+        "description",
+        "kind",
+        "status",
+        "score",
+        "max_score",
+        "created_at",
+        "updated_at",
+        "completed_at",
+    }
+    assert question_columns == {
+        "id",
+        "assessment_id",
+        "position",
+        "kind",
+        "prompt",
+        "options",
+        "correct_index",
+        "points",
+        "explanation",
+        "source",
+    }
+    assert "ix_assessments_user_id" in assessment_indexes
+    assert "ix_assessments_project_id" in assessment_indexes
+
+
+def test_upgrade_head_creates_the_activity_table(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    """活动表由迁移产生，列集合与索引与设计一致。"""
+    path = tmp_path / "activity-table.db"
+    command.upgrade(make_alembic_config(_database_url(path)), "head")
+
+    assert "activities" in _tables(path)
+    with sqlite3.connect(path) as connection:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(activities)")}
+        indexes = {row[1] for row in connection.execute("PRAGMA index_list(activities)")}
+        foreign_keys = connection.execute("PRAGMA foreign_key_list(activities)").fetchall()
+
+    assert columns == {
+        "id",
+        "user_id",
+        "project_id",
+        "project_name",
+        "kind",
+        "title",
+        "detail",
+        "outcome",
+        "related_id",
+        "occurred_at",
+    }
+    # project_id 有意不加外键：项目删除后活动必须保留。
+    assert foreign_keys == []
+    assert "ix_activities_user_id" in indexes
+    assert "ix_activities_project_id" in indexes
+    assert "ix_activities_occurred_at" in indexes
+
+
+def test_upgrade_head_creates_the_plan_entries_table(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    """安排表由迁移产生，唯一约束与索引与设计一致。"""
+    path = tmp_path / "plan-entries.db"
+    command.upgrade(make_alembic_config(_database_url(path)), "head")
+
+    assert "plan_entries" in _tables(path)
+    with sqlite3.connect(path) as connection:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(plan_entries)")}
+        indexes = {row[1] for row in connection.execute("PRAGMA index_list(plan_entries)")}
+    assert columns == {
+        "id",
+        "user_id",
+        "task_id",
+        "planned_date",
+        "created_at",
+        "updated_at",
+    }
+    assert "ix_plan_entries_user_id" in indexes
+    assert "ix_plan_entries_planned_date" in indexes
+    # (user_id, task_id) 唯一约束必须在数据库层生效。
+    with sqlite3.connect(path) as connection:
+        table_sql = connection.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='plan_entries'"
+        ).fetchone()[0]
+    assert "UNIQUE (user_id, task_id)" in table_sql
+
+
+def test_upgrade_head_creates_the_mentor_tables(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    """Mentor 三张表、索引与唯一约束由迁移产生。"""
+    path = tmp_path / "mentor.db"
+    command.upgrade(make_alembic_config(_database_url(path)), "head")
+
+    tables = _tables(path)
+    assert {"mentor_sessions", "mentor_messages", "mentor_credentials"} <= tables
+    with sqlite3.connect(path) as connection:
+        session_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(mentor_sessions)")
+        }
+        message_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(mentor_messages)")
+        }
+        credential_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(mentor_credentials)")
+        }
+        session_indexes = {
+            row[1] for row in connection.execute("PRAGMA index_list(mentor_sessions)")
+        }
+        message_sql = connection.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='mentor_messages'"
+        ).fetchone()[0]
+    assert session_columns == {
+        "id",
+        "user_id",
+        "project_id",
+        "project_name",
+        "selected_resource_ids",
+        "title",
+        "archived_at",
+        "created_at",
+        "updated_at",
+    }
+    assert "citations" in message_columns
+    assert {"answer_scope", "answer_resource_ids", "retrieval"} <= message_columns
+    assert "answer_context_resource_ids" in message_columns
+    assert "heartbeat_at" in message_columns
+    assert "client_message_id" in message_columns
+    assert "format_version" in credential_columns
+    assert "key_version" in credential_columns
+    assert "ix_mentor_sessions_user_updated" in session_indexes
+    assert "archived_at" in session_columns
+    assert "ix_mentor_sessions_user_archived_updated" in session_indexes
+    assert "ix_mentor_sessions_user_project_updated" in session_indexes
+    assert "UNIQUE (session_id, client_message_id)" in message_sql
+
+
+def test_upgrade_head_creates_the_mentor_exercise_draft_table(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    """0016 只新增草案表与三个可空/带默认值的列，不重建既有表。"""
+    path = tmp_path / "mentor-drafts.db"
+    command.upgrade(make_alembic_config(_database_url(path)), "head")
+
+    assert "mentor_exercise_drafts" in _tables(path)
+    with sqlite3.connect(path) as connection:
+        columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(mentor_exercise_drafts)")
+        }
+        indexes = {
+            row[1] for row in connection.execute("PRAGMA index_list(mentor_exercise_drafts)")
+        }
+        table_sql = connection.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='mentor_exercise_drafts'"
+        ).fetchone()[0]
+        session_default = connection.execute(
+            "SELECT dflt_value FROM pragma_table_info('mentor_sessions') "
+            "WHERE name='selected_resource_ids'"
+        ).fetchone()[0]
+
+    assert columns == {
+        "id",
+        "user_id",
+        "project_id",
+        "session_id",
+        "resource_ids",
+        "payload",
+        "status",
+        "assessment_id",
+        "validation",
+        "confirmation_started_at",
+        "confirmation_token",
+        "origin",
+        "client_request_id",
+        "created_at",
+        "updated_at",
+    }
+    # 一个草案最多对应一个评估：并发确认靠它兜底。
+    assert "UNIQUE (assessment_id)" in table_sql
+    assert "UNIQUE (user_id, client_request_id)" in table_sql.replace("\n", " ")
+    assert "ix_mentor_exercise_drafts_user_project" in indexes
+    assert session_default == "'[]'"
+
+
+def test_upgrade_head_creates_the_question_bank_tables(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    """0020 建立题库、复习与尝试三表，约束与索引与设计一致。"""
+    path = tmp_path / "question-bank.db"
+    command.upgrade(make_alembic_config(_database_url(path)), "head")
+
+    tables = _tables(path)
+    assert {
+        "question_bank_items",
+        "review_items",
+        "question_bank_attempts",
+        "question_bank_item_nodes",
+    } <= tables
+    with sqlite3.connect(path) as connection:
+        item_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(question_bank_items)")
+        }
+        review_columns = {row[1] for row in connection.execute("PRAGMA table_info(review_items)")}
+        attempt_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(question_bank_attempts)")
+        }
+        item_sql = connection.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='question_bank_items'"
+        ).fetchone()[0]
+        review_sql = connection.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='review_items'"
+        ).fetchone()[0]
+
+    assert item_columns == {
+        "id",
+        "user_id",
+        "project_id",
+        "assessment_id",
+        "assessment_question_id",
+        "kind",
+        "prompt",
+        "options",
+        "correct_index",
+        "explanation",
+        "source",
+        "origin",
+        "content_fingerprint",
+        "import_fingerprint",
+        "original_selected_index",
+        "original_answered_at",
+        "created_at",
+        "updated_at",
+    }
+    assert review_columns == {
+        "id",
+        "user_id",
+        "project_id",
+        "bank_item_id",
+        "planned_date",
+        "created_at",
+        "updated_at",
+    }
+    assert attempt_columns == {
+        "id",
+        "user_id",
+        "bank_item_id",
+        "selected_index",
+        "is_correct",
+        "answered_at",
+    }
+    assert "UNIQUE (user_id, assessment_question_id)" in item_sql
+    assert "UNIQUE (user_id, bank_item_id)" in review_sql
+
+
+def test_learning_projects_schema_is_unchanged_by_the_auth_migrations(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    """身份层只增表，**不改** `learning_projects` 的列、类型与索引。"""
+    path = tmp_path / "schema-stable.db"
+    config = make_alembic_config(_database_url(path))
+
+    command.upgrade(config, "0002_learning_projects")
+    with sqlite3.connect(path) as connection:
+        before_columns = [
+            (row[1], row[2], row[3], row[5])
+            for row in connection.execute("PRAGMA table_info(learning_projects)").fetchall()
+        ]
+        before_indexes = sorted(
+            row[1] for row in connection.execute("PRAGMA index_list(learning_projects)").fetchall()
+        )
+
+    command.upgrade(config, "head")
+    with sqlite3.connect(path) as connection:
+        after_columns = [
+            (row[1], row[2], row[3], row[5])
+            for row in connection.execute("PRAGMA table_info(learning_projects)").fetchall()
+        ]
+        after_indexes = sorted(
+            row[1] for row in connection.execute("PRAGMA index_list(learning_projects)").fetchall()
+        )
+
+    assert after_columns == before_columns
+    assert after_indexes == before_indexes
+    assert "ix_learning_projects_user_id" in after_indexes
+
+
+def test_downgrade_refuses_while_quick_practice_drafts_exist(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    path = tmp_path / "quick-practice-downgrade.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO mentor_exercise_drafts "
+            "(id, user_id, project_id, session_id, resource_ids, payload, status, origin, "
+            "client_request_id, created_at, updated_at) "
+            "VALUES ('d-1', 'u-1', 'p-1', NULL, '[]', '{}', 'confirmed', 'reading', "
+            "'req-1', '2026-12-01', '2026-12-01')"
+        )
+        connection.commit()
+
+    # 0027 and 0026 can roll back, but 0025 refuses while quick-practice drafts exist.
+    command.downgrade(config, "-1")
+    command.downgrade(config, "-1")
+    with pytest.raises(RuntimeError):
+        command.downgrade(config, "-1")
+
+    assert _version_rows(path) == ["0025_quick_practice"]
+    with sqlite3.connect(path) as connection:
+        assert (
+            connection.execute(
+                "SELECT COUNT(*) FROM mentor_exercise_drafts WHERE session_id IS NULL"
+            ).fetchone()[0]
+            == 1
+        )
+
+
+def test_downgrading_the_new_migrations_in_order(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    """逐条回退：资源关联、资源、过期索引、会话、账号依次消失。"""
+    path = tmp_path / "downgrade-resources.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+
+    # 0027 -> 0026: drop archive state, keep sessions.
+    command.downgrade(config, "-1")
+    with sqlite3.connect(path) as connection:
+        session_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(mentor_sessions)")
+        }
+    assert "archived_at" not in session_columns
+
+    # 0026 -> 0025: drop the inherited-source ids, keep the boolean.
+    command.downgrade(config, "-1")
+    with sqlite3.connect(path) as connection:
+        mentor_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(mentor_messages)")
+        }
+    assert "answer_context_resource_ids" not in mentor_columns
+    assert "answer_context_has_resource" in mentor_columns
+
+    # 0025 -> 0024: drop quick-practice metadata, no quick drafts exist.
+    command.downgrade(config, "-1")
+    with sqlite3.connect(path) as connection:
+        draft_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(mentor_exercise_drafts)")
+        }
+    assert "origin" not in draft_columns
+    assert "client_request_id" not in draft_columns
+
+    # 0024 -> 0023: data-only repair, the context column remains.
+    command.downgrade(config, "-1")
+
+    # 0023 -> 0022: drop the inherited-resource context flag.
+    with sqlite3.connect(path) as connection:
+        mentor_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(mentor_messages)")
+        }
+    assert "answer_context_has_resource" in mentor_columns
+    command.downgrade(config, "-1")
+    with sqlite3.connect(path) as connection:
+        mentor_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(mentor_messages)")
+        }
+    assert "answer_context_has_resource" not in mentor_columns
+    assert {"answer_focus_resource_id", "answer_focus_paragraph_id"} <= mentor_columns
+
+    # 0022 -> 0021: drop the reading-focus columns, keep mentor messages.
+    with sqlite3.connect(path) as connection:
+        mentor_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(mentor_messages)")
+        }
+    assert {"answer_focus_resource_id", "answer_focus_paragraph_id"} <= mentor_columns
+    command.downgrade(config, "-1")
+    with sqlite3.connect(path) as connection:
+        mentor_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(mentor_messages)")
+        }
+    assert "answer_focus_resource_id" not in mentor_columns
+    assert "answer_focus_paragraph_id" not in mentor_columns
+
+    # 0021 -> 0020: drop import metadata and node links, keep bank tables.
+    assert "question_bank_item_nodes" in _tables(path)
+    command.downgrade(config, "-1")
+    assert "question_bank_item_nodes" not in _tables(path)
+    assert "question_bank_items" in _tables(path)
+
+    # 0020 -> 0019: drop the question-bank tables.
+    assert "question_bank_items" in _tables(path)
+    command.downgrade(config, "-1")
+    assert "question_bank_items" not in _tables(path)
+    assert "review_items" not in _tables(path)
+    assert "question_bank_attempts" not in _tables(path)
+    assert "mentor_exercise_drafts" in _tables(path)
+
+    # 0019 -> 0018: drop the confirmation token, keep the claim timestamp.
+    assert "mentor_exercise_drafts" in _tables(path)
+    command.downgrade(config, "-1")
+    assert "mentor_exercise_drafts" in _tables(path)
+
+    # 0018 -> 0017: drop the confirmation claim and explanation columns.
+    command.downgrade(config, "-1")
+    assert "mentor_exercise_drafts" in _tables(path)
+    assert "mentor_messages" in _tables(path)
+
+    # 0017 -> 0016: drop the answer-scope columns, keep drafts.
+    command.downgrade(config, "-1")
+    assert "mentor_exercise_drafts" in _tables(path)
+
+    # 0016 -> 0015: drop mentor drafts and the new columns, keep mentor core.
+    command.downgrade(config, "-1")
+    assert "mentor_exercise_drafts" not in _tables(path)
+    assert "mentor_sessions" in _tables(path)
+
+    # 0015 -> 0014: drop imported bytes, keep resource metadata.
+    assert "resource_files" in _tables(path)
+    command.downgrade(config, "-1")
+    assert "resource_files" not in _tables(path)
+    assert "resources" in _tables(path)
+
+    # 0014 -> 0013：回到单凭据表结构，mentor 三表仍在。
+    command.downgrade(config, "-1")
+    assert "mentor_credentials" in _tables(path)
+
+    # 0013 -> 0012：删 mentor 三表，安排表还在。
+    command.downgrade(config, "-1")
+    assert "mentor_sessions" not in _tables(path)
+    assert "mentor_messages" not in _tables(path)
+    assert "mentor_credentials" not in _tables(path)
+    assert "plan_entries" in _tables(path)
+
+    # 0012 -> 0011：删 `plan_entries`，活动表还在。
+    command.downgrade(config, "-1")
+    assert "plan_entries" not in _tables(path)
+    assert "activities" in _tables(path)
+
+    # 0011 -> 0010：删 `activities`，评估表还在。
+    command.downgrade(config, "-1")
+    assert "activities" not in _tables(path)
+    assert "assessments" in _tables(path)
+
+    # 0010 -> 0009：删评估四张表，知识结构表还在。
+    command.downgrade(config, "-1")
+    assert "assessments" not in _tables(path)
+    assert "assessment_questions" not in _tables(path)
+    assert "assessment_answers" not in _tables(path)
+    assert "assessment_nodes" not in _tables(path)
+    assert "knowledge_chapters" in _tables(path)
+
+    # 0009 -> 0008：删知识结构四张表，任务与项目表还在。
+    command.downgrade(config, "-1")
+    assert "knowledge_chapters" not in _tables(path)
+    assert "knowledge_nodes" not in _tables(path)
+    assert "knowledge_node_resources" not in _tables(path)
+    assert "knowledge_node_prerequisites" not in _tables(path)
+    assert "tasks" in _tables(path)
+
+    # 0008 -> 0007：删 `tasks`，项目与资源表还在。
+    command.downgrade(config, "-1")
+    assert "tasks" not in _tables(path)
+    assert "resources" in _tables(path)
+
+    # 0007 -> 0006：删 `resource_projects`，资源表还在。
+    command.downgrade(config, "-1")
+    assert "resource_projects" not in _tables(path)
+    assert "resources" in _tables(path)
+
+    # 0006 -> 0005：删 `resources`。
+    command.downgrade(config, "-1")
+    assert "resources" not in _tables(path)
+    assert "sessions" in _tables(path)
+
+    # 0005 -> 0004：只删 `expires_at` 索引，会话表还在。
+    command.downgrade(config, "-1")
+    with sqlite3.connect(path) as connection:
+        indexes = {row[1] for row in connection.execute("PRAGMA index_list(sessions)")}
+    assert "sessions" in _tables(path)
+    assert "ix_sessions_expires_at" not in indexes
+
+    # 0004 -> 0003：删 `sessions`。
+    command.downgrade(config, "-1")
+    assert "sessions" not in _tables(path)
+    assert "users" in _tables(path)
+
+    # 0003 -> 0002：删 `users`，只剩业务表。
+    command.downgrade(config, "-1")
+    assert "users" not in _tables(path)
+    assert "learning_projects" in _tables(path)
+    assert _version_rows(path) == ["0002_learning_projects"]
+
+
+def test_multi_credentials_migration(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    """0014 增加 name/is_active，移除单账号唯一约束，降级时保留一行。"""
+    path = tmp_path / "multi-credentials.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+
+    with sqlite3.connect(path) as connection:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(mentor_credentials)")}
+        indexes = {row[1] for row in connection.execute("PRAGMA index_list(mentor_credentials)")}
+    assert {"name", "is_active"} <= columns
+    assert "ix_mentor_credentials_user_active" in indexes
+
+    insert = (
+        "INSERT INTO mentor_credentials (id, user_id, name, provider, model, parameters, "
+        "is_active, secret_ciphertext, format_version, key_version, created_at, updated_at) "
+        "VALUES (?, 'user-a', ?, 'fake_credential', 'm', '{}', ?, 'token', 1, 1, "
+        "'2026-01-01', ?)"
+    )
+    with sqlite3.connect(path) as connection:
+        connection.execute(insert, ("a", "first", 1, "2026-01-01"))
+        connection.execute(insert, ("b", "second", 0, "2026-01-02"))
+        connection.commit()
+
+    command.downgrade(config, "0013_mentor")
+    with sqlite3.connect(path) as connection:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(mentor_credentials)")}
+        rows = connection.execute("SELECT id, user_id FROM mentor_credentials").fetchall()
+    assert "name" not in columns
+    assert "is_active" not in columns
+    # 降级只保留 active 的那一行，恢复单账号一行。
+    assert rows == [("a", "user-a")]
+
+
+def test_question_bank_import_migration_roundtrip(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    """0021 增加导入列与节点关联表；无导入题时可以降级并重新升级。"""
+    path = tmp_path / "question-bank-import-roundtrip.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+
+    with sqlite3.connect(path) as connection:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(question_bank_items)")}
+        link_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(question_bank_item_nodes)")
+        }
+    assert {"origin", "content_fingerprint", "import_fingerprint"} <= columns
+    assert {"bank_item_id", "node_id", "created_at"} == link_columns
+
+    command.downgrade(config, "0020_question_bank")
+    assert "question_bank_item_nodes" not in _tables(path)
+    with sqlite3.connect(path) as connection:
+        downgraded = {
+            row[1]: row for row in connection.execute("PRAGMA table_info(question_bank_items)")
+        }
+    assert "origin" not in downgraded
+    assert "content_fingerprint" not in downgraded
+    assert "import_fingerprint" not in downgraded
+    assert downgraded["original_selected_index"][3] == 1  # NOT NULL again
+
+    command.upgrade(config, "head")
+    with sqlite3.connect(path) as connection:
+        restored = {
+            row[1]: row for row in connection.execute("PRAGMA table_info(question_bank_items)")
+        }
+    assert restored["original_selected_index"][3] == 0
+    assert "question_bank_item_nodes" in _tables(path)
+
+
+def test_question_bank_import_downgrade_is_refused_while_imports_exist(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    """导入题无法用 0020 的非空原始作答表示，降级必须显式拒绝并保留数据。"""
+    path = tmp_path / "question-bank-import-refused.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO question_bank_items (id, user_id, project_id, kind, prompt, "
+            "options, correct_index, origin, content_fingerprint, import_fingerprint, "
+            "created_at, updated_at) VALUES ('item-1', 'user-a', 'project-1', "
+            "'single-choice', '导入题', '[\"甲\", \"乙\"]', 0, 'import', 'content', "
+            "'imported', '2026-01-01', '2026-01-01')"
+        )
+        connection.commit()
+
+    with pytest.raises(RuntimeError, match="无法降级"):
+        command.downgrade(config, "0020_question_bank")
+
+    with sqlite3.connect(path) as connection:
+        rows = connection.execute("SELECT id, origin FROM question_bank_items").fetchall()
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(question_bank_items)")}
+    assert rows == [("item-1", "import")]
+    assert "origin" in columns
+
+
+def test_question_bank_import_backfills_existing_items(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    """既有收藏题升级后带 assessment 来源和可用内容指纹。"""
+    from app.domain.question_fingerprint import content_fingerprint
+
+    path = tmp_path / "question-bank-import-backfill.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "0020_question_bank")
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO question_bank_items (id, user_id, project_id, kind, prompt, "
+            "options, correct_index, original_selected_index, original_answered_at, "
+            "created_at, updated_at) VALUES ('item-1', 'user-a', 'project-1', "
+            "'single-choice', '旧题', '[\"甲\", \"乙\"]', 0, 1, '2026-01-01', "
+            "'2026-01-01', '2026-01-01')"
+        )
+        connection.commit()
+
+    command.upgrade(config, "head")
+    with sqlite3.connect(path) as connection:
+        row = connection.execute(
+            "SELECT origin, content_fingerprint FROM question_bank_items WHERE id = 'item-1'"
+        ).fetchone()
+    assert row[0] == "assessment"
+    assert row[1] == content_fingerprint("旧题", ["甲", "乙"], 0)
+
+
+def test_reading_context_backfill_marks_inherited_ordinary_turns(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    """0024 repairs old general turns from verified assistant citations."""
+    path = tmp_path / "reading-context-backfill.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "0023_reading_context")
+
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO mentor_sessions (id, user_id, project_id, project_name, "
+            "selected_resource_ids, title, created_at, updated_at) VALUES "
+            "('s1', 'user-a', 'p1', '项目', '[]', '会话', '2026-01-01', '2026-01-01'), "
+            "('s2', 'user-a', 'p1', '项目', '[]', '会话', '2026-01-01', '2026-01-01')"
+        )
+        rows = [
+            ("m1", "s1", "user", "普通一", "general", None, "2026-01-01T00:00:01"),
+            ("m2", "s1", "assistant", "答一", None, None, "2026-01-01T00:00:02"),
+            ("m3", "s1", "user", "引用资料的问题", "general", None, "2026-01-01T00:00:03"),
+            (
+                "m4",
+                "s1",
+                "assistant",
+                "A 原文",
+                None,
+                '[{"resourceId":"r1","paragraphId":"p0","quote":"A","sourceName":"a"}]',
+                "2026-01-01T00:00:04",
+            ),
+            ("m5", "s1", "user", "无引用复述 A", "general", None, "2026-01-01T00:00:05"),
+            ("m6", "s1", "assistant", "复述内容", None, None, "2026-01-01T00:00:06"),
+            ("m7", "s1", "user", "后续普通", None, None, "2026-01-01T00:00:07"),
+            ("m8", "s1", "assistant", "后续回答", None, None, "2026-01-01T00:00:08"),
+            ("m9", "s2", "user", "另一会话普通", "general", None, "2026-01-01T00:00:01"),
+            ("m10", "s2", "assistant", "另一回答", None, None, "2026-01-01T00:00:02"),
+        ]
+        connection.executemany(
+            "INSERT INTO mentor_messages (id, session_id, user_id, role, content, "
+            "status, answer_scope, citations, created_at) VALUES "
+            "(?, ?, 'user-a', ?, ?, 'complete', ?, ?, ?)",
+            [
+                (mid, session, role, content, scope, citations, created)
+                for mid, session, role, content, scope, citations, created in rows
+            ],
+        )
+        connection.commit()
+
+    command.upgrade(config, "head")
+    with sqlite3.connect(path) as connection:
+        flags = dict(
+            connection.execute(
+                "SELECT id, answer_context_has_resource FROM mentor_messages"
+            ).fetchall()
+        )
+    assert flags["m1"] == 0
+    assert flags["m3"] == 1
+    assert flags["m5"] == 1
+    assert flags["m7"] == 1
+    assert flags["m9"] == 0
