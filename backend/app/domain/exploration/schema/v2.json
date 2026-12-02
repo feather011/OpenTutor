@@ -1,0 +1,1236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opentutor.local/schemas/exploration/v2.json",
+  "title": "OpenTutor Exploration Document v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "engineVersion",
+    "metadata",
+    "scenes"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 2
+    },
+    "engineVersion": {
+      "const": 2
+    },
+    "metadata": {
+      "$ref": "#/$defs/metadata"
+    },
+    "parameterPresets": {
+      "type": "array",
+      "maxItems": 12,
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/parameterPreset"
+      }
+    },
+    "parameters": {
+      "type": "array",
+      "maxItems": 50,
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/parameter"
+      }
+    },
+    "derivedVariables": {
+      "type": "array",
+      "maxItems": 50,
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/derivedVariable"
+      }
+    },
+    "stateVariables": {
+      "type": "array",
+      "maxItems": 50,
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/stateVariable"
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": {
+        "$ref": "#/$defs/scene"
+      }
+    },
+    "simulation": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/simulation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    },
+    "text": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "oneLine": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label"
+      ],
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/oneLine"
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 1000,
+          "pattern": "^https?://"
+        },
+        "note": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title"
+      ],
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/oneLine"
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 2000,
+          "default": ""
+        },
+        "domain": {
+          "type": "string",
+          "maxLength": 100,
+          "default": "general"
+        },
+        "assumptions": {
+          "type": "array",
+          "maxItems": 20,
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "limitations": {
+          "type": "array",
+          "maxItems": 20,
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "sourceStatus": {
+          "enum": [
+            "none",
+            "template",
+            "user",
+            "ai_unverified"
+          ],
+          "default": "none"
+        },
+        "sources": {
+          "type": "array",
+          "maxItems": 20,
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/source"
+          }
+        }
+      }
+    },
+    "parameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "type",
+        "defaultValue"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "$ref": "#/$defs/oneLine"
+        },
+        "type": {
+          "enum": [
+            "number",
+            "boolean",
+            "enum"
+          ]
+        },
+        "defaultValue": {
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "maxLength": 100
+            }
+          ]
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "step": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 20,
+          "default": ""
+        },
+        "description": {
+          "$ref": "#/$defs/text"
+        },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "value",
+              "label"
+            ],
+            "properties": {
+              "value": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "label": {
+                "$ref": "#/$defs/oneLine"
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "number"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "defaultValue": {
+                "type": "number"
+              },
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "step": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "not": {
+              "required": [
+                "options"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "boolean"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "defaultValue": {
+                "type": "boolean"
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "options"
+                  ]
+                },
+                {
+                  "required": [
+                    "min"
+                  ]
+                },
+                {
+                  "required": [
+                    "max"
+                  ]
+                },
+                {
+                  "required": [
+                    "step"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "enum"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "defaultValue": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "options"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "min"
+                  ]
+                },
+                {
+                  "required": [
+                    "max"
+                  ]
+                },
+                {
+                  "required": [
+                    "step"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "derivedVariable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "expression"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "$ref": "#/$defs/oneLine"
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 20,
+          "default": ""
+        },
+        "description": {
+          "$ref": "#/$defs/text"
+        },
+        "expression": {
+          "$ref": "#/$defs/expression"
+        }
+      }
+    },
+    "stateVariable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "initial"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "$ref": "#/$defs/oneLine"
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 20,
+          "default": ""
+        },
+        "description": {
+          "$ref": "#/$defs/text"
+        },
+        "initial": {
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            }
+          ]
+        },
+        "update": {
+          "$ref": "#/$defs/expression"
+        }
+      }
+    },
+    "expression": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/literalExpression"
+        },
+        {
+          "$ref": "#/$defs/variableExpression"
+        },
+        {
+          "$ref": "#/$defs/unaryExpression"
+        },
+        {
+          "$ref": "#/$defs/binaryExpression"
+        },
+        {
+          "$ref": "#/$defs/callExpression"
+        },
+        {
+          "$ref": "#/$defs/conditionalExpression"
+        }
+      ]
+    },
+    "literalExpression": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "value"
+      ],
+      "properties": {
+        "type": {
+          "const": "literal"
+        },
+        "value": {
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "maxLength": 200
+            }
+          ]
+        }
+      }
+    },
+    "variableExpression": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id"
+      ],
+      "properties": {
+        "type": {
+          "const": "variable"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "unaryExpression": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "op",
+        "operand"
+      ],
+      "properties": {
+        "type": {
+          "const": "unary"
+        },
+        "op": {
+          "enum": [
+            "neg",
+            "not"
+          ]
+        },
+        "operand": {
+          "$ref": "#/$defs/expression"
+        }
+      }
+    },
+    "binaryExpression": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "op",
+        "left",
+        "right"
+      ],
+      "properties": {
+        "type": {
+          "const": "binary"
+        },
+        "op": {
+          "enum": [
+            "add",
+            "sub",
+            "mul",
+            "div",
+            "pow",
+            "lt",
+            "lte",
+            "gt",
+            "gte",
+            "eq",
+            "neq",
+            "and",
+            "or"
+          ]
+        },
+        "left": {
+          "$ref": "#/$defs/expression"
+        },
+        "right": {
+          "$ref": "#/$defs/expression"
+        }
+      }
+    },
+    "callExpression": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "name",
+        "args"
+      ],
+      "properties": {
+        "type": {
+          "const": "call"
+        },
+        "name": {
+          "enum": [
+            "abs",
+            "min",
+            "max",
+            "sqrt",
+            "exp",
+            "ln",
+            "log10",
+            "sin",
+            "cos",
+            "tan",
+            "clamp"
+          ]
+        },
+        "args": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/expression"
+          }
+        }
+      }
+    },
+    "conditionalExpression": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "condition",
+        "then",
+        "else"
+      ],
+      "properties": {
+        "type": {
+          "const": "conditional"
+        },
+        "condition": {
+          "$ref": "#/$defs/expression"
+        },
+        "then": {
+          "$ref": "#/$defs/expression"
+        },
+        "else": {
+          "$ref": "#/$defs/expression"
+        }
+      }
+    },
+    "layout": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "stack"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "columns"
+          ],
+          "properties": {
+            "type": {
+              "const": "grid"
+            },
+            "columns": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4
+            },
+            "gap": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 48,
+              "default": 16
+            }
+          }
+        }
+      ]
+    },
+    "scene": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "components"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "$ref": "#/$defs/oneLine"
+        },
+        "layout": {
+          "$ref": "#/$defs/layout",
+          "default": {
+            "type": "stack"
+          }
+        },
+        "components": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 80,
+          "items": {
+            "$ref": "#/$defs/component"
+          }
+        }
+      }
+    },
+    "componentBase": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "$ref": "#/$defs/oneLine"
+        },
+        "span": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4,
+          "default": 1
+        }
+      }
+    },
+    "component": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/componentBase"
+        },
+        {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/textComponent"
+            },
+            {
+              "$ref": "#/$defs/numericComponent"
+            },
+            {
+              "$ref": "#/$defs/sliderComponent"
+            },
+            {
+              "$ref": "#/$defs/toggleComponent"
+            },
+            {
+              "$ref": "#/$defs/selectComponent"
+            },
+            {
+              "$ref": "#/$defs/formulaComponent"
+            },
+            {
+              "$ref": "#/$defs/tableComponent"
+            },
+            {
+              "$ref": "#/$defs/lineChartComponent"
+            },
+            {
+              "$ref": "#/$defs/scatterChartComponent"
+            },
+            {
+              "$ref": "#/$defs/barChartComponent"
+            }
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "textComponent": {
+      "type": "object",
+      "required": [
+        "type",
+        "text"
+      ],
+      "properties": {
+        "type": {
+          "const": "text"
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 4000
+        }
+      }
+    },
+    "numericComponent": {
+      "type": "object",
+      "required": [
+        "type",
+        "variableId"
+      ],
+      "properties": {
+        "type": {
+          "const": "numeric_value"
+        },
+        "variableId": {
+          "$ref": "#/$defs/id"
+        },
+        "precision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 12,
+          "default": 2
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 20,
+          "default": ""
+        }
+      }
+    },
+    "sliderComponent": {
+      "type": "object",
+      "required": [
+        "type",
+        "parameterId"
+      ],
+      "properties": {
+        "type": {
+          "const": "slider"
+        },
+        "parameterId": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "toggleComponent": {
+      "type": "object",
+      "required": [
+        "type",
+        "parameterId"
+      ],
+      "properties": {
+        "type": {
+          "const": "toggle"
+        },
+        "parameterId": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "selectComponent": {
+      "type": "object",
+      "required": [
+        "type",
+        "parameterId"
+      ],
+      "properties": {
+        "type": {
+          "const": "select"
+        },
+        "parameterId": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "formulaComponent": {
+      "type": "object",
+      "required": [
+        "type",
+        "variableId"
+      ],
+      "properties": {
+        "type": {
+          "const": "formula"
+        },
+        "variableId": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "tableComponent": {
+      "type": "object",
+      "required": [
+        "type",
+        "rows"
+      ],
+      "properties": {
+        "type": {
+          "const": "table"
+        },
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label",
+              "variableId"
+            ],
+            "properties": {
+              "label": {
+                "$ref": "#/$defs/oneLine"
+              },
+              "variableId": {
+                "$ref": "#/$defs/id"
+              },
+              "precision": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 12,
+                "default": 2
+              }
+            }
+          }
+        }
+      }
+    },
+    "chartX": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "parameterId",
+            "samples"
+          ],
+          "properties": {
+            "kind": {
+              "const": "parameter"
+            },
+            "parameterId": {
+              "$ref": "#/$defs/id"
+            },
+            "samples": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 101
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "step"
+            },
+            "window": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 500,
+              "default": 100
+            }
+          }
+        }
+      ]
+    },
+    "chartSeries": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "expression"
+      ],
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/oneLine"
+        },
+        "expression": {
+          "$ref": "#/$defs/expression"
+        }
+      }
+    },
+    "lineChartComponent": {
+      "type": "object",
+      "required": [
+        "type",
+        "x",
+        "series"
+      ],
+      "properties": {
+        "type": {
+          "const": "line_chart"
+        },
+        "precision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 12,
+          "default": 2
+        },
+        "x": {
+          "$ref": "#/$defs/chartX"
+        },
+        "xLabel": {
+          "type": "string",
+          "maxLength": 100,
+          "default": ""
+        },
+        "yLabel": {
+          "type": "string",
+          "maxLength": 100,
+          "default": ""
+        },
+        "series": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/chartSeries"
+          }
+        },
+        "y": {
+          "$ref": "#/$defs/yAxis",
+          "default": {
+            "domain": "auto"
+          }
+        },
+        "cases": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        }
+      }
+    },
+    "scatterChartComponent": {
+      "type": "object",
+      "required": [
+        "type",
+        "x",
+        "series"
+      ],
+      "properties": {
+        "type": {
+          "const": "scatter_plot"
+        },
+        "precision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 12,
+          "default": 2
+        },
+        "x": {
+          "$ref": "#/$defs/chartX"
+        },
+        "xLabel": {
+          "type": "string",
+          "maxLength": 100,
+          "default": ""
+        },
+        "yLabel": {
+          "type": "string",
+          "maxLength": 100,
+          "default": ""
+        },
+        "series": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/chartSeries"
+          }
+        },
+        "y": {
+          "$ref": "#/$defs/yAxis",
+          "default": {
+            "domain": "auto"
+          }
+        },
+        "cases": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        }
+      }
+    },
+    "barChartComponent": {
+      "type": "object",
+      "required": [
+        "type",
+        "bars"
+      ],
+      "properties": {
+        "type": {
+          "const": "bar_chart"
+        },
+        "precision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 12,
+          "default": 2
+        },
+        "yLabel": {
+          "type": "string",
+          "maxLength": 100,
+          "default": ""
+        },
+        "bars": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label",
+              "expression"
+            ],
+            "properties": {
+              "label": {
+                "$ref": "#/$defs/oneLine"
+              },
+              "expression": {
+                "$ref": "#/$defs/expression"
+              }
+            }
+          }
+        },
+        "y": {
+          "$ref": "#/$defs/yAxis",
+          "default": {
+            "domain": "auto"
+          }
+        }
+      }
+    },
+    "simulation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dt"
+      ],
+      "properties": {
+        "dt": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 10
+        },
+        "maxSteps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000,
+          "default": 1000
+        }
+      }
+    },
+    "presetValue": {
+      "type": [
+        "number",
+        "boolean",
+        "string"
+      ],
+      "maxLength": 100
+    },
+    "parameterPreset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "values"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "$ref": "#/$defs/oneLine"
+        },
+        "description": {
+          "$ref": "#/$defs/text"
+        },
+        "values": {
+          "type": "object",
+          "maxProperties": 50,
+          "additionalProperties": {
+            "$ref": "#/$defs/presetValue"
+          }
+        }
+      }
+    },
+    "yAxis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "domain"
+      ],
+      "properties": {
+        "domain": {
+          "enum": [
+            "auto",
+            "fixed"
+          ]
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "domain": {
+                "const": "auto"
+              }
+            },
+            "required": [
+              "domain"
+            ]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "min"
+                  ]
+                },
+                {
+                  "required": [
+                    "max"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "domain": {
+                "const": "fixed"
+              }
+            },
+            "required": [
+              "domain"
+            ]
+          },
+          "then": {
+            "required": [
+              "min",
+              "max"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
