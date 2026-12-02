@@ -1,0 +1,839 @@
+import { Loader2Icon, SendIcon, SparklesIcon, SquareIcon } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams, Link } from 'react-router-dom';
+import { toast } from 'sonner';
+
+import { describeApiError } from '@/api/domain/learning';
+import { QueryErrorState } from '@/components/common/QueryErrorState';
+import { SourceNotice } from '@/components/common/SourceNotice';
+import { PageContainer } from '@/components/layout/PageContainer';
+import { MentorExerciseDialog } from '@/components/mentor/MentorExerciseDialog';
+import { MentorMessageItem } from '@/components/mentor/MentorMessageItem';
+import { MentorSourcesPanel } from '@/components/mentor/MentorSourcesPanel';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Textarea } from '@/components/ui/textarea';
+import type { MentorAnswerScope, MentorMessage, MentorStreamEvent } from '@/domain/learning';
+import {
+	useActivateMentorCredential,
+	useCreateMentorSession,
+	useLearningProjects,
+	useMentorCredentials,
+	useMentorMessages,
+	useMentorMessagesPage,
+	useMentorProviders,
+	useMentorSession,
+	useMentorStream,
+	useRestoreMentorSession,
+} from '@/hooks/use-learning-data';
+
+/** 资源详情入口会带 scope=selected；其余值忽略，默认普通对话。 */
+function readScope(value: string | null): MentorAnswerScope {
+	return value === 'project' || value === 'selected' ? value : 'general';
+}
+
+/** 距底部多少像素内仍视为"跟随最新消息"。 */
+const STICK_THRESHOLD_PX = 64;
+
+function messageOf(cause: unknown, fallback: string): string {
+	return describeApiError(cause) ?? fallback;
+}
+
+let localMessageCounter = 0;
+
+function nextLocalMessageId(): string {
+	localMessageCounter += 1;
+	return `local-${localMessageCounter}`;
+}
+
+function newClientMessageId(): string {
+	return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+		? crypto.randomUUID()
+		: `client-${nextLocalMessageId()}`;
+}
+
+export function MentorWorkspacePage() {
+	const [searchParams, setSearchParams] = useSearchParams();
+	const sessionId = searchParams.get('session') ?? undefined;
+	const projectFilter = searchParams.get('project') ?? undefined;
+
+	const projects = useLearningProjects();
+	const session = useMentorSession(sessionId);
+	const messagesQuery = useMentorMessages(sessionId);
+	const credentials = useMentorCredentials();
+	const providers = useMentorProviders();
+	const fetchOlderPage = useMentorMessagesPage();
+	const activateCredential = useActivateMentorCredential();
+	const hasCredential = (credentials.data?.items.length ?? 0) > 0;
+	const createSession = useCreateMentorSession();
+	const restoreSession = useRestoreMentorSession();
+	const archived = Boolean(session.data?.archivedAt);
+
+	const [draft, setDraft] = useState('');
+	const [newProjectId, setNewProjectId] = useState(projectFilter ?? '');
+	const scopeParam = searchParams.get('scope');
+	const [answerScope, setAnswerScope] = useState<MentorAnswerScope>(() => readScope(scopeParam));
+	const [exerciseOpen, setExerciseOpen] = useState(false);
+	const [transient, setTransient] = useState<{
+		sessionId: string;
+		message: MentorMessage;
+	} | null>(null);
+	const [localUser, setLocalUser] = useState<{
+		sessionId: string;
+		message: MentorMessage;
+	} | null>(null);
+	const [streamError, setStreamError] = useState<string | null>(null);
+	const [switchError, setSwitchError] = useState<string | null>(null);
+	const [olderPage, setOlderPage] = useState<{
+		sessionId: string;
+		items: MentorMessage[];
+		cursor?: string;
+	} | null>(null);
+	const [loadingOlder, setLoadingOlder] = useState(false);
+	const [initialScrollPending, setInitialScrollPending] = useState(true);
+	const [scrollRestore, setScrollRestore] = useState<{
+		sessionId: string;
+		height: number;
+		top: number;
+	} | null>(null);
+	const scrollRef = useRef<HTMLDivElement>(null);
+	const contentRef = useRef<HTMLDivElement>(null);
+	const stickToBottomRef = useRef(true);
+
+	const handleEvent = useCallback(
+		(event: MentorStreamEvent) => {
+			if (!sessionId) return;
+			setStreamError(null);
+			if (event.type === 'message_start') {
+				// 后端已落库用户消息：把本地乐观行改用真实 id，避免随后出现重复气泡。
+				if (event.userMessageId) {
+					setLocalUser((current) =>
+						current && current.sessionId === sessionId
+							? {
+									...current,
+									message: { ...current.message, id: event.userMessageId },
+								}
+							: current,
+					);
+				}
+				setTransient({
+					sessionId,
+					message: {
+						id: event.messageId,
+						role: 'assistant',
+						content: '',
+						status: 'streaming',
+						toolCalls: [],
+						citations: [],
+						createdAt: event.createdAt,
+					},
+				});
+				return;
+			}
+			if (event.type === 'text_delta') {
+				setTransient((current) =>
+					current && current.sessionId === sessionId
+						? {
+								...current,
+								message: {
+									...current.message,
+									content: current.message.content + event.delta,
+								},
+							}
+						: current,
+				);
+				return;
+			}
+			if (event.type === 'tool_start') {
+				setTransient((current) =>
+					current && current.sessionId === sessionId
+						? {
+								...current,
+								message: {
+									...current.message,
+									toolCalls: [
+										...current.message.toolCalls.filter((call) => call.id !== event.toolCallId),
+										{
+											id: event.toolCallId,
+											name: event.name,
+											status: 'running',
+											inputSummary: event.inputSummary,
+											resultSummary: '',
+											durationMs: 0,
+										},
+									],
+								},
+							}
+						: current,
+				);
+				return;
+			}
+			if (event.type === 'tool_end') {
+				setTransient((current) => {
+					if (!current || current.sessionId !== sessionId) return current;
+					// 引用只来自工具返回：模型正文里提到的来源不会进入这个列表。
+					const existing = new Set(
+						current.message.citations.map(
+							(citation) => `${citation.resourceId}:${citation.paragraphId}`,
+						),
+					);
+					const added = (event.citations ?? []).filter((citation) => {
+						const key = `${citation.resourceId}:${citation.paragraphId}`;
+						if (existing.has(key)) return false;
+						existing.add(key);
+						return true;
+					});
+					return {
+						...current,
+						message: {
+							...current.message,
+							citations: [...current.message.citations, ...added],
+							toolCalls: current.message.toolCalls.map((call) =>
+								call.id === event.toolCallId
+									? {
+											...call,
+											status: event.status,
+											resultSummary: event.resultSummary,
+											durationMs: event.durationMs,
+										}
+									: call,
+							),
+						},
+					};
+				});
+				return;
+			}
+			if (event.type === 'message_end') {
+				setTransient((current) =>
+					current && current.sessionId === sessionId
+						? {
+								...current,
+								message: {
+									...current.message,
+									status: event.status,
+									completedAt: event.completedAt,
+								},
+							}
+						: current,
+				);
+				return;
+			}
+			if (event.type === 'error') {
+				setStreamError(event.message);
+				setTransient((current) =>
+					current && current.sessionId === sessionId
+						? { ...current, message: { ...current.message, status: 'failed' } }
+						: current,
+				);
+			}
+		},
+		[sessionId],
+	);
+
+	const stream = useMentorStream(sessionId, handleEvent);
+	// 运行属于启动它的会话：切换会话后不在新会话显示“正在回答”或停止按钮。
+	const runHere = stream.running && stream.runningSessionId === sessionId;
+
+	const messages = useMemo(() => {
+		const persisted = messagesQuery.data?.items ?? [];
+		const seen = new Set<string>();
+		const merged: MentorMessage[] = [];
+		const olderItems = olderPage && olderPage.sessionId === sessionId ? olderPage.items : [];
+		for (const message of [
+			...olderItems,
+			...persisted,
+			...(localUser && localUser.sessionId === sessionId ? [localUser.message] : []),
+			...(transient && transient.sessionId === sessionId ? [transient.message] : []),
+		]) {
+			if (seen.has(message.id)) continue;
+			seen.add(message.id);
+			merged.push(message);
+		}
+		return merged;
+	}, [localUser, messagesQuery.data, olderPage, sessionId, transient]);
+
+	const lastMessage = messages.at(-1);
+	const lastFailedId =
+		lastMessage?.role === 'assistant' && lastMessage.status === 'failed' ? lastMessage.id : undefined;
+
+	const scrollToBottom = useCallback(() => {
+		const element = scrollRef.current;
+		if (element) element.scrollTop = element.scrollHeight;
+	}, []);
+
+	// Content can grow after the first layout frame (fonts/wrapping). Keep the
+	// bottom pinned for a couple of frames while the learner is following it.
+	const settleBottom = useCallback(() => {
+		if (!stickToBottomRef.current) return;
+		scrollToBottom();
+		window.requestAnimationFrame(() => {
+			if (!stickToBottomRef.current) return;
+			scrollToBottom();
+			window.requestAnimationFrame(() => {
+				if (stickToBottomRef.current) scrollToBottom();
+			});
+		});
+	}, [scrollToBottom]);
+
+	const handleScroll = useCallback(() => {
+		const element = scrollRef.current;
+		if (!element) return;
+		stickToBottomRef.current =
+			element.scrollHeight - element.scrollTop - element.clientHeight <= STICK_THRESHOLD_PX;
+	}, []);
+
+	// 从资源详情进入时 URL 带 scope=selected，首条消息即按该范围发送。
+	useEffect(() => {
+		setAnswerScope(readScope(scopeParam));
+	}, [scopeParam]);
+
+	// 切换会话：清空更早的分页、重新从底部开始。
+	const lastSessionRef = useRef(sessionId);
+	useEffect(() => {
+		if (lastSessionRef.current === sessionId) return;
+		lastSessionRef.current = sessionId;
+		stickToBottomRef.current = true;
+		setInitialScrollPending(true);
+		setStreamError(null);
+	}, [sessionId]);
+
+	// 首次加载/切换会话：等消息渲染完成后再定位到底部。
+	useLayoutEffect(() => {
+		if (messagesQuery.isLoading) return;
+		if (initialScrollPending && messages.length > 0) {
+			stickToBottomRef.current = true;
+			settleBottom();
+			setInitialScrollPending(false);
+		}
+	}, [
+		initialScrollPending,
+		messages.length,
+		messagesQuery.isLoading,
+		scrollToBottom,
+		settleBottom,
+	]);
+
+	// 流式追加或新消息：只有用户停留在底部时才跟随。
+	useLayoutEffect(() => {
+		if (initialScrollPending) return;
+		if (stickToBottomRef.current) settleBottom();
+	}, [messages, initialScrollPending, scrollToBottom, settleBottom]);
+
+	useEffect(() => {
+		const content = contentRef.current;
+		const scroll = scrollRef.current;
+		if (!content || !scroll || typeof ResizeObserver === 'undefined') return;
+		const keepBottom = () => {
+			if (!initialScrollPending && stickToBottomRef.current) settleBottom();
+		};
+		// Observe the viewport as well as the content: the sources panel and
+		// header can mount after the first message render, shrinking the scroll
+		// area without changing the content height.
+		const resize = new ResizeObserver(keepBottom);
+		resize.observe(content);
+		resize.observe(scroll);
+		const mutations =
+			typeof MutationObserver === 'undefined' ? null : new MutationObserver(keepBottom);
+		mutations?.observe(content, { subtree: true, childList: true, characterData: true });
+		return () => {
+			resize.disconnect();
+			mutations?.disconnect();
+		};
+	}, [initialScrollPending, settleBottom]);
+
+	const currentOlder = olderPage?.sessionId === sessionId ? olderPage : null;
+	const nextOlderCursor = currentOlder ? currentOlder.cursor : messagesQuery.data?.nextBefore;
+
+	const loadOlder = async () => {
+		if (!sessionId || !nextOlderCursor || loadingOlder) return;
+		const cursor = nextOlderCursor;
+		const element = scrollRef.current;
+		const previousHeight = element?.scrollHeight ?? 0;
+		const previousTop = element?.scrollTop ?? 0;
+		setLoadingOlder(true);
+		try {
+			const page = await fetchOlderPage.mutateAsync({ sessionId, before: cursor });
+			setOlderPage({
+				sessionId,
+				items: [...page.items, ...(currentOlder?.items ?? [])],
+				cursor: page.nextBefore,
+			});
+			// 渲染完成后按新增高度修正 scrollTop，保持原来的阅读位置。
+			setScrollRestore({ sessionId, height: previousHeight, top: previousTop });
+		} catch (cause) {
+			setStreamError(messageOf(cause, '加载更早消息失败。'));
+		} finally {
+			setLoadingOlder(false);
+		}
+	};
+
+	useLayoutEffect(() => {
+		if (!scrollRestore || scrollRestore.sessionId !== sessionId) return;
+		if (!olderPage || olderPage.sessionId !== sessionId) return;
+		const target = scrollRef.current;
+		if (target) {
+			target.scrollTop = scrollRestore.top + (target.scrollHeight - scrollRestore.height);
+		}
+		setScrollRestore(null);
+	}, [olderPage, scrollRestore, sessionId]);
+
+	const canLoadOlder = Boolean(nextOlderCursor);
+
+	const activeCredential =
+		credentials.data?.items.find((item) => item.id === credentials.data?.activeId) ??
+		credentials.data?.items.find((item) => item.isActive);
+	const providerTitle = (type: string) =>
+		providers.data?.find((provider) => provider.type === type)?.title ?? type;
+
+	const switchCredential = async (credentialId: string) => {
+		if (!credentialId || credentialId === activeCredential?.id) return;
+		setSwitchError(null);
+		try {
+			await activateCredential.mutateAsync(credentialId);
+		} catch (cause) {
+			setSwitchError(messageOf(cause, '切换模型失败，请重试。'));
+		}
+	};
+
+	const selectedProject = session.data?.projectId ?? projectFilter ?? newProjectId;
+	const canChat = Boolean(sessionId ? session.data?.projectAvailable : selectedProject) && !archived;
+
+	useEffect(() => {
+		if (projectFilter) setNewProjectId(projectFilter);
+	}, [projectFilter]);
+
+	const selectedResourceIds = session.data?.selectedResourceIds ?? [];
+	const scopeReady = answerScope !== 'selected' || selectedResourceIds.length > 0;
+
+	const pendingFirstMessage = useRef<{
+		sessionId: string;
+		content: string;
+		answerScope: MentorAnswerScope;
+		clientMessageId: string;
+	} | null>(null);
+
+	useEffect(() => {
+		const pending = pendingFirstMessage.current;
+		if (!pending || pending.sessionId !== sessionId) return;
+		pendingFirstMessage.current = null;
+		const now = new Date().toISOString();
+		setLocalUser({
+			sessionId,
+			message: {
+				id: nextLocalMessageId(),
+				role: 'user',
+				content: pending.content,
+				status: 'complete',
+				toolCalls: [],
+				citations: [],
+				answerScope: pending.answerScope,
+				createdAt: now,
+				completedAt: now,
+			},
+		});
+		void stream
+			.send(pending.content, pending.clientMessageId, pending.answerScope)
+			.catch((cause) => {
+				setStreamError(messageOf(cause, '发送失败，请重试。'));
+				setLocalUser(null);
+				setTransient(null);
+				setDraft(pending.content);
+			});
+	}, [sessionId, stream]);
+
+	const send = async () => {
+		const content = draft.trim();
+		if (!content || stream.running) return;
+		if (!scopeReady) {
+			setStreamError('还没有选择资料：请先在「本轮资料」中选择，或改用「项目资料」。');
+			return;
+		}
+		if (!sessionId) {
+			if (!selectedProject) {
+				setStreamError('请先选择一个学习项目。');
+				return;
+			}
+			setStreamError(null);
+			setDraft('');
+			try {
+				const created = await createSession.mutateAsync({ projectId: selectedProject });
+				const clientMessageId = newClientMessageId();
+				pendingFirstMessage.current = {
+					sessionId: created.id,
+					content,
+					answerScope,
+					clientMessageId,
+				};
+				chooseSession(created.id);
+			} catch (cause) {
+				setDraft(content);
+				setStreamError(messageOf(cause, '创建会话失败，请重试。'));
+			}
+			return;
+		}
+		setStreamError(null);
+		stickToBottomRef.current = true;
+		const now = new Date().toISOString();
+		setLocalUser({
+			sessionId,
+			message: {
+				id: nextLocalMessageId(),
+				role: 'user',
+				content,
+				status: 'complete',
+				toolCalls: [],
+				citations: [],
+				answerScope,
+				createdAt: now,
+				completedAt: now,
+			},
+		});
+		setTransient(null);
+		setDraft('');
+		let sent = false;
+		try {
+			const clientMessageId = newClientMessageId();
+			await stream.send(content, clientMessageId, answerScope);
+			sent = true;
+		} catch (cause) {
+			setStreamError(messageOf(cause, '发送失败，请重试。'));
+		} finally {
+			// 成功后保留乐观行/流式卡片，等消息查询刷新后由 id 去重接替；
+			// 失败且未落库时才清理。
+			if (!sent) {
+				setTransient(null);
+				setLocalUser(null);
+				setDraft(content);
+			}
+		}
+	};
+
+	const retryMessage = async (messageId: string) => {
+		if (!sessionId) return;
+		setStreamError(null);
+		try {
+			await stream.retry(messageId);
+			setStreamError(null);
+		} catch (cause) {
+			setStreamError(messageOf(cause, '重试失败，请重试。'));
+			setTransient(null);
+		}
+	};
+
+	const chooseSession = (id: string) => {
+		const params = new URLSearchParams(searchParams);
+		params.set('session', id);
+		setSearchParams(params);
+	};
+
+	if (sessionId && session.isError) {
+		return (
+			<PageContainer title="学习导师" description="项目导师会话">
+				<QueryErrorState error={session.error} onRetry={() => void session.refetch()} />
+			</PageContainer>
+		);
+	}
+
+	return (
+		<PageContainer>
+			<div className="flex min-h-0 flex-1 flex-col">
+				<Card className="flex h-[calc(100svh-2.5rem)] min-h-[360px] flex-col">
+
+					<CardContent className="flex min-h-0 flex-1 flex-col gap-3">
+						{archived ? (
+							<Alert data-testid="mentor-session-archived">
+								<AlertTitle>会话已归档</AlertTitle>
+								<AlertDescription className="flex flex-wrap items-center gap-2">
+									归档会话只读；恢复后才能继续发送、重试或修改资料。
+									<Button
+										size="sm"
+										disabled={restoreSession.isPending}
+										onClick={() => {
+											if (!sessionId) return;
+											void restoreSession
+												.mutateAsync(sessionId)
+												.then(() => toast.success('会话已恢复'))
+												.catch((cause) =>
+													toast.error(
+														describeApiError(cause) ?? '恢复会话失败，请重试。',
+													),
+												);
+										}}
+									>
+										恢复会话
+									</Button>
+								</AlertDescription>
+							</Alert>
+						) : null}
+						{credentials.data && !hasCredential ? (
+							<Alert>
+								<AlertTitle>还没有配置模型凭据</AlertTitle>
+								<AlertDescription>
+									请先在 <Link to="/settings/mentor">导师模型设置</Link> 中配置凭据。
+								</AlertDescription>
+							</Alert>
+						) : null}
+						{session.data && !session.data.projectAvailable ? (
+							<Alert variant="destructive">
+								<AlertTitle>项目已删除</AlertTitle>
+								<AlertDescription>历史消息仍可查看，但不能继续生成。</AlertDescription>
+							</Alert>
+						) : null}
+						<div
+							ref={scrollRef}
+							onScroll={handleScroll}
+							className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1"
+							data-testid="mentor-messages"
+							role="log"
+							aria-live="polite"
+						>
+							<div ref={contentRef} className="flex flex-col gap-3">
+								{canLoadOlder ? (
+									<Button
+										variant="ghost"
+										size="sm"
+										className="self-center"
+										onClick={() => void loadOlder()}
+										disabled={loadingOlder}
+									>
+										{loadingOlder ? '加载中…' : '加载更早消息'}
+									</Button>
+								) : null}
+								{messagesQuery.isLoading ? (
+									<p className="text-sm text-text-tertiary">正在加载消息…</p>
+								) : messagesQuery.isError ? (
+									<QueryErrorState
+										error={messagesQuery.error}
+										onRetry={() => void messagesQuery.refetch()}
+									/>
+								) : messages.length === 0 ? (
+									<Empty>
+										<EmptyHeader>
+											<EmptyTitle>还没有对话</EmptyTitle>
+											<EmptyDescription>
+												{sessionId
+													? '问一个与当前项目有关的问题。'
+													: '选择项目并发送第一条消息，开始新对话。'}
+											</EmptyDescription>
+										</EmptyHeader>
+									</Empty>
+								) : (
+									messages.map((message) => (
+										<MentorMessageItem
+											key={message.id}
+											message={message}
+											projectId={session.data?.projectId}
+											onUseSelected={() => setAnswerScope('selected')}
+											onRetry={!archived && message.id === lastFailedId ? retryMessage : undefined}
+										/>
+									))
+								)}
+								{runHere ? (
+									<p className="flex items-center gap-2 text-xs text-text-tertiary">
+										<Loader2Icon className="size-3 animate-spin" /> 导师正在回答…
+									</p>
+								) : null}
+								{streamError ? <p className="text-sm text-destructive">{streamError}</p> : null}
+							</div>
+						</div>
+
+						<div className="flex flex-col gap-2">
+							<div className="flex flex-wrap items-center justify-between gap-2">
+								<div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+									{!sessionId ? (
+										<div
+											data-testid="mentor-new-session"
+											className="flex flex-wrap items-center gap-2"
+										>
+											<label className="flex items-center gap-1.5">
+												<span className="text-text-tertiary">项目</span>
+												<select
+													aria-label="选择项目"
+													className="h-8 rounded-md border bg-background px-2 text-xs"
+													value={newProjectId}
+													disabled={createSession.isPending}
+													onChange={(event) => setNewProjectId(event.target.value)}
+												>
+													<option value="">选择项目</option>
+													{(projects.data ?? []).map((project) => (
+														<option key={project.id} value={project.id}>
+															{project.name}
+														</option>
+													))}
+												</select>
+											</label>
+											<span className="text-text-tertiary">发送第一条消息后创建会话</span>
+										</div>
+									) : session.data && !archived ? (
+										<MentorSourcesPanel
+											sessionId={session.data.id}
+											projectId={session.data.projectId}
+											selectedResourceIds={session.data.selectedResourceIds ?? []}
+										/>
+									) : null}
+								</div>
+								<div className="flex items-center gap-2">
+									{sessionId ? (
+										<Button
+											variant="ghost"
+											size="sm"
+											onClick={() => {
+												const params = new URLSearchParams(searchParams);
+												params.delete('session');
+												if (selectedProject) params.set('project', selectedProject);
+												setSearchParams(params);
+											}}
+										>
+											新对话
+										</Button>
+									) : null}
+									<Popover>
+										<PopoverTrigger asChild>
+											<Button
+												variant="outline"
+												size="sm"
+												data-testid="mentor-model-trigger"
+												disabled={credentials.isLoading}
+											>
+												{activeCredential?.model ?? '选择模型'}
+											</Button>
+										</PopoverTrigger>
+										<PopoverContent align="end" className="w-80">
+											<div className="flex flex-col gap-2">
+												<p className="text-xs text-text-tertiary">
+													账号级模型，影响之后发送的消息
+												</p>
+												{credentials.isError ? (
+													<p className="text-xs text-destructive">模型读取失败</p>
+												) : (credentials.data?.items ?? []).length === 0 ? (
+													<Link className="text-sm underline" to="/settings/mentor">
+														去添加模型凭据
+													</Link>
+												) : (
+													(credentials.data?.items ?? []).map((item) => (
+														<button
+															key={item.id}
+															type="button"
+															className={`flex flex-col rounded-md p-2 text-left text-sm hover:bg-muted ${
+																item.id === activeCredential?.id ? 'bg-muted' : ''
+															}`}
+															disabled={activateCredential.isPending}
+															onClick={() => void switchCredential(item.id)}
+														>
+															<span className="font-medium">{item.name}</span>
+															<span className="text-xs text-text-tertiary">
+																{providerTitle(item.provider)} · {item.model}
+															</span>
+														</button>
+													))
+												)}
+												<Link className="text-xs underline" to="/settings/mentor">
+													管理模型配置
+												</Link>
+												{switchError ? (
+													<p role="alert" className="text-xs text-destructive">
+														{switchError}
+													</p>
+												) : null}
+											</div>
+										</PopoverContent>
+									</Popover>
+								</div>
+							</div>
+							<div className="flex flex-wrap items-center gap-2 text-xs">
+								<label className="flex items-center gap-1.5">
+									<span className="text-text-tertiary">回答范围</span>
+									<select
+										aria-label="回答范围"
+										className="h-8 rounded-md border bg-background px-2 text-xs"
+										value={answerScope}
+										onChange={(event) => setAnswerScope(event.target.value as MentorAnswerScope)}
+									>
+										<option value="general">普通对话</option>
+										<option value="project">项目资料</option>
+										<option value="selected">已选资料</option>
+									</select>
+								</label>
+								{answerScope === 'selected' && selectedResourceIds.length === 0 ? (
+									<span className="text-destructive">还没有选择资料</span>
+								) : null}
+								{answerScope === 'project' ? (
+									<span className="text-text-tertiary">导师会先检索本项目可阅读的资料</span>
+								) : null}
+								{answerScope === 'selected' ? (
+									<span className="text-text-tertiary">
+										只检索「本轮资料」中仍属于本项目的 {selectedResourceIds.length} 份
+									</span>
+								) : null}
+							</div>
+							<Textarea
+								value={draft}
+								onChange={(event) => setDraft(event.target.value)}
+								placeholder={
+									archived
+										? '会话已归档，恢复后才能继续提问。'
+										: canChat
+											? '问导师一个关于当前项目的问题…'
+											: '请先选择可用的项目会话'
+								}
+								disabled={!canChat || runHere}
+								rows={3}
+								aria-label="导师消息"
+							/>
+							<div className="flex items-center justify-between gap-2">
+								<div className="flex gap-2">
+									<Button
+										variant="outline"
+										size="sm"
+										data-testid="generate-exercise"
+										title={
+											selectedResourceIds.length === 0
+												? '先在「本轮资料」中选择资料'
+												: '根据选中的资料生成练习'
+										}
+										disabled={
+											!canChat || stream.running || selectedResourceIds.length === 0
+										}
+										onClick={() => setExerciseOpen(true)}
+									>
+										<SparklesIcon /> 生成练习
+									</Button>
+								</div>
+								<div className="flex gap-2">
+									{runHere ? (
+										<Button variant="outline" onClick={() => void stream.stop()}>
+											<SquareIcon /> 停止
+										</Button>
+									) : null}
+									<Button
+										onClick={() => void send()}
+										disabled={!canChat || stream.running || !draft.trim() || !scopeReady}
+									>
+										<SendIcon /> 发送
+									</Button>
+								</div>
+							</div>
+						</div>
+					</CardContent>
+				</Card>
+			</div>
+			{session.data ? (
+				<MentorExerciseDialog
+					open={exerciseOpen}
+					onOpenChange={setExerciseOpen}
+					sessionId={session.data.id}
+					projectId={session.data.projectId}
+				/>
+			) : null}
+			<SourceNotice
+				domains={[
+					{ domain: 'mentorSessions', name: '导师会话', error: session.error },
+				]}
+				mockDescription="当前展示的是演示导师数据，不会调用模型。"
+			/>
+		</PageContainer>
+	);
+}
