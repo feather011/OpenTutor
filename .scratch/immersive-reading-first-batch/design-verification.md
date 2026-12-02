@@ -4,7 +4,7 @@
 
 ## 交付物
 
-- `openspec/changes/immersive-reading-first-batch/proposal.md`
+- `openspec/changes/archive/2026-12-03-immersive-reading-first-batch/proposal.md`
 - `design.md`
 - `specs/resource-reading/spec.md`
 - `tasks.md`（0.1 完成，0.2 待人工评审；实现任务全部未勾选）

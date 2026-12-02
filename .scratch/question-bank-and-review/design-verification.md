@@ -5,7 +5,7 @@
 
 ## 交付物
 
-- `openspec/changes/question-bank-and-review/`：proposal、design、`specs/question-bank/spec.md`、tasks。
+- `openspec/changes/archive/2026-12-03-question-bank-and-review/`：proposal、design、`specs/question-bank/spec.md`、tasks。
 - `frontend/e2e/question-bank.spec.ts`：两条用例，整组 `test.describe.fixme`，实现后删除标记即可运行。
 - 阶段 1 `tasks.md` 的 6.5 已勾选并链接
   `.scratch/mentor-resource-qa-and-exercises/verification-log.md`。

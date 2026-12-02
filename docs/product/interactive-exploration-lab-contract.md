@@ -15,7 +15,7 @@ AI 将其转化为可操作、可观察、可比较的交互模型。用户通�
 - `product-workspace-foundation` 中原有的 `learning-lab` 占位规格与任务已移除；它只保留 `/lab`
   导航入口与页面外壳，不再定义实验列表、详情或 Runtime。
 - 不创建 `learning-lab` 主规格；归档顺序与交接记录见
-  `openspec/changes/product-workspace-foundation/SUPERSESSION.md`。
+  `openspec/changes/archive/2026-12-03-product-workspace-foundation/SUPERSESSION.md`。
 
 ## 核心闭环
 

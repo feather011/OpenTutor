@@ -1,7 +1,7 @@
 # 验证记录：导师资料问答（Stage 1 前半段）
 
 日期：2026-11-28（首轮验收后按复核意见修正并重新验证）
-范围：`openspec/changes/mentor-resource-qa-and-exercises` 任务 1.1–1.4、2.1–2.3、3.1
+范围：`openspec/changes/archive/2026-12-03-mentor-resource-qa-and-exercises` 任务 1.1–1.4、2.1–2.3、3.1
 未覆盖：出题/确认/作答（3.2 起），留待下一增量与第二轮浏览器验收。
 
 ## 复核意见的修正

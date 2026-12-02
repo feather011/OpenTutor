@@ -17,7 +17,7 @@
 - 交付证据为浏览器导入、刷新和下载的端到端测试，以及后端项目归属、内容校验和下载权限测试。
 - 阶段 1 直接读取已存储的 TXT、Markdown，复用现有资源身份与项目关联。
 
-[导入任务](../../openspec/changes/import-resource-files/tasks.md) · [文件读取服务](../../backend/app/domain/resources.py#L287)
+[导入任务](../../openspec/changes/archive/2026-12-03-import-resource-files/tasks.md) · [文件读取服务](../../backend/app/domain/resources.py#L287)
 
 ## 阶段 1 · 资料问答与导师出题
 
@@ -31,7 +31,7 @@
 
 **完成标准** · 用一份事先没准备过的笔记和一个真实学习问题，走完「导入 → 问导师 → 核对原文 → 生成练习 → 确认 → 作答 → 刷新查看结果」。人工核对两道题的答案与依据。自动化另外覆盖越权读取、无效草稿、重复确认和现有导师与评估的回归。先验收问答，再验收完整小测；失败时保留可操作的反馈。
 
-[阶段 1 规格](../../openspec/changes/mentor-resource-qa-and-exercises/tasks.md) · [导师工具](../../backend/app/domain/mentor_tools.py) · [评估接口](../../backend/app/api/assessments.py) · [作答页](../../frontend/src/pages/assessment/AssessmentPage.tsx)
+[阶段 1 规格](../../openspec/changes/archive/2026-12-03-mentor-resource-qa-and-exercises/tasks.md) · [导师工具](../../backend/app/domain/mentor_tools.py) · [评估接口](../../backend/app/api/assessments.py) · [作答页](../../frontend/src/pages/assessment/AssessmentPage.tsx)
 
 ## 阶段 2 · 题库、错题与复习
 
@@ -44,8 +44,8 @@
 
 **完成标准** · 做错一道题，加入复习，从计划重新打开并作答，刷新后能找回两次尝试。批量导入能定位错误行，重复导入不生成重复题目。导入、复习和计划都限定在所属账号和项目。
 
-**首个增量** · `openspec/changes/question-bank-and-review`：收藏、待复习、复练与计划入口（已实现并验收）。
-**第二个增量** · `openspec/changes/question-bank-import-and-knowledge`：CSV 批量导入、知识点关联与筛选（设计待评审）。
+**首个增量** · `openspec/changes/archive/2026-12-03-question-bank-and-review`：收藏、待复习、复练与计划入口（已实现并验收）。
+**第二个增量** · `openspec/changes/archive/2026-12-03-question-bank-import-and-knowledge`：CSV 批量导入、知识点关联与筛选（已实现并归档）。
 
 ## 阶段 3 · 沉浸阅读
 
@@ -96,4 +96,4 @@
 - 阶段 0 的导入变更保持已交付记录。两个 Lab 变更保留既有任务状态、冻结契约、Schema、测试向量和代码。可视化阶段基于具体需求决定是否恢复某项 Lab 工作。若新规格真正接手某条旧需求，用交接记录明确责任和完成状态。
 - 继承阶段完成后，再根据真实使用和复练结果评估「同错不同练」等产品发散点。
 
-[规格交接先例](../../openspec/changes/product-workspace-foundation/SUPERSESSION.md) · [Lab 任务](../../openspec/changes/interactive-exploration-lab/tasks.md) · [v2 扩展任务](../../openspec/changes/lab-interaction-and-visualization/tasks.md)
+[规格交接先例](../../openspec/changes/archive/2026-12-03-product-workspace-foundation/SUPERSESSION.md) · [Lab 任务](../../openspec/changes/interactive-exploration-lab/tasks.md) · [v2 扩展任务](../../openspec/changes/lab-interaction-and-visualization/tasks.md)

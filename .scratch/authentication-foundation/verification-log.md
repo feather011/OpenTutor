@@ -1,7 +1,7 @@
 # 身份与鉴权 · 浏览器端到端验证记录
 
 **日期**：2026-11-20
-**对应**：`openspec/changes/authentication-foundation/tasks.md` 任务 6.4
+**对应**：`openspec/changes/archive/2026-12-03-authentication-foundation/tasks.md` 任务 6.4
 **结论**：全部断言通过
 
 ## 环境

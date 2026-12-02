@@ -2,7 +2,7 @@
 
 审查方式：项目级 `code-review` Skill，两条轴并行（Standards / Spec），
 变更集 = `HEAD` 以来工作区（含未跟踪文件），聚焦 assessment-domain 改动面。
-规格来源：`openspec/changes/assessment-domain/`。
+规格来源：`openspec/changes/archive/2026-12-03-assessment-domain/`。
 
 本文件记录**发现与处理**，不重复规格内容。
 

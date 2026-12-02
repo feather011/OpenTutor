@@ -40,7 +40,7 @@
 
 - 已移除 `product-workspace-foundation/specs/learning-lab/spec.md` 与任务 8.1–8.3；
   保留导航入口 `/lab` 与占位路由。
-- 交接写入 `openspec/changes/product-workspace-foundation/SUPERSESSION.md`。
+- 交接写入 `openspec/changes/archive/2026-12-03-product-workspace-foundation/SUPERSESSION.md`。
 - `interactive-exploration-lab` 是 `/lab`、探索空间、实验 Runtime、Lab AI、证据的唯一权威；
   不创建 `learning-lab` 主规格。
 - 归档顺序：`mentor-credentials-multi` → `product-workspace-foundation`（其余任务完成后）

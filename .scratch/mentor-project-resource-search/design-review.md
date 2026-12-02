@@ -1,7 +1,7 @@
 # 复核：mentor-project-resource-search 设计草案
 
 日期：2026-11-28
-对象：`openspec/changes/mentor-project-resource-search` 的 proposal / design / spec / tasks
+对象：`openspec/changes/archive/2026-12-03-mentor-project-resource-search` 的 proposal / design / spec / tasks
 结论：**方向可行，建议按修订后的草案进入实现**。四处会在实现时才暴露的问题已在草案中修正，并补了关键词可行性实测与可复跑的验收记录格式。
 
 ## 复核结论

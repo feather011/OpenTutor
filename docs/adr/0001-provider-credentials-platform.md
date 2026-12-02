@@ -3,7 +3,7 @@
 - Status: Proposed (design accepted for the Interactive Exploration Lab prerequisite)
 - Date: 2026-11-25
 - Related: `openspec/changes/interactive-exploration-lab/`,
-  `openspec/changes/mentor-credentials-multi/`, `docs/product/interactive-exploration-lab-contract.md`
+  `openspec/changes/archive/2026-12-03-mentor-credentials-multi/`, `docs/product/interactive-exploration-lab-contract.md`
 
 ## Context
 

@@ -1,7 +1,7 @@
 # Resource Domain 第一阶段 · 验证记录
 
 **日期**：2026-11-21
-**对应**：`openspec/changes/resource-domain/tasks.md` 7.6
+**对应**：`openspec/changes/archive/2026-12-03-resource-domain/tasks.md` 7.6
 
 ## 环境
 

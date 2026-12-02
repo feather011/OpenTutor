@@ -5,7 +5,7 @@
 
 ## 交付物
 
-- `openspec/changes/question-bank-import-and-knowledge/`：proposal、design、`specs/question-bank/spec.md`、tasks。
+- `openspec/changes/archive/2026-12-03-question-bank-import-and-knowledge/`：proposal、design、`specs/question-bank/spec.md`、tasks。
 - 混合 CSV：`frontend/e2e/fixtures/question-import-mixed.csv`
   （第 2 行有效、第 3 行重复、第 4 行空题干、第 5 行正确项越界）。
 - 浏览器验收脚本：`frontend/e2e/question-bank-import.spec.ts`（两条 fixme 用例：混合文件主流程、已收藏错题参与导入去重；实现后删除标记）。

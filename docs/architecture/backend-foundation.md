@@ -3,7 +3,7 @@
 本文描述 `backend/` 工程的当前形态：工程结构、配置项、数据模型、迁移、启动与测试命令。
 文中每条命令都在 `backend/` 目录下原样执行通过。
 
-对应 OpenSpec 变更：`openspec/changes/backend-foundation/`（第 1～3 组已交付，第 4～5 组待做）。
+对应 OpenSpec 变更：`openspec/changes/archive/2026-12-03-backend-foundation/`（已归档，56/56 任务完成）。
 
 ---
 
@@ -872,7 +872,7 @@ VITE_OT_HYBRID_DOMAINS=projects,resources,tasks,knowledge,assessments,activities
 
 阶段 B 的浏览器端到端证据（187 条断言、36 张截图）见
 `.scratch/group5-integration/verification-log.md`，以及
-`openspec/changes/backend-foundation/tasks.md` §5.4 ~ §5.6。
+`openspec/changes/archive/2026-12-03-backend-foundation/tasks.md` §5.4 ~ §5.6。
 
 #### 身份与登录态
 

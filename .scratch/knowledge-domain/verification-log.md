@@ -1,6 +1,6 @@
 # knowledge-domain 执行证据
 
-对应规格：`openspec/changes/knowledge-domain/`（proposal / specs / design / tasks）。
+对应规格：`openspec/changes/archive/2026-12-03-knowledge-domain/`（proposal / specs / design / tasks）。
 本文件只记录**实际执行过什么、结果如何**，不重复规格内容。
 
 环境：Windows 11 · Python 3.x（`backend/.venv`）· Node 24 · Chrome（Playwright `channel: chrome`）
