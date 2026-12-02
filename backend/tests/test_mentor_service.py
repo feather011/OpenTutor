@@ -35,7 +35,7 @@ class RecordingRuntime(FakeMentorRuntime):
         self.requests: list[MentorTurnRequest] = []
         self.fail_next = False
 
-    async def stream_turn(self, request: MentorTurnRequest):  # type: ignore[no-untyped-def]
+    async def stream_turn(self, request: MentorTurnRequest):
         self.requests.append(request)
         if self.fail_next:
             self.fail_next = False
@@ -54,7 +54,7 @@ class RecordingRuntime(FakeMentorRuntime):
 
 
 class SlowRuntime(FakeMentorRuntime):
-    async def stream_turn(self, request: MentorTurnRequest):  # type: ignore[no-untyped-def]
+    async def stream_turn(self, request: MentorTurnRequest):
         yield MentorEvent(
             "text_delta",
             {"messageId": request.message_id, "delta": "已经生成的部分"},
@@ -108,7 +108,7 @@ async def _project(session_factory: async_sessionmaker[AsyncSession]) -> str:
         return project.id
 
 
-async def _drain(service: MentorService, handle) -> list[str]:  # type: ignore[no-untyped-def]
+async def _drain(service: MentorService, handle) -> list[str]:
     frames = []
     async for frame in service.stream_run(handle):
         frames.append(frame)
@@ -350,7 +350,7 @@ class QuietCitationRuntime(FakeMentorRuntime):
     citations must not depend on that text at all.
     """
 
-    async def stream_turn(self, request: MentorTurnRequest):  # type: ignore[no-untyped-def]
+    async def stream_turn(self, request: MentorTurnRequest):
         tool = next(item for item in request.tools if item.__name__ == "read_resource_excerpt")
         yield MentorEvent(
             "tool_start",
@@ -417,7 +417,7 @@ class PausingExerciseRuntime(FakeMentorRuntime):
         self.started = asyncio.Event()
         self.release = asyncio.Event()
 
-    async def complete(  # type: ignore[override]
+    async def complete(
         self,
         system_prompt: str,
         user_content: str,

@@ -88,6 +88,7 @@ async def test_snapshot_reveal_and_source_access(migrated_database_url: str) -> 
             )
             after_detach = await bank.get_item("user-a", item.id)
             assert after_detach.explanation == "来自资料第一段。"
+            assert after_detach.source is not None
             detached = after_detach.source["citations"][0]
             assert detached["available"] is False
             assert detached["quote"] == ""

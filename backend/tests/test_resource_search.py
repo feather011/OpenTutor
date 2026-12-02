@@ -11,11 +11,11 @@ import pytest
 
 from app.db.session import create_database
 from app.domain.projects import ProjectDraft, ProjectService
-from app.domain.resource_search import MAX_RESULTS, ResourceSearchService
+from app.domain.resource_search import MAX_RESULTS, ResourceSearchService, SearchHit
 from app.domain.resources import ResourceDraft, ResourcePatch, ResourceService
 
 
-async def _seed(session):  # type: ignore[no-untyped-def]
+async def _seed(session):
     """A realistic mixed project: long note, same-title decoy, identifiers, PDF."""
     project = await ProjectService(session).create_project("user-a", ProjectDraft(name="检索项目"))
     resources = ResourceService(session)
@@ -108,7 +108,8 @@ async def test_selected_scope_never_leaves_the_selection(migrated_database_url: 
             )
             assert stale.hits == ()
             assert stale.coverage.unavailable_selected == ("00000000-0000-0000-0000-000000000000",)
-            assert all(hit.resource_id != answer.id for hit in only_decoy.hits + stale.hits)
+            hits: tuple[SearchHit, ...] = only_decoy.hits + stale.hits
+            assert all(hit.resource_id != answer.id for hit in hits)
     finally:
         await database.dispose()
 

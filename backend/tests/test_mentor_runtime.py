@@ -221,7 +221,7 @@ async def test_connection_maps_provider_errors_to_actionable_messages(
     assert "super-secret-value" not in str(exc.value)
 
 
-async def test_stream_turn_maps_agent_events(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+async def test_stream_turn_maps_agent_events(monkeypatch) -> None:
     """The adapter maps real AgentScope event classes without a model call."""
     from agentscope.event import ReplyEndEvent, TextBlockDeltaEvent
     from agentscope.types import ReplyFinishedReason
@@ -247,7 +247,7 @@ async def test_stream_turn_maps_agent_events(monkeypatch) -> None:  # type: igno
         async def observe(self, messages: object) -> None:
             del messages
 
-        async def reply_stream(self, inputs: object):  # type: ignore[no-untyped-def]
+        async def reply_stream(self, inputs: object):
             del inputs
             yield TextBlockDeltaEvent(reply_id="r-1", block_id="b-1", delta="你好")
             yield ReplyEndEvent(

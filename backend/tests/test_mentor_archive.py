@@ -6,6 +6,7 @@ import base64
 import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
+from typing import cast
 
 import pytest
 from fastapi import FastAPI
@@ -44,7 +45,7 @@ def archive_settings(migrated_database_url: str) -> Settings:
 @pytest.fixture
 def archive_client(
     archive_settings: Settings,
-    header_identity_resolver,  # type: ignore[no-untyped-def]
+    header_identity_resolver,
 ) -> Iterator[TestClient]:
     app: FastAPI = create_app(
         archive_settings,
@@ -242,14 +243,14 @@ def test_permanent_delete_cleans_session_rows_and_drafts_but_keeps_assessment(
 def test_archive_conflicts_with_an_active_run(archive_client: TestClient) -> None:
     project = _project(archive_client)
     session = _session(archive_client, project, "运行中")
-    service = archive_client.app.state.mentor_service
-    service._registry.runs[session] = None  # type: ignore[attr-defined]
+    service = cast(FastAPI, archive_client.app).state.mentor_service
+    service._registry.runs[session] = None
     try:
         response = archive_client.post(f"/api/mentor/sessions/{session}/archive", headers=HEADERS_A)
         assert response.status_code == 409
         assert response.json()["code"] == "mentor_run_conflict"
     finally:
-        service._registry.runs.pop(session, None)  # type: ignore[attr-defined]
+        service._registry.runs.pop(session, None)
 
 
 def test_archived_session_disappears_from_project_summary(archive_client: TestClient) -> None:

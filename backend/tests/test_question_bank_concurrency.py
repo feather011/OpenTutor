@@ -26,7 +26,7 @@ from app.models.question_bank import (
 )
 
 
-async def _seed(database) -> tuple[str, str, str]:  # type: ignore[no-untyped-def]
+async def _seed(database) -> tuple[str, str, str]:
     async with database.session_factory() as session:
         project = await ProjectService(session).create_project(
             "user-a", ProjectDraft(name="并发题库")
@@ -67,7 +67,7 @@ async def test_concurrent_collect_returns_one_item(
     try:
         _, assessment_id, question_id = await _seed(database_a)
 
-        async def collect(database):  # type: ignore[no-untyped-def]
+        async def collect(database):
             async with database.session_factory() as session:
                 return await QuestionBankService(session).collect(
                     "user-a", assessment_id, question_id
@@ -94,7 +94,7 @@ async def test_concurrent_review_returns_one_item(migrated_database_url: str) ->
                 "user-a", assessment_id, question_id
             )
 
-        async def add_review(database):  # type: ignore[no-untyped-def]
+        async def add_review(database):
             async with database.session_factory() as session:
                 return await QuestionBankService(session).add_review("user-a", item.id)
 
@@ -117,7 +117,7 @@ async def test_concurrent_practice_responses_match_their_own_attempt(
                 "user-a", assessment_id, question_id
             )
 
-        async def attempt(database, selected: int):  # type: ignore[no-untyped-def]
+        async def attempt(database, selected: int):
             async with database.session_factory() as session:
                 return await QuestionBankService(session).add_attempt("user-a", item.id, selected)
 
@@ -202,7 +202,7 @@ async def test_collect_racing_project_deletion_inserts_nothing(
         project_id, assessment_id, question_id = await _seed(database_a)
         started, release = await _pause_first_insert(monkeypatch)
 
-        async def collect():  # type: ignore[no-untyped-def]
+        async def collect():
             async with database_a.session_factory() as session:
                 return await QuestionBankService(session).collect(
                     "user-a", assessment_id, question_id
@@ -236,7 +236,7 @@ async def test_collect_racing_assessment_deletion_inserts_nothing(
         _, assessment_id, question_id = await _seed(database_a)
         started, release = await _pause_first_insert(monkeypatch)
 
-        async def collect():  # type: ignore[no-untyped-def]
+        async def collect():
             async with database_a.session_factory() as session:
                 return await QuestionBankService(session).collect(
                     "user-a", assessment_id, question_id
@@ -274,7 +274,7 @@ async def test_review_racing_project_deletion_inserts_nothing(
             )
         started, release = await _pause_first_insert(monkeypatch)
 
-        async def review():  # type: ignore[no-untyped-def]
+        async def review():
             async with database_a.session_factory() as session:
                 return await QuestionBankService(session).add_review("user-a", item.id)
 
@@ -342,7 +342,7 @@ async def test_collect_while_project_deletion_is_uncommitted(
         deletion = asyncio.create_task(delete_uncommitted())
         await asyncio.wait_for(started.wait(), timeout=10)
 
-        async def collect():  # type: ignore[no-untyped-def]
+        async def collect():
             async with database_b.session_factory() as session:
                 return await QuestionBankService(session).collect(
                     "user-a", assessment_id, question_id

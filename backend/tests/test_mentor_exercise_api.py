@@ -46,7 +46,7 @@ class ScriptedRuntime(FakeMentorRuntime):
         self.prompts: list[str] = []
         self.system_prompts: list[str] = []
 
-    async def complete(  # type: ignore[override]
+    async def complete(
         self,
         system_prompt: str,
         user_content: str,
@@ -92,7 +92,7 @@ def exercise_runtime() -> ScriptedRuntime:
 @pytest.fixture
 def exercise_client(
     exercise_settings: Settings,
-    header_identity_resolver,  # type: ignore[no-untyped-def]
+    header_identity_resolver,
     exercise_runtime: ScriptedRuntime,
 ) -> Iterator[TestClient]:
     app: FastAPI = create_app(

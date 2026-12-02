@@ -109,7 +109,7 @@ def scope_runtime() -> FailThenSucceedRuntime:
 @pytest.fixture
 def scope_client(
     scope_settings: Settings,
-    header_identity_resolver,  # type: ignore[no-untyped-def]
+    header_identity_resolver,
     scope_runtime: FailThenSucceedRuntime,
 ) -> Iterator[TestClient]:
     app: FastAPI = create_app(
@@ -144,7 +144,7 @@ def budget_runtime() -> BudgetRuntime:
 @pytest.fixture
 def budget_client(
     scope_settings: Settings,
-    header_identity_resolver,  # type: ignore[no-untyped-def]
+    header_identity_resolver,
     budget_runtime: FailThenSucceedRuntime,
 ) -> Iterator[TestClient]:
     tuned = scope_settings.model_copy(update={"mentor_history_char_limit": 50})

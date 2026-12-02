@@ -57,7 +57,7 @@ def confirm_settings(migrated_database_url: str) -> Settings:
 @pytest.fixture
 def confirm_client(
     confirm_settings: Settings,
-    header_identity_resolver,  # type: ignore[no-untyped-def]
+    header_identity_resolver,
 ) -> Iterator[TestClient]:
     app: FastAPI = create_app(
         confirm_settings,
@@ -342,7 +342,7 @@ async def test_concurrent_confirmation_creates_one_assessment(
         await database.dispose()
 
 
-def _two_services(database_a, database_b, settings, runtime):  # type: ignore[no-untyped-def]
+def _two_services(database_a, database_b, settings, runtime):
     credentials_a = MentorCredentialService(
         database_a.session_factory,
         SecretBox.from_base64(MENTOR_KEY),
@@ -370,7 +370,7 @@ def _two_services(database_a, database_b, settings, runtime):  # type: ignore[no
     return service_a, service_b, credentials_a
 
 
-async def _draft_for(service, credentials, database):  # type: ignore[no-untyped-def]
+async def _draft_for(service, credentials, database):
     await credentials.create(
         "user-a", {"type": "fake_credential", "api_key": "secret"}, "fake-model"
     )
@@ -441,7 +441,7 @@ async def test_failed_claim_can_be_retried_by_another_instance(
         )
         draft = await _draft_for(service_a, credentials_a, database_a)
 
-        async def boom(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+        async def boom(self, *args, **kwargs):
             raise ApiError("内部错误", code="internal_error", status_code=500)
 
         with patch.object(AssessmentService, "create_without_commit", boom):
@@ -496,7 +496,7 @@ async def test_timed_out_claim_cannot_commit_a_second_assessment(
         release = asyncio.Event()
         calls = {"count": 0}
 
-        async def paused_create(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+        async def paused_create(self, *args, **kwargs):
             calls["count"] += 1
             if calls["count"] == 1:
                 started.set()
@@ -566,7 +566,7 @@ async def test_lost_claim_returns_confirmed_after_wait_deadline(
         release = asyncio.Event()
         calls = {"count": 0}
 
-        async def paused_create(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+        async def paused_create(self, *args, **kwargs):
             calls["count"] += 1
             if calls["count"] == 1:
                 started.set()

@@ -34,7 +34,7 @@ def mentor_settings(migrated_database_url: str) -> Settings:
 
 
 @pytest.fixture
-def mentor_app(mentor_settings: Settings, header_identity_resolver):  # type: ignore[no-untyped-def]
+def mentor_app(mentor_settings: Settings, header_identity_resolver):
     return create_app(
         mentor_settings,
         identity_resolver=header_identity_resolver,

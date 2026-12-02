@@ -28,12 +28,12 @@ from app.models.resource import ResourceFileRow
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
-async def _project(session, user_id: str, name: str) -> str:  # type: ignore[no-untyped-def]
+async def _project(session, user_id: str, name: str) -> str:
     project = await ProjectService(session).create_project(user_id, ProjectDraft(name=name))
     return project.id
 
 
-async def _store_raw_file(session, resource_id: str, name: str, content: bytes) -> None:  # type: ignore[no-untyped-def]
+async def _store_raw_file(session, resource_id: str, name: str, content: bytes) -> None:
     """Insert bytes the import endpoint would reject, to test defensive paths."""
     session.add(
         ResourceFileRow(

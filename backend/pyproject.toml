@@ -78,8 +78,12 @@ warn_unreachable = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
+# 测试辅助函数允许不完整标注：pytest fixture 与局部 helper 的签名由运行期决定，
+# 强制标注只会增加噪声。被测的应用代码仍然走 strict。
 module = ["tests.*"]
 disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_untyped_calls = false
 
 [[tool.mypy.overrides]]
 # asyncpg 不随包分发类型标记；它在这里只作为异步驱动使用。
