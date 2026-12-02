@@ -41,6 +41,9 @@ secrets/
 
 # ── 工具产物与临时文件 ───────────────────────────────────────────
 .playwright-cli/
+test-results/
+playwright-report/
+.snapshot/
 *.log
 logs/
 tmp/
@@ -60,6 +63,8 @@ Thumbs.db
 .scratch/**/*.yml
 .scratch/**/*.yaml
 .scratch/**/*.log
+.scratch/**/*.pdf
+.scratch/**/*.html
 
 # ── 编辑器本地状态 ───────────────────────────────────────────────
 .claude/settings.local.json
