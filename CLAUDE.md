@@ -378,6 +378,15 @@ For new domains, data models, cross-module features and architectural modificati
 7. Verify acceptance criteria.
 8. Archive completed OpenSpec changes in the correct dependency order.
 
+A change is complete only when all four hold:
+
+- `tasks.md` has no unfinished item unless it carries an explicit handover record.
+- `.scratch/<change>/verification-log.md` records the commands actually executed and their results.
+- The related code is committed.
+- The change is archived and `openspec validate --all --strict` passes.
+
+Keep at most two unarchived changes in progress. Do not start a new change until the existing ones are archived or explicitly handed over.
+
 OpenSpec is the source of truth for substantial change specifications.
 
 Do not maintain a duplicate specification system.

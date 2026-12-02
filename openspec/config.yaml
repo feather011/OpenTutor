@@ -1,32 +1,26 @@
 schema: spec-driven
 
-# Project context (optional)
-# Add only constraints that should guide OpenSpec artifacts and workflows.
-# Include constraints an agent cannot infer by reading the code.
-# Keep general project documentation and discoverable codebase facts out.
-# Example:
-#   context: |
-#     Designs and tasks must cover Windows, macOS, and Linux
-#     Write all artifacts in Spanish
+context: |
+  产品文档、规格与任务使用中文；代码标识符使用英文。
+  一个 change 只定义一个能力边界；跨变更共享的主规格必须在 proposal 中写明创建者与归档顺序。
+  开发库是 SQLite；PostgreSQL 兼容性未经真库验证，规格不得声称已验证。
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+rules:
+  proposal:
+    - 必须列出本变更创建、修改、删除的主规格
+    - 必须声明依赖的其他变更与归档顺序
+    - 必须写明 out of scope
+  tasks:
+    - 每条任务必须能在一次会话内完成，并给出可执行的验证方式
+    - 涉及跨变更依赖时，必须标注前置变更
 
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+operations:
+  apply:
+    guidance:
+      - 每完成一组任务就提交一次，不累积超过一天的工作
+      - 不在未提交的工作树上叠加新变更
+  archive:
+    guidance:
+      - 归档前确认：tasks 完成或有明确移交记录、.scratch/<change>/verification-log.md 存在、相关代码已提交
+      - 严格按 proposal 声明的依赖顺序归档；前置主规格不存在时不得跳过
+      - 归档后运行 openspec validate --all --strict，并补齐报出的 Purpose/Requirement 质量问题
