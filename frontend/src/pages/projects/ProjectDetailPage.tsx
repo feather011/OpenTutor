@@ -3,11 +3,13 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
+import { QueryErrorState } from '@/components/common/QueryErrorState';
 import { Breadcrumb } from '@/components/layout/Breadcrumb';
 import { PageContainer } from '@/components/layout/PageContainer';
 import {
 	projectTabLabels,
 	resolveProjectTab,
+	type ProjectTabKey,
 } from '@/components/project/project-tabs';
 import { ProjectFormDialog } from '@/components/project/ProjectFormDialog';
 import { ProjectNav } from '@/components/project/ProjectNav';
@@ -63,15 +65,31 @@ export function ProjectDetailPage() {
 	const { projectId = '' } = useParams();
 	const { pathname } = useLocation();
 	const navigate = useNavigate();
-	const { data: project, isLoading } = useLearningProject(projectId);
-	const { data: resources = [] } = useLearningResourcesByProject(projectId);
-	const { data: tasks = [] } = useLearningTasksByProject(projectId);
-	const { data: nodes = [] } = useLearningKnowledgeNodesByProject(projectId);
-	const { data: assessments = [] } = useLearningAssessmentsByProject(projectId);
+	const { data: project, isLoading, isError, error, refetch } = useLearningProject(projectId);
+	const resourcesQuery = useLearningResourcesByProject(projectId);
+	const tasksQuery = useLearningTasksByProject(projectId);
+	const nodesQuery = useLearningKnowledgeNodesByProject(projectId);
+	const assessmentsQuery = useLearningAssessmentsByProject(projectId);
 	const updateProject = useUpdateLearningProject();
 
 	const [editOpen, setEditOpen] = useState(false);
 	const activeTab = resolveProjectTab(pathname);
+
+	// 页签上的记录数：只在对应查询**成功**时给出。
+	// 加载中或失败时干脆不显示这个数字——「没查到」不是 0。
+	const navCounts: Partial<Record<ProjectTabKey, number>> = {};
+	if (!resourcesQuery.isLoading && !resourcesQuery.isError) {
+		navCounts.resources = resourcesQuery.data?.length ?? 0;
+	}
+	if (!nodesQuery.isLoading && !nodesQuery.isError) {
+		navCounts.knowledge = nodesQuery.data?.length ?? 0;
+	}
+	if (!tasksQuery.isLoading && !tasksQuery.isError) {
+		navCounts.tasks = tasksQuery.data?.length ?? 0;
+	}
+	if (!assessmentsQuery.isLoading && !assessmentsQuery.isError) {
+		navCounts.assessments = assessmentsQuery.data?.length ?? 0;
+	}
 
 	const handleStatusChange = async (status: ProjectStatus) => {
 		if (!project || project.status === status) {
@@ -93,6 +111,19 @@ export function ProjectDetailPage() {
 		);
 	}
 
+	// 查询失败与「项目不存在」是两回事：失败走错误态，不存在走空状态。
+	if (isError) {
+		return (
+			<PageContainer
+				breadcrumb={<Breadcrumb items={[{ label: '学习项目', to: '/projects' }, { label: '读取失败' }]} />}
+				title="无法读取该项目"
+			>
+				<QueryErrorState error={error} onRetry={() => void refetch()} />
+			</PageContainer>
+		);
+	}
+
+	// 项目不存在（404 / null）属于空状态，不是错误态。
 	if (!project) {
 		return (
 			<PageContainer
@@ -178,12 +209,7 @@ export function ProjectDetailPage() {
 				<ProjectNav
 					projectId={project.id}
 					activeTab={activeTab}
-					counts={{
-						resources: resources.length,
-						knowledge: nodes.length,
-						tasks: tasks.length,
-						assessments: assessments.length,
-					}}
+					counts={navCounts}
 				/>
 
 				<div className="flex flex-col gap-2">

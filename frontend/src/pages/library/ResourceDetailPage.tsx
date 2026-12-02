@@ -1,30 +1,62 @@
 import {
 	ArrowLeftIcon,
 	BookOpenIcon,
+	DownloadIcon,
 	ExternalLinkIcon,
 	FileTextIcon,
+	MessageCircleIcon,
 	NetworkIcon,
 	QuoteIcon,
 	SparklesIcon,
 } from 'lucide-react';
-import { useMemo } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { toast } from 'sonner';
 
+import { downloadResourceFile, describeApiError } from '@/api/domain/learning';
+import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { QueryErrorState } from '@/components/common/QueryErrorState';
+import { SourceNotice } from '@/components/common/SourceNotice';
+import { ResourceNodesDialog } from '@/components/knowledge/ResourceNodesDialog';
 import { PageContainer } from '@/components/layout/PageContainer';
+import { AskMentorDialog } from '@/components/mentor/AskMentorDialog';
+import { ResourceFormDialog } from '@/components/resource/ResourceFormDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
+import {
+	Empty,
+	EmptyContent,
+	EmptyDescription,
+	EmptyHeader,
+	EmptyMedia,
+	EmptyTitle,
+} from '@/components/ui/empty';
+import {
+	Item,
+	ItemActions,
+	ItemContent,
+	ItemDescription,
+	ItemGroup,
+	ItemMedia,
+	ItemTitle,
+} from '@/components/ui/item';
 import { Separator } from '@/components/ui/separator';
 import {
+	useAskMentorAboutResource,
+	useDeleteResource,
 	useLearningChapters,
+	useLearningKnowledgeNodes,
 	useLearningKnowledgeNodesByResource,
 	useLearningProjects,
 	useLearningResource,
 } from '@/hooks/use-learning-data';
 import { formatDate } from '@/lib/format';
-import { evidenceBasisLabels, evidenceBasisVariants, resourceTypeLabels } from '@/lib/labels';
+import {
+	evidenceBasisVariants,
+	resourceSummaryBasisLabels,
+	resourceTypeLabels,
+} from '@/lib/labels';
 
 /**
  * 资源详情。
@@ -41,10 +73,95 @@ import { evidenceBasisLabels, evidenceBasisVariants, resourceTypeLabels } from '
  */
 export function ResourceDetailPage() {
 	const { resourceId = '' } = useParams();
-	const { data: resource, isLoading } = useLearningResource(resourceId);
-	const { data: relatedNodes = [] } = useLearningKnowledgeNodesByResource(resourceId);
-	const { data: projects = [] } = useLearningProjects();
-	const { data: chapters = [] } = useLearningChapters();
+	const { data: resource, isLoading, isError, error, refetch } = useLearningResource(resourceId);
+	const {
+		data: relatedNodes = [],
+		isError: nodesFailed,
+		error: nodesError,
+		refetch: refetchNodes,
+	} = useLearningKnowledgeNodesByResource(resourceId);
+	const {
+		data: projects = [],
+		isError: projectsFailed,
+		error: projectsError,
+		refetch: refetchProjects,
+	} = useLearningProjects();
+	const { data: chapters = [], error: chaptersError } = useLearningChapters();
+
+	// 这些 hook 必须在任何 early return 之前调用——钩子顺序不能随分支变化。
+	const navigate = useNavigate();
+	const [formOpen, setFormOpen] = useState(false);
+	const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+	const [nodesDialogOpen, setNodesDialogOpen] = useState(false);
+	const deleteResource = useDeleteResource();
+	const [downloading, setDownloading] = useState(false);
+	const askMentor = useAskMentorAboutResource();
+	const [projectPickerOpen, setProjectPickerOpen] = useState(false);
+	const [mentorError, setMentorError] = useState<string | null>(null);
+	const [readingPickerOpen, setReadingPickerOpen] = useState(false);
+	const [readingError, setReadingError] = useState<string | null>(null);
+
+	// 「管理关联知识点」需要当前账号的全部节点（候选按资源的项目筛）。
+	// 只有打开对话框时才取——普通浏览资源详情不需要全量节点。
+	const { data: allNodes = [] } = useLearningKnowledgeNodes({ enabled: nodesDialogOpen });
+
+	const handleDownload = async (): Promise<void> => {
+		if (!resource?.file || downloading) return;
+		setDownloading(true);
+		try {
+			const blob = await downloadResourceFile(resource.id);
+			const url = URL.createObjectURL(blob);
+			const link = document.createElement('a');
+			link.href = url;
+			link.download = resource.file.name;
+			document.body.appendChild(link);
+			link.click();
+			link.remove();
+			window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+		} catch (cause) {
+			toast.error(describeApiError(cause) ?? '下载原文件失败，请重试。');
+		} finally {
+			setDownloading(false);
+		}
+	};
+
+	/**
+	 * 从这份资料进入导师会话：复用该项目最近的会话，并把资料加入选中项。
+	 * 项目不存在（已删除）或不属于当前账号时，服务端会拒绝，这里如实提示。
+	 */
+	const handleAskMentor = async (projectId: string): Promise<void> => {
+		setMentorError(null);
+		try {
+			const session = await askMentor.mutateAsync({ projectId, resourceId });
+			setProjectPickerOpen(false);
+			navigate(
+				`/mentor?session=${encodeURIComponent(session.id)}&project=${encodeURIComponent(projectId)}&scope=selected`,
+			);
+		} catch (cause) {
+			const message = describeApiError(cause) ?? '打开导师会话失败，请重试。';
+			setMentorError(message);
+			toast.error(message);
+		}
+	};
+
+	const handleOpenReading = (projectId: string): void => {
+		setReadingPickerOpen(false);
+		setReadingError(null);
+		navigate(`/read/${resourceId}?projectId=${encodeURIComponent(projectId)}`);
+	};
+
+	const handleDelete = async (): Promise<void> => {
+		if (!resource) {
+			return;
+		}
+		try {
+			await deleteResource.mutateAsync(resource.id);
+			toast.success('资源已删除');
+			navigate('/library');
+		} catch {
+			toast.error('删除失败，请稍后重试。');
+		}
+	};
 
 	const relatedProjects = useMemo(
 		() =>
@@ -56,6 +173,48 @@ export function ResourceDetailPage() {
 
 	const chapterTitle = (chapterId: string) =>
 		chapters.find((chapter) => chapter.id === chapterId)?.title ?? chapterId;
+
+	if (isLoading) {
+		return (
+			<PageContainer
+				breadcrumb={
+					<Link
+						to="/library"
+						className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline"
+					>
+						<ArrowLeftIcon className="size-4" />
+						资源库
+					</Link>
+				}
+				title="正在加载资源…"
+				description="正在读取资源详情。"
+			>
+				<p className="text-sm text-text-tertiary" data-testid="resource-loading">
+					正在读取资源详情…
+				</p>
+			</PageContainer>
+		);
+	}
+
+	if (isError) {
+		return (
+			<PageContainer
+				breadcrumb={
+					<Link
+						to="/library"
+						className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline"
+					>
+						<ArrowLeftIcon className="size-4" />
+						资源库
+					</Link>
+				}
+				title="资源详情加载失败"
+				description="没能读取这份资源的信息。"
+			>
+				<QueryErrorState error={error} onRetry={() => void refetch()} />
+			</PageContainer>
+		);
+	}
 
 	if (!resource) {
 		return (
@@ -69,12 +228,8 @@ export function ResourceDetailPage() {
 						资源库
 					</Link>
 				}
-				title={isLoading ? '正在加载资源…' : '未找到该资源'}
-				description={
-					isLoading
-						? '正在读取资源详情。'
-						: '链接指向的资源不在当前数据集中，可能来自更早的会话。'
-				}
+				title="未找到该资源"
+				description="链接指向的资源不在当前数据集中，可能来自更早的会话。"
 			>
 				<Empty className="py-10" data-testid="resource-not-found">
 					<EmptyHeader>
@@ -119,6 +274,67 @@ export function ResourceDetailPage() {
 				</span>
 			}
 			description={resource.sourceName}
+			actions={
+				<span className="flex flex-wrap items-center gap-2">
+					{resource.file ? (
+						<Button
+							data-testid="reading-open"
+							disabled={resource.projectIds.length === 0}
+							title={
+								resource.projectIds.length === 0
+									? '需要先把这份资料关联到一个学习项目'
+									: '在原文旁阅读并提问'
+							}
+							onClick={() => {
+								const [onlyProject] = resource.projectIds;
+								if (resource.projectIds.length === 1 && onlyProject) {
+									handleOpenReading(onlyProject);
+									return;
+								}
+								setReadingError(null);
+								setReadingPickerOpen(true);
+							}}
+						>
+							<BookOpenIcon />
+							读原文
+						</Button>
+					) : null}
+					<Button
+						variant="outline"
+						data-testid="ask-mentor"
+						disabled={resource.projectIds.length === 0 || askMentor.isPending}
+						title={
+							resource.projectIds.length === 0
+								? '需要先把这份资料关联到一个学习项目'
+								: '带着这份资料去问导师'
+						}
+						onClick={() => {
+							const [onlyProject] = resource.projectIds;
+							if (resource.projectIds.length === 1 && onlyProject) {
+								void handleAskMentor(onlyProject);
+								return;
+							}
+							setMentorError(null);
+							setProjectPickerOpen(true);
+						}}
+					>
+						<MessageCircleIcon />
+						{askMentor.isPending ? '正在打开…' : '问导师'}
+					</Button>
+					{resource.file && (
+						<Button onClick={() => void handleDownload()} disabled={downloading}>
+							<DownloadIcon />
+							{downloading ? '下载中…' : '下载原文件'}
+						</Button>
+					)}
+					<Button variant="outline" onClick={() => setFormOpen(true)}>
+						编辑
+					</Button>
+					<Button variant="ghost" onClick={() => setConfirmDeleteOpen(true)}>
+						删除
+					</Button>
+				</span>
+			}
 		>
 			<div className="flex min-h-0 flex-1 flex-col gap-5">
 				<div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -127,9 +343,7 @@ export function ResourceDetailPage() {
 						<Card>
 							<CardHeader className="border-b">
 								<CardTitle>文档身份</CardTitle>
-								<CardDescription>
-									这份资料是什么、来自哪里、被哪些项目使用。
-								</CardDescription>
+								<CardDescription>这份资料是什么、来自哪里、被哪些项目使用。</CardDescription>
 							</CardHeader>
 							<CardContent className="flex flex-col gap-3">
 								<ItemGroup data-size="sm">
@@ -138,9 +352,7 @@ export function ResourceDetailPage() {
 											<FileTextIcon className="size-4 text-text-tertiary" />
 										</ItemMedia>
 										<ItemContent>
-											<ItemTitle className="text-xs font-normal text-text-tertiary">
-												来源
-											</ItemTitle>
+											<ItemTitle className="text-xs font-normal text-text-tertiary">来源</ItemTitle>
 											<ItemDescription className="text-sm text-foreground">
 												{resource.sourceName}
 											</ItemDescription>
@@ -183,13 +395,19 @@ export function ResourceDetailPage() {
 												摘要来源
 											</ItemTitle>
 											<ItemDescription className="text-sm text-foreground">
-												摘要由模型生成
+												{resource.summaryBasis === 'none' ? '尚未生成摘要' : '摘要由模型生成'}
 											</ItemDescription>
 											<ItemDescription>更新于 {formatDate(resource.updatedAt)}</ItemDescription>
 										</ItemContent>
 										<ItemActions className="shrink-0">
-											<Badge variant={evidenceBasisVariants[resource.summaryBasis]}>
-												{evidenceBasisLabels[resource.summaryBasis]}
+											<Badge
+												variant={
+													resource.summaryBasis === 'none'
+														? 'outline'
+														: evidenceBasisVariants[resource.summaryBasis]
+												}
+											>
+												{resourceSummaryBasisLabels[resource.summaryBasis]}
 											</Badge>
 										</ItemActions>
 									</Item>
@@ -230,16 +448,22 @@ export function ResourceDetailPage() {
 								</CardHeader>
 								<CardContent>
 									<p className="text-sm leading-relaxed text-foreground">
-										{resource.modelSummary}
+										{resource.summaryBasis === 'none'
+											? '暂无模型摘要。这份资料由你创建，系统还没有为它生成摘要。'
+											: resource.modelSummary}
 									</p>
 									<Separator className="my-3" />
 									<p className="text-xs text-text-tertiary">
 										来源性质：
 										<Badge
-											variant={evidenceBasisVariants[resource.summaryBasis]}
+											variant={
+												resource.summaryBasis === 'none'
+													? 'outline'
+													: evidenceBasisVariants[resource.summaryBasis]
+											}
 											className="ml-1"
 										>
-											{evidenceBasisLabels[resource.summaryBasis]}
+											{resourceSummaryBasisLabels[resource.summaryBasis]}
 										</Badge>
 									</p>
 								</CardContent>
@@ -253,11 +477,24 @@ export function ResourceDetailPage() {
 								<CardDescription>
 									这份资料支撑了哪些知识点——反向回答「出处」的问题。
 								</CardDescription>
+								<div className="col-start-2 row-span-2 row-start-1 self-start justify-self-end">
+									<Button
+										variant="outline"
+										size="sm"
+										onClick={() => setNodesDialogOpen(true)}
+										data-testid="resource-manage-nodes"
+									>
+										管理关联
+									</Button>
+								</div>
 							</CardHeader>
 							<CardContent>
-								{relatedNodes.length === 0 ? (
+								{nodesFailed ? (
+									<QueryErrorState error={nodesError} onRetry={() => void refetchNodes()} />
+								) : relatedNodes.length === 0 ? (
 									<p className="text-sm text-text-tertiary" data-testid="resource-nodes-empty">
 										还没有知识点引用这份资料，它的价值暂时无法定位到具体学习目标。
+										可以用右上角的「管理关联」把它挂到知识点上。
 									</p>
 								) : (
 									<ItemGroup data-size="sm">
@@ -293,9 +530,7 @@ export function ResourceDetailPage() {
 						<Card data-testid="resource-source-location">
 							<CardHeader className="border-b">
 								<CardTitle>来源位置</CardTitle>
-								<CardDescription>
-									只在原始资料提供时才显示，没有就明确说明没有。
-								</CardDescription>
+								<CardDescription>只在原始资料提供时才显示，没有就明确说明没有。</CardDescription>
 							</CardHeader>
 							<CardContent className="flex flex-col gap-3">
 								<div className="flex flex-col gap-1">
@@ -329,7 +564,9 @@ export function ResourceDetailPage() {
 								<CardDescription>这份资料被哪些项目使用。</CardDescription>
 							</CardHeader>
 							<CardContent>
-								{relatedProjects.length === 0 ? (
+								{projectsFailed ? (
+									<QueryErrorState error={projectsError} onRetry={() => void refetchProjects()} />
+								) : relatedProjects.length === 0 ? (
 									<p className="text-sm text-text-tertiary" data-testid="resource-projects-empty">
 										这份资料还没有挂到任何学习项目上。
 									</p>
@@ -358,11 +595,64 @@ export function ResourceDetailPage() {
 					</div>
 				</div>
 
-				<p className="flex items-center gap-2 text-xs text-text-tertiary">
-					<Badge variant="outline">演示数据</Badge>
-					摘要与证据均来自演示数据集，不是真实学习记录。
-				</p>
+				<AskMentorDialog
+					open={projectPickerOpen}
+					onOpenChange={setProjectPickerOpen}
+					projects={(projects ?? [])
+						.filter((project) => resource.projectIds.includes(project.id))
+						.map((project) => ({ id: project.id, name: project.name }))}
+					pending={askMentor.isPending}
+					error={mentorError}
+					onPick={(projectId) => void handleAskMentor(projectId)}
+				/>
+				<AskMentorDialog
+					open={readingPickerOpen}
+					onOpenChange={setReadingPickerOpen}
+					projects={(projects ?? [])
+						.filter((project) => resource.projectIds.includes(project.id))
+						.map((project) => ({ id: project.id, name: project.name }))}
+					pending={false}
+					error={readingError}
+					title="在哪个项目里阅读？"
+					description="阅读页绑定一个学习项目；资料移出项目后，原文和旧引用都不再可读。"
+					onPick={handleOpenReading}
+				/>
+				{resource.projectIds.length === 0 ? (
+					<p className="text-xs text-text-tertiary">
+						这份资料还没有关联学习项目，暂时不能带入导师会话。
+					</p>
+				) : null}
+				<SourceNotice
+					domains={[
+						{ domain: 'resources', name: '资源', error },
+						{
+							domain: 'knowledge',
+							name: '关联知识点',
+							// 知识结构由节点与章节两次取数组成，任一失败都要如实标注。
+							error: nodesError ?? chaptersError,
+						},
+					]}
+					mockDescription="摘要与证据均来自演示数据集，不是真实学习记录。"
+				/>
 			</div>
+
+			<ResourceNodesDialog
+				open={nodesDialogOpen}
+				onOpenChange={setNodesDialogOpen}
+				resource={resource}
+				nodes={allNodes}
+			/>
+
+			<ResourceFormDialog open={formOpen} onOpenChange={setFormOpen} resource={resource} />
+
+			<ConfirmDialog
+				open={confirmDeleteOpen}
+				onOpenChange={setConfirmDeleteOpen}
+				title="删除资源"
+				description={`确定删除「${resource.title}」吗？此操作不可撤销。`}
+				onConfirm={handleDelete}
+				pending={deleteResource.isPending}
+			/>
 		</PageContainer>
 	);
 }

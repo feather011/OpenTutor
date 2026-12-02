@@ -1,4 +1,4 @@
-import { ChevronDownIcon } from 'lucide-react';
+import { ChevronDownIcon, PencilIcon, Trash2Icon } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { Badge } from '@/components/ui/badge';
@@ -35,6 +35,10 @@ export type TaskListProps = {
 	 * 之间切换。项目任务页需要这个粒度，工作台只需要「完成」这一个动作。
 	 */
 	onStatusChange?: (taskId: string, status: TaskStatus) => void;
+	/** 提供时每个条目显示编辑入口。 */
+	onEdit?: (task: LearningTask) => void;
+	/** 提供时每个条目显示删除入口（二次确认由调用方负责）。 */
+	onDelete?: (task: LearningTask) => void;
 	emptyTitle?: string;
 	emptyDescription?: string;
 };
@@ -47,6 +51,8 @@ export function TaskList({
 	onComplete,
 	pendingTaskId,
 	onStatusChange,
+	onEdit,
+	onDelete,
 	emptyTitle = '没有待办任务',
 	emptyDescription = '所有任务都已完成，或者当前筛选条件下没有匹配项。',
 }: TaskListProps) {
@@ -90,7 +96,9 @@ export function TaskList({
 										{project.name}
 									</Link>
 								) : (
-									task.projectId
+									// 项目信息取不到时也不回显原始 id：那对用户没有意义，
+									// 还会把"没取到项目"说成"任务没有项目"。
+									<span className="text-text-tertiary">所属项目暂不可用</span>
 								)}
 								{task.dueDate ? ` · 截止 ${task.dueDate}` : ''}
 							</ItemDescription>
@@ -141,6 +149,34 @@ export function TaskList({
 							<span className="text-xs text-text-tertiary tabular-nums">
 								{formatDuration(task.estimatedMinutes)}
 							</span>
+							{onEdit || onDelete ? (
+								<span className="flex items-center gap-0.5">
+									{onEdit ? (
+										<Button
+											type="button"
+											variant="ghost"
+											size="icon-xs"
+											className="text-text-tertiary hover:text-foreground"
+											aria-label={`编辑「${task.title}」`}
+											onClick={() => onEdit(task)}
+										>
+											<PencilIcon className="size-3.5" aria-hidden />
+										</Button>
+									) : null}
+									{onDelete ? (
+										<Button
+											type="button"
+											variant="ghost"
+											size="icon-xs"
+											className="text-text-tertiary hover:text-destructive"
+											aria-label={`删除「${task.title}」`}
+											onClick={() => onDelete(task)}
+										>
+											<Trash2Icon className="size-3.5" aria-hidden />
+										</Button>
+									) : null}
+								</span>
+							) : null}
 						</ItemActions>
 					</Item>
 				);

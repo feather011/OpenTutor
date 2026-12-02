@@ -1,3 +1,4 @@
+import { Link2Icon } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { Badge } from '@/components/ui/badge';
@@ -29,6 +30,10 @@ export type KnowledgeNodeDetailProps = {
 	resources: Resource[];
 	/** 点击前置知识点时切换当前节点。 */
 	onSelectNode?: (nodeId: string) => void;
+	/** 提供时显示「管理关联资源」入口（在对话框里选择或解除关联）。 */
+	onManageResources?: (node: KnowledgeNode) => void;
+	/** 资源领域取数失败时为 `true`：关联资源不可用，而不是「没有关联」。 */
+	resourcesError?: boolean;
 };
 
 export function KnowledgeNodeDetail({
@@ -36,6 +41,8 @@ export function KnowledgeNodeDetail({
 	nodes,
 	resources,
 	onSelectNode,
+	onManageResources,
+	resourcesError = false,
 }: KnowledgeNodeDetailProps) {
 	return (
 		<Card data-testid="knowledge-node-detail">
@@ -44,17 +51,28 @@ export function KnowledgeNodeDetail({
 				<CardDescription>{node.objective}</CardDescription>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
-				<div className="flex flex-wrap items-center gap-2">
-					<Badge variant={masteryLevelVariants[node.mastery.level]}>
-						{masteryLevelLabels[node.mastery.level]}
-					</Badge>
-					<Badge variant={evidenceBasisVariants[node.mastery.basis]}>
-						{evidenceBasisLabels[node.mastery.basis]}
-					</Badge>
-					<span className="text-xs text-text-tertiary">
-						{node.mastery.evidence.length} 条证据
-					</span>
-				</div>
+				{node.mastery ? (
+					<div className="flex flex-wrap items-center gap-2">
+						<Badge variant={masteryLevelVariants[node.mastery.level]}>
+							{masteryLevelLabels[node.mastery.level]}
+						</Badge>
+						<Badge variant={evidenceBasisVariants[node.mastery.basis]}>
+							{evidenceBasisLabels[node.mastery.basis]}
+						</Badge>
+						<span className="text-xs text-text-tertiary">
+							{node.mastery.percent}% · {node.mastery.evidence.length} 条证据
+						</span>
+					</div>
+				) : (
+					<div className="flex flex-wrap items-center gap-2">
+						<Badge variant="outline" data-testid="knowledge-node-unassessed">
+							未评估
+						</Badge>
+						<span className="text-xs text-text-tertiary">
+							还没有评估覆盖这个知识点；完成一次评估后会显示掌握度。
+						</span>
+					</div>
+				)}
 
 				<div className="flex flex-col gap-1.5">
 					<span className="text-xs font-medium text-text-tertiary">前置知识点</span>
@@ -81,8 +99,28 @@ export function KnowledgeNodeDetail({
 				</div>
 
 				<div className="flex flex-col gap-1.5">
-					<span className="text-xs font-medium text-text-tertiary">关联资源</span>
-					{node.resourceIds.length === 0 ? (
+					<div className="flex items-center justify-between gap-2">
+						<span className="text-xs font-medium text-text-tertiary">关联资源</span>
+						{onManageResources && !resourcesError ? (
+							<Button
+								type="button"
+								variant="ghost"
+								size="sm"
+								onClick={() => onManageResources(node)}
+							>
+								<Link2Icon />
+								管理关联资源
+							</Button>
+						) : null}
+					</div>
+					{resourcesError ? (
+						<p
+							className="text-sm text-text-tertiary"
+							data-testid="knowledge-resources-unavailable"
+						>
+							资源列表未能载入，关联资源暂不可用。
+						</p>
+					) : node.resourceIds.length === 0 ? (
 						<p className="text-sm text-text-tertiary">
 							还没有关联资源，这个知识点无法追溯到出处。
 						</p>
@@ -91,7 +129,17 @@ export function KnowledgeNodeDetail({
 							{node.resourceIds.map((id) => {
 								const resource = resources.find((item) => item.id === id);
 								if (!resource) {
-									return null;
+									// 关联存在但资源本身取不到（例如已被删除）：如实说明，
+									// 不静默隐藏这一行。
+									return (
+										<Item key={id} variant="outline" size="sm">
+											<ItemContent>
+												<ItemTitle className="text-sm font-normal text-text-tertiary">
+													关联资源暂不可用
+												</ItemTitle>
+											</ItemContent>
+										</Item>
+									);
 								}
 								return (
 									<Item key={id} variant="outline" size="sm" asChild>
@@ -115,14 +163,29 @@ export function KnowledgeNodeDetail({
 
 				<div className="flex flex-col gap-1.5">
 					<span className="text-xs font-medium text-text-tertiary">掌握度证据</span>
-					{node.mastery.evidence.length === 0 ? (
+					{!node.mastery ? (
+						<p className="text-sm text-text-tertiary" data-testid="knowledge-node-no-evidence">
+							还没有评估记录，因此没有掌握度证据。
+						</p>
+					) : node.mastery.evidence.length === 0 ? (
 						<p className="text-sm text-text-tertiary">这个知识点还没有证据记录。</p>
 					) : (
 						<ItemGroup data-size="sm">
 							{node.mastery.evidence.map((item, index) => (
 								<Item key={`${item.source}-${index}`} variant="outline" size="sm">
 									<ItemContent>
-										<ItemTitle className="text-sm font-normal">{item.source}</ItemTitle>
+										<ItemTitle className="text-sm font-normal">
+											{item.assessmentId ? (
+												<Link
+													to={`/assessments/${item.assessmentId}`}
+													className="hover:underline"
+												>
+													{item.source}
+												</Link>
+											) : (
+												item.source
+											)}
+										</ItemTitle>
 										{item.note && <ItemDescription>{item.note}</ItemDescription>}
 									</ItemContent>
 									<ItemActions className="shrink-0">

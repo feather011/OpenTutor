@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
+import { describeApiError } from '@/api/domain/learning';
 import { Button } from '@/components/ui/button';
 import {
 	Dialog,
@@ -27,6 +28,7 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import type { LearningProject, ProjectStatus } from '@/domain/learning';
+import { checkProjectName, normalizeProjectName } from '@/domain/project-rules';
 import { useCreateLearningProject, useUpdateLearningProject } from '@/hooks/use-learning-data';
 import { projectStatusLabels } from '@/lib/labels';
 
@@ -44,7 +46,6 @@ const SUBJECT_OPTIONS = [
 
 const STATUS_OPTIONS: ProjectStatus[] = ['active', 'paused', 'completed'];
 
-const NAME_MAX_LENGTH = 60;
 const GOAL_MAX_LENGTH = 200;
 const DESCRIPTION_MAX_LENGTH = 500;
 
@@ -100,22 +101,41 @@ export function ProjectFormDialog({
 
 	const pending = createProject.isPending || updateProject.isPending;
 
+	/**
+	 * 调用方的 `onSuccess` 回调出错，**不能**被当成"保存失败"。
+	 *
+	 * 保存已经成功，如果回调抛错却弹一句「保存失败，请重试」，用户会同时看到
+	 * "项目已创建"和"保存失败"两条互相矛盾的提示。回调的错误在这里就地记录，
+	 * 不往上抛。
+	 */
+	const notifySuccess = (saved: LearningProject) => {
+		try {
+			onSuccess?.(saved);
+		} catch (callbackError) {
+			console.error('项目表单的 onSuccess 回调抛错：', callbackError);
+		}
+	};
+
 	const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
 
-		const trimmedName = name.trim();
-		if (!trimmedName) {
-			setNameError('请填写项目名称');
-			return;
-		}
-		if (trimmedName.length > NAME_MAX_LENGTH) {
-			setNameError(`项目名称不能超过 ${NAME_MAX_LENGTH} 个字符`);
+		// 名称规则来自领域层（`@/domain/project-rules`），与后端一致：
+		// 长度按 Unicode 码点计、上限 200，裁剪后不能为空。
+		// 表单**不自己维护**另一套上限——曾经这里写死 60，与后端的 200 冲突，
+		// 导致 61～200 个字符的合法名称根本存不进去。
+		//
+		// 判定用的是**用户输入的原文**：后端量的是它收到的那份载荷（表单提交前
+		// 会裁剪首尾空白），因此表单最多比后端**更严**一点（首尾空白占的那几个
+		// 字符也算进长度），绝不会比后端更松——不会出现"表单放行、后端拒绝"。
+		const nameViolation = checkProjectName(name);
+		if (nameViolation) {
+			setNameError(nameViolation.message);
 			return;
 		}
 		setNameError(null);
 
 		const draft = {
-			name: trimmedName,
+			name: normalizeProjectName(name),
 			subject,
 			goal: goal.trim(),
 			description: description.trim(),
@@ -129,20 +149,31 @@ export function ProjectFormDialog({
 					patch: draft,
 				});
 				if (!updated) {
+					// 项目不存在或不属于当前用户（404）。数据层把 404 映射成
+					// `undefined`（"没有结果"），这里必须给出可见反馈，
+					// 否则用户点了保存却什么也没发生。
+					toast.error('LearningProject 不存在');
 					return;
 				}
 				toast.success('项目已更新');
 				onOpenChange(false);
-				onSuccess?.(updated);
+				notifySuccess(updated);
 				return;
 			}
 
 			const created = await createProject.mutateAsync(draft);
 			toast.success('项目已创建');
 			onOpenChange(false);
-			onSuccess?.(created);
-		} catch {
-			toast.error('保存失败，请重试');
+			notifySuccess(created);
+		} catch (error) {
+			// 已知错误（后端业务错误、传输层失败）用它自带的措辞；
+			// 来路不明的异常只给一句通用提示，不把异常文本抛给用户。
+			const known = describeApiError(error);
+			if (!known) {
+				// 兜底提示必须留痕：否则线上出了问题既没有提示也没有日志，无从定位。
+				console.error('保存学习项目失败：', error);
+			}
+			toast.error(known ?? '保存失败，请重试');
 		}
 	};
 
@@ -160,6 +191,12 @@ export function ProjectFormDialog({
 					<FieldGroup>
 						<Field data-invalid={Boolean(nameError)}>
 							<FieldLabel htmlFor="project-name">项目名称</FieldLabel>
+							{/*
+							 * 这里**不能**加 `maxLength`：浏览器按 UTF-16 码元计数，
+							 * 而后端按 Unicode 码点计数。200 个 emoji 在后端合法，
+							 * 却被浏览器截成 100 个。长度校验交给领域层
+							 * （`checkProjectName`），那里按码点计。
+							 */}
 							<Input
 								id="project-name"
 								value={name}

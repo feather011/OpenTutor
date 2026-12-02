@@ -9,11 +9,12 @@ import type { LucideIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
 import type { Resource, ResourceType } from '@/domain/learning';
 import { formatDate } from '@/lib/format';
-import { evidenceBasisLabels, resourceTypeLabels } from '@/lib/labels';
+import { resourceSummaryBasisLabels, resourceTypeLabels } from '@/lib/labels';
 
 const RESOURCE_ICONS: Record<ResourceType, LucideIcon> = {
 	document: FileTextIcon,
@@ -42,6 +43,10 @@ export type ResourceListProps = {
 	 * 声明的 `projectIds`。
 	 */
 	projectNames?: Record<string, string>;
+	/** 提供时每个条目显示「编辑」入口。 */
+	onEdit?: (resource: Resource) => void;
+	/** 提供时每个条目显示「删除」入口。 */
+	onDelete?: (resource: Resource) => void;
 };
 
 export function ResourceList({
@@ -50,6 +55,8 @@ export function ResourceList({
 	emptyDescription = '资源会在解析完成之后出现在这里，并保留原始来源信息。',
 	showSummary = true,
 	projectNames,
+	onEdit,
+	onDelete,
 }: ResourceListProps) {
 	if (resources.length === 0) {
 		return (
@@ -92,12 +99,12 @@ export function ResourceList({
 												.join(' · ')}`}
 								</ItemDescription>
 							)}
-							{showSummary && (
+							{showSummary && resource.summaryBasis !== 'none' && (
 								<ItemDescription className="line-clamp-2">
 									<span className="font-medium text-foreground">模型摘要：</span>
 									{resource.modelSummary}
 									<span className="ml-1 text-text-tertiary">
-										（{evidenceBasisLabels[resource.summaryBasis]}）
+										（{resourceSummaryBasisLabels[resource.summaryBasis]}）
 									</span>
 								</ItemDescription>
 							)}
@@ -109,6 +116,30 @@ export function ResourceList({
 							) : (
 								<span className="text-xs text-text-tertiary">无可靠页码</span>
 							)}
+							{onEdit || onDelete ? (
+								<span className="flex items-center gap-1">
+									{onEdit ? (
+										<Button
+											type="button"
+											size="sm"
+											variant="ghost"
+											onClick={() => onEdit(resource)}
+										>
+											编辑
+										</Button>
+									) : null}
+									{onDelete ? (
+										<Button
+											type="button"
+											size="sm"
+											variant="ghost"
+											onClick={() => onDelete(resource)}
+										>
+											删除
+										</Button>
+									) : null}
+								</span>
+							) : null}
 						</ItemActions>
 					</Item>
 				);

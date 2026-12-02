@@ -22,13 +22,29 @@ import type {
 	LearnerProfile,
 	LearningProject,
 	LearningTask,
+	MentorExerciseDraft,
 	MentorSession,
+	RelationsAvailability,
 	Resource,
-	StudyPlanDay,
 } from '@/domain/learning';
 
 /** 演示数据的统一标记：所有派生数值都带这个来源说明。 */
 const DEMO = '演示数据' as const;
+
+/**
+ * 演示数据里五类关系的可查询状态。
+ *
+ * Mock 的五类关系都真的查得到：资源以 `Resource.projectIds` 为准，其余四类
+ * 以项目侧为准，导师会话有独立数据集。因此一律 `available`——空列表就是
+ * 「确实没有关系」，而不是「关系还没存」。
+ */
+const MOCK_RELATIONS: RelationsAvailability = {
+	resourceIds: 'available',
+	knowledgeNodeIds: 'available',
+	taskIds: 'available',
+	assessmentIds: 'available',
+	mentorSessionIds: 'available',
+};
 
 /* -------------------------------------------------------------------------- */
 /* 学习项目                                                                    */
@@ -57,6 +73,7 @@ export const mockProjects: LearningProject[] = [
 		taskIds: ['t-01', 't-02', 't-03', 't-04', 't-05'],
 		assessmentIds: ['a-01', 'a-02'],
 		mentorSessionIds: ['s-01', 's-02'],
+		relationsAvailability: { ...MOCK_RELATIONS },
 	},
 	{
 		id: 'p-ml-basics',
@@ -80,6 +97,7 @@ export const mockProjects: LearningProject[] = [
 		taskIds: ['t-06', 't-07', 't-08', 't-09'],
 		assessmentIds: ['a-03', 'a-04'],
 		mentorSessionIds: ['s-03', 's-04'],
+		relationsAvailability: { ...MOCK_RELATIONS },
 	},
 	{
 		id: 'p-tsdb',
@@ -103,6 +121,7 @@ export const mockProjects: LearningProject[] = [
 		taskIds: ['t-10', 't-11', 't-12'],
 		assessmentIds: ['a-05'],
 		mentorSessionIds: ['s-05'],
+		relationsAvailability: { ...MOCK_RELATIONS },
 	},
 	{
 		id: 'p-academic-writing',
@@ -125,6 +144,7 @@ export const mockProjects: LearningProject[] = [
 		taskIds: ['t-13'],
 		assessmentIds: ['a-06'],
 		mentorSessionIds: ['s-06'],
+		relationsAvailability: { ...MOCK_RELATIONS },
 	},
 	{
 		id: 'p-k8s-ops',
@@ -147,6 +167,7 @@ export const mockProjects: LearningProject[] = [
 		taskIds: ['t-14'],
 		assessmentIds: [],
 		mentorSessionIds: [],
+		relationsAvailability: { ...MOCK_RELATIONS },
 	},
 ];
 
@@ -328,23 +349,26 @@ export const mockResources: Resource[] = [
 export const mockChapters: KnowledgeChapter[] = [
 	{
 		id: 'ch-linear-algebra',
+		projectId: 'p-linear-algebra',
 		title: '线性代数与矩阵运算',
 		description: '把向量空间、矩阵运算与分解串成一条主线。',
-		order: 1,
+		position: 0,
 		nodeIds: ['n-vector', 'n-matrix', 'n-eigen', 'n-apply'],
 	},
 	{
 		id: 'ch-ml',
+		projectId: 'p-ml-basics',
 		title: '机器学习模型基础',
 		description: '从回归出发，走过优化、泛化与评估。',
-		order: 2,
+		position: 0,
 		nodeIds: ['n-regression', 'n-gradient', 'n-generalization', 'n-eval'],
 	},
 	{
 		id: 'ch-tsdb',
+		projectId: 'p-tsdb',
 		title: '时序数据处理',
 		description: '时间序列的表示、聚合、特征与告警。',
-		order: 3,
+		position: 0,
 		nodeIds: ['n-timeseries', 'n-agg', 'n-window', 'n-alert'],
 	},
 ];
@@ -353,242 +377,122 @@ export const mockKnowledgeNodes: KnowledgeNode[] = [
 	{
 		id: 'n-vector',
 		chapterId: 'ch-linear-algebra',
+		projectId: 'p-linear-algebra',
+		position: 0,
 		title: '向量与线性组合',
 		objective: '能用向量描述量，用线性组合描述解空间。',
 		prerequisiteIds: [],
 		resourceIds: ['r-linalg-book'],
-		mastery: {
-			level: 'familiar',
-			percent: 70,
-			basis: 'mock',
-			evidence: [
-				{
-					basis: 'mock',
-					source: '演示评估记录 a-01',
-					note: '线性组合部分正确，基的定义仍需复习。',
-				},
-			],
-		},
 	},
 	{
 		id: 'n-matrix',
 		chapterId: 'ch-linear-algebra',
+		projectId: 'p-linear-algebra',
+		position: 1,
 		title: '矩阵运算与分解',
 		objective: '熟练进行矩阵乘法、求逆与 LU 分解，并解释其数值稳定性。',
 		prerequisiteIds: ['n-vector'],
 		resourceIds: ['r-linalg-book', 'r-linalg-notes'],
-		mastery: {
-			level: 'learning',
-			percent: 45,
-			basis: 'mock',
-			evidence: [
-				{
-					basis: 'mock',
-					source: '演示评估记录 a-01',
-					note: '乘法与求逆正确，分解部分尚未覆盖。',
-				},
-			],
-		},
 	},
 	{
 		id: 'n-eigen',
 		chapterId: 'ch-linear-algebra',
+		projectId: 'p-linear-algebra',
+		position: 2,
 		title: '特征值与特征向量',
 		objective: '理解特征分解的直观含义，并能用于简化动态系统分析。',
 		prerequisiteIds: ['n-matrix'],
 		resourceIds: ['r-linalg-notes', 'r-svd-article'],
-		mastery: {
-			level: 'learning',
-			percent: 35,
-			basis: 'mock',
-			evidence: [
-				{
-					basis: 'mock',
-					source: '演示任务 t-03',
-					note: '完成了谱分解的计算练习，缺少解释性作答。',
-				},
-			],
-		},
 	},
 	{
 		id: 'n-apply',
 		chapterId: 'ch-linear-algebra',
+		projectId: 'p-linear-algebra',
+		position: 3,
 		title: '线性代数在建模中的应用',
 		objective: '能把一个实际问题写成矩阵形式，并选择合适的分解求解。',
 		prerequisiteIds: ['n-eigen'],
 		resourceIds: ['r-svd-article'],
-		mastery: {
-			level: 'not-started',
-			percent: 10,
-			basis: 'mock',
-			evidence: [
-				{
-					basis: 'mock',
-					source: '演示任务 t-05',
-					note: '任务尚未开始，暂无证据。',
-				},
-			],
-		},
 	},
 	{
 		id: 'n-regression',
 		chapterId: 'ch-ml',
+		projectId: 'p-ml-basics',
+		position: 0,
 		title: '线性回归与损失函数',
 		objective: '能独立写出最小二乘解与梯度下降解，并比较两者。',
 		prerequisiteIds: [],
 		resourceIds: ['r-ml-course', 'r-ml-book'],
-		mastery: {
-			level: 'familiar',
-			percent: 65,
-			basis: 'mock',
-			evidence: [
-				{
-					basis: 'mock',
-					source: '演示评估记录 a-03',
-					note: '闭式解正确，梯度下降版本收敛慢。',
-				},
-			],
-		},
 	},
 	{
 		id: 'n-gradient',
 		chapterId: 'ch-ml',
+		projectId: 'p-ml-basics',
+		position: 1,
 		title: '梯度下降与优化',
 		objective: '理解学习率、动量与正则化对收敛的影响。',
 		prerequisiteIds: ['n-regression'],
 		resourceIds: ['r-ml-course'],
-		mastery: {
-			level: 'learning',
-			percent: 40,
-			basis: 'mock',
-			evidence: [
-				{
-					basis: 'mock',
-					source: '演示评估记录 a-03',
-					note: '能复现标准梯度下降，动量尚未实践。',
-				},
-			],
-		},
 	},
 	{
 		id: 'n-generalization',
 		chapterId: 'ch-ml',
+		projectId: 'p-ml-basics',
+		position: 2,
 		title: '泛化与过拟合',
 		objective: '能识别数据泄漏，并设计可信赖的划分方式。',
 		prerequisiteIds: ['n-regression'],
 		resourceIds: ['r-overfit-blog'],
-		mastery: {
-			level: 'not-started',
-			percent: 15,
-			basis: 'mock',
-			evidence: [
-				{
-					basis: 'mock',
-					source: '演示任务 t-09',
-					note: '仅完成阅读，未动手复现泄漏案例。',
-				},
-			],
-		},
 	},
 	{
 		id: 'n-eval',
 		chapterId: 'ch-ml',
+		projectId: 'p-ml-basics',
+		position: 3,
 		title: '模型评估与指标',
 		objective: '能为不平衡问题选择合适的评估指标，并解释指标含义。',
 		prerequisiteIds: ['n-generalization'],
 		resourceIds: ['r-ml-book', 'r-overfit-blog'],
-		mastery: {
-			level: 'not-started',
-			percent: 8,
-			basis: 'mock',
-			evidence: [
-				{
-					basis: 'mock',
-					source: '演示任务 t-09',
-					note: '任务尚未开始。',
-				},
-			],
-		},
 	},
 	{
 		id: 'n-timeseries',
 		chapterId: 'ch-tsdb',
+		projectId: 'p-tsdb',
+		position: 0,
 		title: '时间序列的表示',
 		objective: '能区分时间戳、事件时间与摄取时间，并解释乱序影响。',
 		prerequisiteIds: [],
 		resourceIds: ['r-prom-doc'],
-		mastery: {
-			level: 'familiar',
-			percent: 55,
-			basis: 'mock',
-			evidence: [
-				{
-					basis: 'mock',
-					source: '演示评估记录 a-05',
-					note: '时间语义区分正确，乱序场景需要再练。',
-				},
-			],
-		},
 	},
 	{
 		id: 'n-agg',
 		chapterId: 'ch-tsdb',
+		projectId: 'p-tsdb',
+		position: 1,
 		title: '聚合与降采样',
 		objective: '能为不同查询粒度选择合适的预聚合策略。',
 		prerequisiteIds: ['n-timeseries'],
 		resourceIds: ['r-clickhouse-doc', 'r-prom-doc'],
-		mastery: {
-			level: 'learning',
-			percent: 30,
-			basis: 'mock',
-			evidence: [
-				{
-					basis: 'mock',
-					source: '演示任务 t-11',
-					note: '理解 rollup 的用途，但尚未做容量对比。',
-				},
-			],
-		},
 	},
 	{
 		id: 'n-window',
 		chapterId: 'ch-tsdb',
+		projectId: 'p-tsdb',
+		position: 2,
 		title: '滑动窗口与特征工程',
 		objective: '能为周期性指标设计窗口特征，并评估窗口长度的影响。',
 		prerequisiteIds: ['n-timeseries', 'n-agg'],
 		resourceIds: ['r-lab-notes'],
-		mastery: {
-			level: 'not-started',
-			percent: 12,
-			basis: 'mock',
-			evidence: [
-				{
-					basis: 'mock',
-					source: '演示任务 t-12',
-					note: '实验笔记已记录，尚未沉淀为方法。',
-				},
-			],
-		},
 	},
 	{
 		id: 'n-alert',
 		chapterId: 'ch-tsdb',
+		projectId: 'p-tsdb',
+		position: 3,
 		title: '异常检测与告警',
 		objective: '能设计带抑制窗口的告警规则，并解释误报来源。',
 		prerequisiteIds: ['n-window'],
 		resourceIds: ['r-lab-notes', 'r-prom-doc'],
-		mastery: {
-			level: 'not-started',
-			percent: 5,
-			basis: 'mock',
-			evidence: [
-				{
-					basis: 'mock',
-					source: '演示任务 t-12',
-					note: '任务尚未开始。',
-				},
-			],
-		},
 	},
 ];
 
@@ -783,108 +687,90 @@ export const mockAssessments: Assessment[] = [
 		projectId: 'p-linear-algebra',
 		title: '第 2 章阶段自测',
 		kind: 'quiz',
+		description: '',
 		knowledgeNodeIds: ['n-vector', 'n-matrix'],
+		status: 'completed',
+		questionCount: 0,
 		score: 16,
 		maxScore: 20,
 		completedAt: '2026-10-25T13:40:00.000Z',
-		basis: 'mock',
-		evidence: [
-			{
-				basis: 'mock',
-				source: '演示评估记录 a-01',
-				note: '得分来自演示题库，不代表真实测验成绩。',
-			},
-		],
+		createdAt: '2026-10-25T13:40:00.000Z',
+		updatedAt: '2026-10-25T13:40:00.000Z',
 	},
 	{
 		id: 'a-02',
 		projectId: 'p-linear-algebra',
 		title: '特征值专题练习',
 		kind: 'practice',
+		description: '',
 		knowledgeNodeIds: ['n-eigen'],
+		status: 'completed',
+		questionCount: 0,
 		score: 7,
 		maxScore: 12,
 		completedAt: '2026-11-05T15:10:00.000Z',
-		basis: 'mock',
-		evidence: [
-			{
-				basis: 'mock',
-				source: '演示评估记录 a-02',
-				note: '解释题失分集中在几何解释部分。',
-			},
-		],
+		createdAt: '2026-11-05T15:10:00.000Z',
+		updatedAt: '2026-11-05T15:10:00.000Z',
 	},
 	{
 		id: 'a-03',
 		projectId: 'p-ml-basics',
 		title: '回归与优化自测',
 		kind: 'quiz',
+		description: '',
 		knowledgeNodeIds: ['n-regression', 'n-gradient'],
+		status: 'completed',
+		questionCount: 0,
 		score: 14,
 		maxScore: 20,
 		completedAt: '2026-11-02T10:05:00.000Z',
-		basis: 'mock',
-		evidence: [
-			{
-				basis: 'mock',
-				source: '演示评估记录 a-03',
-				note: '闭式解全对，动量相关题目未涉及。',
-			},
-		],
+		createdAt: '2026-11-02T10:05:00.000Z',
+		updatedAt: '2026-11-02T10:05:00.000Z',
 	},
 	{
 		id: 'a-04',
 		projectId: 'p-ml-basics',
 		title: '最小实现验收',
 		kind: 'project',
+		description: '',
 		knowledgeNodeIds: ['n-regression', 'n-gradient'],
+		status: 'completed',
+		questionCount: 0,
 		score: 18,
 		maxScore: 20,
 		completedAt: '2026-11-07T09:25:00.000Z',
-		basis: 'mock',
-		evidence: [
-			{
-				basis: 'mock',
-				source: '演示评估记录 a-04',
-				note: '代码可复现，缺少收敛条件的说明。',
-			},
-		],
+		createdAt: '2026-11-07T09:25:00.000Z',
+		updatedAt: '2026-11-07T09:25:00.000Z',
 	},
 	{
 		id: 'a-05',
 		projectId: 'p-tsdb',
 		title: '时间语义检查',
 		kind: 'quiz',
+		description: '',
 		knowledgeNodeIds: ['n-timeseries'],
+		status: 'completed',
+		questionCount: 0,
 		score: 9,
 		maxScore: 10,
 		completedAt: '2026-11-03T08:40:00.000Z',
-		basis: 'mock',
-		evidence: [
-			{
-				basis: 'mock',
-				source: '演示评估记录 a-05',
-				note: '事件时间与摄取时间的区分正确。',
-			},
-		],
+		createdAt: '2026-11-03T08:40:00.000Z',
+		updatedAt: '2026-11-03T08:40:00.000Z',
 	},
 	{
 		id: 'a-06',
 		projectId: 'p-academic-writing',
 		title: '段落改写前后对比',
 		kind: 'practice',
+		description: '',
 		knowledgeNodeIds: [],
+		status: 'completed',
+		questionCount: 0,
 		score: 5,
 		maxScore: 10,
 		completedAt: '2026-10-18T13:00:00.000Z',
-		basis: 'mock',
-		evidence: [
-			{
-				basis: 'mock',
-				source: '演示评估记录 a-06',
-				note: '衔接问题仍集中出现在第二句。',
-			},
-		],
+		createdAt: '2026-10-18T13:00:00.000Z',
+		updatedAt: '2026-10-18T13:00:00.000Z',
 	},
 ];
 
@@ -892,10 +778,62 @@ export const mockAssessments: Assessment[] = [
 /* AI 导师会话                                                                */
 /* -------------------------------------------------------------------------- */
 
+export const mockExerciseDrafts: MentorExerciseDraft[] = [
+	{
+		id: 'd-seed',
+		sessionId: 's-01',
+		projectId: 'p-linear-algebra',
+		status: 'pending',
+		title: '特征值笔记 · 练习',
+		resourceIds: ['r-linalg-notes', 'r-linalg-book'],
+		questions: [
+			{
+				prompt: '以下哪一句来自读书笔记原文？',
+				options: [
+					'PCA 只是 SVD 在中心化数据上的一个特例。',
+					'这一句在资料中没有出现。',
+				],
+				correctIndex: 0,
+				explanation: '该句直接来自选中的读书笔记。',
+				citations: [
+					{
+						resourceId: 'r-linalg-notes',
+						paragraphId: 'p0',
+						quote: 'PCA 只是 SVD 在中心化数据上的一个特例。',
+						sourceName: '个人笔记',
+					},
+				],
+			},
+			{
+				prompt: '哪一句描述了矩阵的线性变换含义？',
+				options: [
+					'没有出现。',
+					'矩阵不仅是数字的表格，它描述的是把一个向量送到另一个向量的线性变换。',
+				],
+				correctIndex: 1,
+				explanation: '该句来自教材摘录。',
+				citations: [
+					{
+						resourceId: 'r-linalg-book',
+						paragraphId: 'p0',
+						quote: '矩阵不仅是数字的表格，它描述的是把一个向量送到另一个向量的线性变换。',
+						sourceName: 'Linear Algebra and Its Applications, 5th ed.',
+					},
+				],
+			},
+		],
+		unreadable: [],
+		unavailableResourceIds: [],
+		createdAt: '2026-11-20T00:00:00.000Z',
+		updatedAt: '2026-11-20T00:00:00.000Z',
+	},
+];
+
 export const mockMentorSessions: MentorSession[] = [
 	{
 		id: 's-01',
 		projectId: 'p-linear-algebra',
+		selectedResourceIds: ['r-linalg-notes', 'r-linalg-book'],
 		title: '特征值到底在说什么',
 		createdAt: '2026-11-04T09:10:00.000Z',
 		updatedAt: '2026-11-04T09:42:00.000Z',
@@ -1280,88 +1218,6 @@ export const mockProfile: LearnerProfile = {
 /* 学习计划（一周）                                                            */
 /* -------------------------------------------------------------------------- */
 
-function toDateKey(date: Date): string {
-	const year = date.getFullYear();
-	const month = `${date.getMonth() + 1}`.padStart(2, '0');
-	const day = `${date.getDate()}`.padStart(2, '0');
-	return `${year}-${month}-${day}`;
-}
-
-/** 返回包含指定日期的那一周（周一起）的 7 个日期键。 */
-function weekOf(date: Date): string[] {
-	const start = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-	const offset = (start.getDay() + 6) % 7; // 周一为一周之首
-	start.setDate(start.getDate() - offset);
-	return Array.from({ length: 7 }, (_, index) => {
-		const day = new Date(start);
-		day.setDate(start.getDate() + index);
-		return toDateKey(day);
-	});
-}
-
-const PLAN_ITEMS: Record<string, StudyPlanDay['items']> = {
-	'p-linear-algebra': [
-		{
-			id: 'sp-linalg-1',
-			projectId: 'p-linear-algebra',
-			title: '手算 3×3 矩阵特征值',
-			kind: 'task',
-			estimatedMinutes: 60,
-			taskId: 't-03',
-		},
-		{
-			id: 'sp-linalg-2',
-			projectId: 'p-linear-algebra',
-			title: '复述 SVD 与 PCA 的差别',
-			kind: 'mentor',
-			estimatedMinutes: 25,
-		},
-	],
-	'p-ml-basics': [
-		{
-			id: 'sp-ml-1',
-			projectId: 'p-ml-basics',
-			title: '实现动量与学习率衰减',
-			kind: 'task',
-			estimatedMinutes: 60,
-			taskId: 't-08',
-		},
-		{
-			id: 'sp-ml-2',
-			projectId: 'p-ml-basics',
-			title: '阅读「为什么你的模型在验证集上更好看」',
-			kind: 'resource',
-			estimatedMinutes: 30,
-			resourceId: 'r-overfit-blog',
-		},
-	],
-	'p-tsdb': [
-		{
-			id: 'sp-tsdb-1',
-			projectId: 'p-tsdb',
-			title: '预聚合表 30 天窗口对比',
-			kind: 'task',
-			estimatedMinutes: 90,
-			taskId: 't-11',
-		},
-	],
-};
-
-/** 按今天所在的一周生成 7 天计划；每天的任务从任务表与轮转规则推导。 */
-function buildStudyPlan(): StudyPlanDay[] {
-	const days = weekOf(new Date());
-	const rotating: Array<keyof typeof PLAN_ITEMS> = ['p-linear-algebra', 'p-ml-basics', 'p-tsdb'];
-	return days.map((date, index) => {
-		const projectId = rotating[index % rotating.length];
-		const items = PLAN_ITEMS[projectId];
-		return {
-			date,
-			items: items.map((item) => ({ ...item })),
-		};
-	});
-}
-
-export const mockStudyPlan: StudyPlanDay[] = buildStudyPlan();
 
 /* -------------------------------------------------------------------------- */
 
@@ -1372,9 +1228,12 @@ export const mockLearningData = {
 	knowledgeNodes: mockKnowledgeNodes,
 	tasks: mockTasks,
 	assessments: mockAssessments,
+	assessmentQuestions: [],
+	assessmentAnswers: [],
+	planEntries: [],
 	mentorSessions: mockMentorSessions,
+	mentorExerciseDrafts: mockExerciseDrafts,
 	experiments: mockExperiments,
 	activities: mockActivities,
-	studyPlan: mockStudyPlan,
 	profile: mockProfile,
 };

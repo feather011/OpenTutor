@@ -1,10 +1,16 @@
-import { BookOpenIcon, FolderTreeIcon, SearchIcon } from 'lucide-react';
+import { BookOpenIcon, SearchIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { toast } from 'sonner';
 
+import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { QueryErrorState } from '@/components/common/QueryErrorState';
+import { resolveDomainDisplayState } from '@/components/common/source-state';
+import { SourceNotice } from '@/components/common/SourceNotice';
 import { PageContainer } from '@/components/layout/PageContainer';
+import { ResourceFormDialog } from '@/components/resource/ResourceFormDialog';
+import { ResourceImportButton } from '@/components/resource/ResourceImportButton';
 import { ResourceList } from '@/components/resource/ResourceList';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -16,7 +22,14 @@ import {
 	EmptyTitle,
 } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
-import { useLearningProjects, useLearningResources } from '@/hooks/use-learning-data';
+import type { Resource } from '@/domain/learning';
+import {
+	useDeleteResource,
+	useDomainAvailability,
+	useLearningProjects,
+	useLearningResources,
+} from '@/hooks/use-learning-data';
+import { availabilityLabels } from '@/lib/labels';
 
 /**
  * 资源库。
@@ -30,8 +43,25 @@ import { useLearningProjects, useLearningResources } from '@/hooks/use-learning-
  */
 export function ResourceLibraryPage() {
 	const [searchParams, setSearchParams] = useSearchParams();
-	const { data: resources = [], isLoading } = useLearningResources();
+	const {
+		data: resources = [],
+		isLoading,
+		isError,
+		error,
+		refetch,
+	} = useLearningResources();
 	const { data: projects = [] } = useLearningProjects();
+
+	/** 资源领域当前的可用性（演示数据 / 真实数据 / 尚未接入后端），用于标注数量与来源。 */
+	const resourcesSource = useDomainAvailability('resources');
+
+	/**
+	 * 资源领域当前的**展示状态**。
+	 *
+	 * 取数错误参与判定：api 模式下资源领域没有后端接口，取数会显式失败，
+	 * 此时必须显示「尚未接入后端」而不是「真实数据」；其它错误则显示「未能载入」。
+	 */
+	const resourcesState = resolveDomainDisplayState(resourcesSource, error);
 
 	/** URL 上的搜索词与分类，是筛选状态的唯一来源。 */
 	const urlKeyword = searchParams.get('q') ?? '';
@@ -78,6 +108,13 @@ export function ResourceLibraryPage() {
 			? resources.length
 			: resources.filter((resource) => resource.category === category).length;
 
+	/**
+	 * 数量标签。
+	 *
+	 * 查询失败时数量是**没查到**，不是「实测为 0」，因此显示为「—」。
+	 */
+	const countLabel = (count: number) => (isError ? '—' : String(count));
+
 	const handleCategoryChange = (category: string) => {
 		const next = new URLSearchParams(searchParams);
 		if (category === '') {
@@ -121,10 +158,48 @@ export function ResourceLibraryPage() {
 		setSearchParams(new URLSearchParams(), { replace: true });
 	};
 
+	/** 新建 / 编辑对话框。`null` 表示新建。 */
+	const [formOpen, setFormOpen] = useState(false);
+	const [editingResource, setEditingResource] = useState<Resource | null>(null);
+	/** 待确认删除的资源；`null` 表示没有待确认的操作。 */
+	const [pendingDelete, setPendingDelete] = useState<Resource | null>(null);
+	const deleteResource = useDeleteResource();
+
+	const openCreate = () => {
+		setEditingResource(null);
+		setFormOpen(true);
+	};
+
+	const openEdit = (resource: Resource) => {
+		setEditingResource(resource);
+		setFormOpen(true);
+	};
+
+	const confirmDelete = async (): Promise<void> => {
+		if (!pendingDelete) {
+			return;
+		}
+		try {
+			await deleteResource.mutateAsync(pendingDelete.id);
+			toast.success('资源已删除');
+			setPendingDelete(null);
+		} catch {
+			toast.error('删除失败，请稍后重试。');
+		}
+	};
+
 	return (
 		<PageContainer
 			title="资源库"
 			description="学习资料的统一入口。每条资源都保留原始来源信息，模型生成的摘要与原文摘录分开标记。"
+			actions={
+				<div className="flex flex-wrap items-center gap-2">
+					<ResourceImportButton />
+					<Button onClick={openCreate} data-testid="resource-create-button">
+						新建资源
+					</Button>
+				</div>
+			}
 		>
 			<div className="flex min-h-0 flex-1 flex-col gap-4">
 				<Card size="sm">
@@ -153,7 +228,9 @@ export function ResourceLibraryPage() {
 									data-testid="resource-category-all"
 								>
 									全部
-									<span className="tabular-nums opacity-70">{countByCategory('')}</span>
+									<span className="tabular-nums opacity-70">
+										{countLabel(countByCategory(''))}
+									</span>
 								</Button>
 								{categories.map((category) => (
 									<Button
@@ -165,7 +242,7 @@ export function ResourceLibraryPage() {
 									>
 										{category}
 										<span className="tabular-nums opacity-70">
-											{countByCategory(category)}
+											{countLabel(countByCategory(category))}
 										</span>
 									</Button>
 								))}
@@ -177,14 +254,29 @@ export function ResourceLibraryPage() {
 							</div>
 						</div>
 						<p className="text-xs text-text-tertiary" data-testid="resource-list-count">
-							共 {resources.length} 个资源
-							{hasFilter ? ` · 当前显示 ${filtered.length} 个` : ''}
-							{isLoading ? ' · 正在加载…' : ''}
+							{isError
+								? '资源数量暂不可用'
+								: isLoading
+									? '正在加载资源…'
+									: `共 ${resources.length} 个资源`}
+							{hasFilter && !isError && !isLoading
+								? ` · 当前显示 ${filtered.length} 个`
+								: ''}
+							{` · ${availabilityLabels[resourcesState]}`}
 						</p>
 					</CardContent>
 				</Card>
 
-				{filtered.length === 0 ? (
+				{isLoading ? (
+					<p
+						className="py-10 text-center text-sm text-text-tertiary"
+						data-testid="resource-list-loading"
+					>
+						正在加载资源…
+					</p>
+				) : isError ? (
+					<QueryErrorState error={error} onRetry={() => void refetch()} />
+				) : filtered.length === 0 ? (
 					<Empty className="py-10" data-testid="resource-list-empty">
 						<EmptyHeader>
 							<EmptyMedia variant="icon">
@@ -208,15 +300,40 @@ export function ResourceLibraryPage() {
 						)}
 					</Empty>
 				) : (
-					<ResourceList resources={filtered} projectNames={projectNames} />
+					<ResourceList
+						resources={filtered}
+						projectNames={projectNames}
+						onEdit={openEdit}
+						onDelete={(resource) => setPendingDelete(resource)}
+					/>
 				)}
 
-				<p className="flex items-center gap-2 text-xs text-text-tertiary">
-					<Badge variant="outline">演示数据</Badge>
-					<FolderTreeIcon className="size-3.5" />
-					资源归属以资料自己声明的项目为准，来源与页码只在原始资料确实提供时才显示。
-				</p>
+				<SourceNotice
+					domains={[{ domain: 'resources', name: '资源', error }]}
+					mockDescription="资源归属以资料自己声明的项目为准，来源与页码只在原始资料确实提供时才显示。"
+				/>
 			</div>
+
+			<ResourceFormDialog
+				open={formOpen}
+				onOpenChange={setFormOpen}
+				resource={editingResource}
+			/>
+
+			<ConfirmDialog
+				open={pendingDelete !== null}
+				onOpenChange={(open) => {
+					if (!open) {
+						setPendingDelete(null);
+					}
+				}}
+				title="删除资源"
+				description={
+					pendingDelete ? `确定删除「${pendingDelete.title}」吗？此操作不可撤销。` : ''
+				}
+				onConfirm={confirmDelete}
+				pending={deleteResource.isPending}
+			/>
 		</PageContainer>
 	);
 }
