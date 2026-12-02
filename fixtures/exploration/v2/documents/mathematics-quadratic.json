@@ -1,0 +1,237 @@
+{
+  "schemaVersion": 2,
+  "engineVersion": 2,
+  "metadata": {
+    "title": "二次函数参数探索",
+    "summary": "改变 a、b、c 与 x，观察函数值与图像。",
+    "domain": "mathematics",
+    "assumptions": [
+      "a、b、c 是常数，x 取实数。",
+      "只讨论一个二次函数。"
+    ],
+    "limitations": [
+      "只在 x ∈ [-5, 5] 内采样。",
+      "101 个采样点可能遗漏极窄的特征。"
+    ],
+    "sourceStatus": "template",
+    "sources": []
+  },
+  "parameters": [
+    {
+      "id": "x",
+      "label": "x",
+      "type": "number",
+      "defaultValue": 0,
+      "min": -5,
+      "max": 5,
+      "step": 0.1,
+      "unit": "",
+      "description": "自变量。"
+    },
+    {
+      "id": "a",
+      "label": "二次项系数 a",
+      "type": "number",
+      "defaultValue": 1,
+      "min": -3,
+      "max": 3,
+      "step": 0.1,
+      "unit": "",
+      "description": "控制开口方向与宽窄。"
+    },
+    {
+      "id": "b",
+      "label": "一次项系数 b",
+      "type": "number",
+      "defaultValue": 0,
+      "min": -5,
+      "max": 5,
+      "step": 0.1,
+      "unit": "",
+      "description": "影响对称轴位置。"
+    },
+    {
+      "id": "c",
+      "label": "常数项 c",
+      "type": "number",
+      "defaultValue": 0,
+      "min": -5,
+      "max": 5,
+      "step": 0.1,
+      "unit": "",
+      "description": "控制图像上下平移。"
+    }
+  ],
+  "derivedVariables": [
+    {
+      "id": "y",
+      "label": "函数值 y",
+      "unit": "",
+      "description": "y = a·x² + b·x + c。",
+      "expression": {
+        "type": "binary",
+        "op": "add",
+        "left": {
+          "type": "binary",
+          "op": "add",
+          "left": {
+            "type": "binary",
+            "op": "mul",
+            "left": {
+              "type": "variable",
+              "id": "a"
+            },
+            "right": {
+              "type": "binary",
+              "op": "pow",
+              "left": {
+                "type": "variable",
+                "id": "x"
+              },
+              "right": {
+                "type": "literal",
+                "value": 2
+              }
+            }
+          },
+          "right": {
+            "type": "binary",
+            "op": "mul",
+            "left": {
+              "type": "variable",
+              "id": "b"
+            },
+            "right": {
+              "type": "variable",
+              "id": "x"
+            }
+          }
+        },
+        "right": {
+          "type": "variable",
+          "id": "c"
+        }
+      }
+    }
+  ],
+  "stateVariables": [],
+  "scenes": [
+    {
+      "id": "main",
+      "title": "图像与参数",
+      "layout": {
+        "type": "grid",
+        "columns": 2,
+        "gap": 16
+      },
+      "components": [
+        {
+          "id": "intro",
+          "type": "text",
+          "span": 2,
+          "text": "拖动滑块改变 a、b、c 与 x，观察函数值 y 和图像如何变化。"
+        },
+        {
+          "id": "slider_x",
+          "type": "slider",
+          "parameterId": "x",
+          "title": "x"
+        },
+        {
+          "id": "slider_a",
+          "type": "slider",
+          "parameterId": "a",
+          "title": "a"
+        },
+        {
+          "id": "slider_b",
+          "type": "slider",
+          "parameterId": "b",
+          "title": "b"
+        },
+        {
+          "id": "slider_c",
+          "type": "slider",
+          "parameterId": "c",
+          "title": "c"
+        },
+        {
+          "id": "value_y",
+          "type": "numeric_value",
+          "variableId": "y",
+          "precision": 3,
+          "unit": "",
+          "title": "当前 y"
+        },
+        {
+          "id": "formula_y",
+          "type": "formula",
+          "variableId": "y",
+          "title": "公式"
+        },
+        {
+          "id": "chart_y",
+          "type": "line_chart",
+          "span": 2,
+          "title": "y = a·x² + b·x + c",
+          "x": {
+            "kind": "parameter",
+            "parameterId": "x",
+            "samples": 101
+          },
+          "xLabel": "x",
+          "yLabel": "y",
+          "series": [
+            {
+              "label": "y",
+              "expression": {
+                "type": "variable",
+                "id": "y"
+              }
+            }
+          ],
+          "y": {
+            "domain": "fixed",
+            "min": -110,
+            "max": 110
+          },
+          "cases": [
+            "baseline",
+            "narrow",
+            "negative"
+          ]
+        }
+      ]
+    }
+  ],
+  "simulation": null,
+  "parameterPresets": [
+    {
+      "id": "baseline",
+      "label": "基准",
+      "values": {
+        "a": 1,
+        "b": 0,
+        "c": 0
+      }
+    },
+    {
+      "id": "narrow",
+      "label": "更窄的开口",
+      "values": {
+        "a": 3,
+        "b": 0,
+        "c": 0
+      }
+    },
+    {
+      "id": "negative",
+      "label": "开口向下",
+      "values": {
+        "a": -1,
+        "b": 0,
+        "c": 0
+      }
+    }
+  ]
+}

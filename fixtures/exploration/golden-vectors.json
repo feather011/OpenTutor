@@ -1,0 +1,3883 @@
+{
+  "fixtureVersion": 3,
+  "schemaVersion": 1,
+  "engineVersion": 1,
+  "documents": [
+    {
+      "name": "mathematics-quadratic",
+      "path": "documents/mathematics-quadratic.json",
+      "valid": true
+    },
+    {
+      "name": "physics-projectile",
+      "path": "documents/physics-projectile.json",
+      "valid": true
+    },
+    {
+      "name": "biology-membrane",
+      "path": "documents/biology-membrane.json",
+      "valid": true
+    }
+  ],
+  "normalization": [
+    {
+      "name": "minimal-defaults",
+      "input": {
+        "schemaVersion": 1,
+        "engineVersion": 1,
+        "metadata": {
+          "title": "T"
+        },
+        "scenes": [
+          {
+            "id": "s",
+            "components": [
+              {
+                "id": "t",
+                "type": "text",
+                "text": "x"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "schemaVersion": 1,
+        "engineVersion": 1,
+        "metadata": {
+          "title": "T",
+          "summary": "",
+          "domain": "general",
+          "assumptions": [],
+          "limitations": [],
+          "sourceStatus": "none",
+          "sources": []
+        },
+        "parameters": [],
+        "derivedVariables": [],
+        "stateVariables": [],
+        "scenes": [
+          {
+            "id": "s",
+            "layout": {
+              "type": "stack"
+            },
+            "components": [
+              {
+                "id": "t",
+                "type": "text",
+                "text": "x",
+                "span": 1
+              }
+            ]
+          }
+        ],
+        "simulation": null
+      }
+    },
+    {
+      "name": "all-default-rows",
+      "input": {
+        "schemaVersion": 1,
+        "engineVersion": 1,
+        "metadata": {
+          "title": "T"
+        },
+        "parameters": [
+          {
+            "id": "p",
+            "label": "P",
+            "type": "number",
+            "defaultValue": 1,
+            "min": 0,
+            "max": 2
+          }
+        ],
+        "derivedVariables": [
+          {
+            "id": "d",
+            "label": "D",
+            "expression": {
+              "type": "literal",
+              "value": 1
+            }
+          }
+        ],
+        "stateVariables": [
+          {
+            "id": "s",
+            "label": "S",
+            "initial": 0
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "layout": {
+              "type": "grid",
+              "columns": 2
+            },
+            "components": [
+              {
+                "id": "n",
+                "type": "numeric_value",
+                "variableId": "d"
+              },
+              {
+                "id": "tb",
+                "type": "table",
+                "rows": [
+                  {
+                    "label": "D",
+                    "variableId": "d"
+                  }
+                ]
+              },
+              {
+                "id": "l",
+                "type": "line_chart",
+                "x": {
+                  "kind": "parameter",
+                  "parameterId": "p",
+                  "samples": 2
+                },
+                "series": [
+                  {
+                    "label": "D",
+                    "expression": {
+                      "type": "literal",
+                      "value": 1
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "b",
+                "type": "bar_chart",
+                "bars": [
+                  {
+                    "label": "D",
+                    "expression": {
+                      "type": "literal",
+                      "value": 1
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "simulation": {
+          "dt": 0.1
+        }
+      },
+      "expect": {
+        "schemaVersion": 1,
+        "engineVersion": 1,
+        "metadata": {
+          "title": "T",
+          "summary": "",
+          "domain": "general",
+          "assumptions": [],
+          "limitations": [],
+          "sourceStatus": "none",
+          "sources": []
+        },
+        "parameters": [
+          {
+            "id": "p",
+            "label": "P",
+            "type": "number",
+            "defaultValue": 1,
+            "min": 0,
+            "max": 2,
+            "unit": ""
+          }
+        ],
+        "derivedVariables": [
+          {
+            "id": "d",
+            "label": "D",
+            "unit": "",
+            "expression": {
+              "type": "literal",
+              "value": 1
+            }
+          }
+        ],
+        "stateVariables": [
+          {
+            "id": "s",
+            "label": "S",
+            "unit": "",
+            "initial": 0
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "layout": {
+              "type": "grid",
+              "columns": 2,
+              "gap": 16
+            },
+            "components": [
+              {
+                "id": "n",
+                "type": "numeric_value",
+                "variableId": "d",
+                "span": 1,
+                "precision": 2,
+                "unit": ""
+              },
+              {
+                "id": "tb",
+                "type": "table",
+                "span": 1,
+                "rows": [
+                  {
+                    "label": "D",
+                    "variableId": "d",
+                    "precision": 2
+                  }
+                ]
+              },
+              {
+                "id": "l",
+                "type": "line_chart",
+                "span": 1,
+                "precision": 2,
+                "xLabel": "",
+                "yLabel": "",
+                "x": {
+                  "kind": "parameter",
+                  "parameterId": "p",
+                  "samples": 2
+                },
+                "series": [
+                  {
+                    "label": "D",
+                    "expression": {
+                      "type": "literal",
+                      "value": 1
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "b",
+                "type": "bar_chart",
+                "span": 1,
+                "precision": 2,
+                "yLabel": "",
+                "bars": [
+                  {
+                    "label": "D",
+                    "expression": {
+                      "type": "literal",
+                      "value": 1
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "simulation": {
+          "dt": 0.1,
+          "maxSteps": 1000
+        }
+      }
+    }
+  ],
+  "invalidBase": {
+    "schemaVersion": 1,
+    "engineVersion": 1,
+    "metadata": {
+      "title": "T"
+    },
+    "parameters": [
+      {
+        "id": "p",
+        "label": "P",
+        "type": "number",
+        "defaultValue": 1,
+        "min": 0,
+        "max": 2
+      }
+    ],
+    "derivedVariables": [
+      {
+        "id": "d",
+        "label": "D",
+        "expression": {
+          "type": "variable",
+          "id": "p"
+        }
+      }
+    ],
+    "stateVariables": [
+      {
+        "id": "s",
+        "label": "S",
+        "initial": 0,
+        "update": {
+          "type": "variable",
+          "id": "s"
+        }
+      }
+    ],
+    "scenes": [
+      {
+        "id": "main",
+        "layout": {
+          "type": "grid",
+          "columns": 2
+        },
+        "components": [
+          {
+            "id": "n",
+            "type": "numeric_value",
+            "variableId": "d"
+          },
+          {
+            "id": "sl",
+            "type": "slider",
+            "parameterId": "p"
+          },
+          {
+            "id": "c",
+            "type": "line_chart",
+            "x": {
+              "kind": "parameter",
+              "parameterId": "p",
+              "samples": 2
+            },
+            "series": [
+              {
+                "label": "D",
+                "expression": {
+                  "type": "variable",
+                  "id": "d"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "simulation": {
+      "dt": 0.1
+    }
+  },
+  "invalidDocuments": [
+    {
+      "name": "title-type",
+      "set": [
+        {
+          "path": "/metadata/title",
+          "value": 123
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_type",
+          "path": "/metadata/title"
+        }
+      ]
+    },
+    {
+      "name": "missing-title",
+      "remove": [
+        "/metadata/title"
+      ],
+      "errors": [
+        {
+          "code": "missing_field",
+          "path": "/metadata/title"
+        }
+      ]
+    },
+    {
+      "name": "unexpected-parameter-field",
+      "set": [
+        {
+          "path": "/parameters/0/bogus",
+          "value": 1
+        }
+      ],
+      "errors": [
+        {
+          "code": "unexpected_field",
+          "path": "/parameters/0/bogus"
+        }
+      ]
+    },
+    {
+      "name": "unknown-component",
+      "set": [
+        {
+          "path": "/scenes/0/components/0/type",
+          "value": "unknown"
+        }
+      ],
+      "errors": [
+        {
+          "code": "unknown_component",
+          "path": "/scenes/0/components/0/type"
+        }
+      ]
+    },
+    {
+      "name": "component-type-not-string",
+      "set": [
+        {
+          "path": "/scenes/0/components/0/type",
+          "value": 123
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_type",
+          "path": "/scenes/0/components/0/type"
+        }
+      ]
+    },
+    {
+      "name": "duplicate-variable-id",
+      "set": [
+        {
+          "path": "/parameters/1",
+          "value": {
+            "id": "p",
+            "label": "P2",
+            "type": "number",
+            "defaultValue": 1,
+            "min": 0,
+            "max": 2
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "duplicate_id",
+          "path": "/parameters/1/id"
+        }
+      ]
+    },
+    {
+      "name": "unknown-variable",
+      "set": [
+        {
+          "path": "/derivedVariables/0/expression",
+          "value": {
+            "type": "variable",
+            "id": "missing"
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "unknown_variable",
+          "path": "/derivedVariables/0/expression/id"
+        }
+      ]
+    },
+    {
+      "name": "dangerous-identifier",
+      "set": [
+        {
+          "path": "/derivedVariables/0/expression",
+          "value": {
+            "type": "variable",
+            "id": "constructor"
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "unknown_variable",
+          "path": "/derivedVariables/0/expression/id"
+        }
+      ]
+    },
+    {
+      "name": "dependency-cycle",
+      "set": [
+        {
+          "path": "/derivedVariables/0/expression",
+          "value": {
+            "type": "variable",
+            "id": "d"
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "dependency_cycle",
+          "path": "/derivedVariables/0/expression"
+        }
+      ]
+    },
+    {
+      "name": "state-update-type-mismatch",
+      "set": [
+        {
+          "path": "/stateVariables/0/update",
+          "value": {
+            "type": "literal",
+            "value": true
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "state_update_type_mismatch",
+          "path": "/stateVariables/0/update"
+        }
+      ]
+    },
+    {
+      "name": "simulation-missing",
+      "remove": [
+        "/simulation"
+      ],
+      "errors": [
+        {
+          "code": "simulation_missing",
+          "path": "/stateVariables/0/update"
+        }
+      ]
+    },
+    {
+      "name": "grid-span-exceeds-columns",
+      "set": [
+        {
+          "path": "/scenes/0/components/0/span",
+          "value": 3
+        }
+      ],
+      "errors": [
+        {
+          "code": "span_exceeds_columns",
+          "path": "/scenes/0/components/0/span"
+        }
+      ]
+    },
+    {
+      "name": "invalid-arity",
+      "set": [
+        {
+          "path": "/derivedVariables/0/expression",
+          "value": {
+            "type": "call",
+            "name": "sqrt",
+            "args": [
+              {
+                "type": "literal",
+                "value": 1
+              },
+              {
+                "type": "literal",
+                "value": 2
+              }
+            ]
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_arity",
+          "path": "/derivedVariables/0/expression"
+        }
+      ]
+    },
+    {
+      "name": "unknown-function",
+      "set": [
+        {
+          "path": "/derivedVariables/0/expression",
+          "value": {
+            "type": "call",
+            "name": "eval",
+            "args": [
+              {
+                "type": "literal",
+                "value": 1
+              }
+            ]
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "unknown_function",
+          "path": "/derivedVariables/0/expression/name"
+        }
+      ]
+    },
+    {
+      "name": "expression-too-deep",
+      "set": [
+        {
+          "path": "/derivedVariables/0/expression",
+          "value": {
+            "type": "unary",
+            "op": "neg",
+            "operand": {
+              "type": "unary",
+              "op": "neg",
+              "operand": {
+                "type": "unary",
+                "op": "neg",
+                "operand": {
+                  "type": "unary",
+                  "op": "neg",
+                  "operand": {
+                    "type": "unary",
+                    "op": "neg",
+                    "operand": {
+                      "type": "unary",
+                      "op": "neg",
+                      "operand": {
+                        "type": "unary",
+                        "op": "neg",
+                        "operand": {
+                          "type": "unary",
+                          "op": "neg",
+                          "operand": {
+                            "type": "unary",
+                            "op": "neg",
+                            "operand": {
+                              "type": "unary",
+                              "op": "neg",
+                              "operand": {
+                                "type": "unary",
+                                "op": "neg",
+                                "operand": {
+                                  "type": "unary",
+                                  "op": "neg",
+                                  "operand": {
+                                    "type": "unary",
+                                    "op": "neg",
+                                    "operand": {
+                                      "type": "unary",
+                                      "op": "neg",
+                                      "operand": {
+                                        "type": "unary",
+                                        "op": "neg",
+                                        "operand": {
+                                          "type": "unary",
+                                          "op": "neg",
+                                          "operand": {
+                                            "type": "unary",
+                                            "op": "neg",
+                                            "operand": {
+                                              "type": "unary",
+                                              "op": "neg",
+                                              "operand": {
+                                                "type": "unary",
+                                                "op": "neg",
+                                                "operand": {
+                                                  "type": "unary",
+                                                  "op": "neg",
+                                                  "operand": {
+                                                    "type": "unary",
+                                                    "op": "neg",
+                                                    "operand": {
+                                                      "type": "variable",
+                                                      "id": "p"
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "expression_too_deep",
+          "path": "/derivedVariables/0/expression"
+        }
+      ]
+    },
+    {
+      "name": "expression-too-large",
+      "set": [
+        {
+          "path": "/derivedVariables/0/expression",
+          "value": {
+            "type": "binary",
+            "op": "add",
+            "left": {
+              "type": "binary",
+              "op": "add",
+              "left": {
+                "type": "binary",
+                "op": "add",
+                "left": {
+                  "type": "binary",
+                  "op": "add",
+                  "left": {
+                    "type": "binary",
+                    "op": "add",
+                    "left": {
+                      "type": "binary",
+                      "op": "add",
+                      "left": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      },
+                      "right": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      }
+                    },
+                    "right": {
+                      "type": "binary",
+                      "op": "add",
+                      "left": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      },
+                      "right": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      }
+                    }
+                  },
+                  "right": {
+                    "type": "binary",
+                    "op": "add",
+                    "left": {
+                      "type": "binary",
+                      "op": "add",
+                      "left": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      },
+                      "right": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      }
+                    },
+                    "right": {
+                      "type": "binary",
+                      "op": "add",
+                      "left": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      },
+                      "right": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      }
+                    }
+                  }
+                },
+                "right": {
+                  "type": "binary",
+                  "op": "add",
+                  "left": {
+                    "type": "binary",
+                    "op": "add",
+                    "left": {
+                      "type": "binary",
+                      "op": "add",
+                      "left": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      },
+                      "right": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      }
+                    },
+                    "right": {
+                      "type": "binary",
+                      "op": "add",
+                      "left": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      },
+                      "right": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      }
+                    }
+                  },
+                  "right": {
+                    "type": "binary",
+                    "op": "add",
+                    "left": {
+                      "type": "binary",
+                      "op": "add",
+                      "left": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      },
+                      "right": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      }
+                    },
+                    "right": {
+                      "type": "binary",
+                      "op": "add",
+                      "left": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      },
+                      "right": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "right": {
+                "type": "binary",
+                "op": "add",
+                "left": {
+                  "type": "binary",
+                  "op": "add",
+                  "left": {
+                    "type": "binary",
+                    "op": "add",
+                    "left": {
+                      "type": "binary",
+                      "op": "add",
+                      "left": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      },
+                      "right": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      }
+                    },
+                    "right": {
+                      "type": "binary",
+                      "op": "add",
+                      "left": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      },
+                      "right": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      }
+                    }
+                  },
+                  "right": {
+                    "type": "binary",
+                    "op": "add",
+                    "left": {
+                      "type": "binary",
+                      "op": "add",
+                      "left": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      },
+                      "right": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      }
+                    },
+                    "right": {
+                      "type": "binary",
+                      "op": "add",
+                      "left": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      },
+                      "right": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      }
+                    }
+                  }
+                },
+                "right": {
+                  "type": "binary",
+                  "op": "add",
+                  "left": {
+                    "type": "binary",
+                    "op": "add",
+                    "left": {
+                      "type": "binary",
+                      "op": "add",
+                      "left": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      },
+                      "right": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      }
+                    },
+                    "right": {
+                      "type": "binary",
+                      "op": "add",
+                      "left": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      },
+                      "right": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      }
+                    }
+                  },
+                  "right": {
+                    "type": "binary",
+                    "op": "add",
+                    "left": {
+                      "type": "binary",
+                      "op": "add",
+                      "left": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      },
+                      "right": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      }
+                    },
+                    "right": {
+                      "type": "binary",
+                      "op": "add",
+                      "left": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      },
+                      "right": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "right": {
+              "type": "binary",
+              "op": "add",
+              "left": {
+                "type": "binary",
+                "op": "add",
+                "left": {
+                  "type": "binary",
+                  "op": "add",
+                  "left": {
+                    "type": "binary",
+                    "op": "add",
+                    "left": {
+                      "type": "binary",
+                      "op": "add",
+                      "left": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      },
+                      "right": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      }
+                    },
+                    "right": {
+                      "type": "binary",
+                      "op": "add",
+                      "left": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      },
+                      "right": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      }
+                    }
+                  },
+                  "right": {
+                    "type": "binary",
+                    "op": "add",
+                    "left": {
+                      "type": "binary",
+                      "op": "add",
+                      "left": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      },
+                      "right": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      }
+                    },
+                    "right": {
+                      "type": "binary",
+                      "op": "add",
+                      "left": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      },
+                      "right": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      }
+                    }
+                  }
+                },
+                "right": {
+                  "type": "binary",
+                  "op": "add",
+                  "left": {
+                    "type": "binary",
+                    "op": "add",
+                    "left": {
+                      "type": "binary",
+                      "op": "add",
+                      "left": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      },
+                      "right": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      }
+                    },
+                    "right": {
+                      "type": "binary",
+                      "op": "add",
+                      "left": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      },
+                      "right": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      }
+                    }
+                  },
+                  "right": {
+                    "type": "binary",
+                    "op": "add",
+                    "left": {
+                      "type": "binary",
+                      "op": "add",
+                      "left": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      },
+                      "right": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      }
+                    },
+                    "right": {
+                      "type": "binary",
+                      "op": "add",
+                      "left": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      },
+                      "right": {
+                        "type": "binary",
+                        "op": "add",
+                        "left": {
+                          "type": "literal",
+                          "value": 1
+                        },
+                        "right": {
+                          "type": "literal",
+                          "value": 1
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "right": {
+                "type": "binary",
+                "op": "add",
+                "left": {
+                  "type": "binary",
+                  "op": "add",
+                  "left": {
+                    "type": "binary",
+                    "op": "add",
+                    "left": {
+                      "type": "literal",
+                      "value": 1
+                    },
+                    "right": {
+                      "type": "literal",
+                      "value": 1
+                    }
+                  },
+                  "right": {
+                    "type": "binary",
+                    "op": "add",
+                    "left": {
+                      "type": "literal",
+                      "value": 1
+                    },
+                    "right": {
+                      "type": "literal",
+                      "value": 1
+                    }
+                  }
+                },
+                "right": {
+                  "type": "literal",
+                  "value": 1
+                }
+              }
+            }
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "expression_too_large",
+          "path": "/derivedVariables/0/expression"
+        }
+      ]
+    },
+    {
+      "name": "chart-budget",
+      "set": [
+        {
+          "path": "/scenes/0/components/2/x/samples",
+          "value": 101
+        },
+        {
+          "path": "/scenes/0/components/2/series",
+          "value": [
+            {
+              "label": "S0",
+              "expression": {
+                "type": "variable",
+                "id": "d"
+              }
+            },
+            {
+              "label": "S1",
+              "expression": {
+                "type": "variable",
+                "id": "d"
+              }
+            },
+            {
+              "label": "S2",
+              "expression": {
+                "type": "variable",
+                "id": "d"
+              }
+            },
+            {
+              "label": "S3",
+              "expression": {
+                "type": "variable",
+                "id": "d"
+              }
+            },
+            {
+              "label": "S4",
+              "expression": {
+                "type": "variable",
+                "id": "d"
+              }
+            },
+            {
+              "label": "S5",
+              "expression": {
+                "type": "variable",
+                "id": "d"
+              }
+            },
+            {
+              "label": "S6",
+              "expression": {
+                "type": "variable",
+                "id": "d"
+              }
+            },
+            {
+              "label": "S7",
+              "expression": {
+                "type": "variable",
+                "id": "d"
+              }
+            }
+          ]
+        }
+      ],
+      "errors": [
+        {
+          "code": "chart_budget_exceeded",
+          "path": "/scenes/0/components/2/series"
+        }
+      ]
+    },
+    {
+      "name": "slider-missing-min-max",
+      "remove": [
+        "/parameters/0/min",
+        "/parameters/0/max"
+      ],
+      "errors": [
+        {
+          "code": "missing_min_max",
+          "path": "/scenes/0/components/1/parameterId"
+        },
+        {
+          "code": "invalid_chart_sampling",
+          "path": "/scenes/0/components/2/x"
+        }
+      ]
+    },
+    {
+      "name": "invalid-parameter-range",
+      "set": [
+        {
+          "path": "/parameters/0/min",
+          "value": 5
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_parameter_range",
+          "path": "/parameters/0/defaultValue"
+        },
+        {
+          "code": "invalid_parameter_range",
+          "path": "/parameters/0/min"
+        },
+        {
+          "code": "invalid_chart_sampling",
+          "path": "/scenes/0/components/2/x"
+        }
+      ]
+    },
+    {
+      "name": "version-not-integer",
+      "set": [
+        {
+          "path": "/schemaVersion",
+          "value": true
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_type",
+          "path": "/schemaVersion"
+        }
+      ]
+    },
+    {
+      "name": "unsupported-version",
+      "set": [
+        {
+          "path": "/schemaVersion",
+          "value": 2
+        }
+      ],
+      "errors": [
+        {
+          "code": "unsupported_schema_version",
+          "path": "/schemaVersion"
+        }
+      ]
+    },
+    {
+      "name": "diagnostics-ordering",
+      "set": [
+        {
+          "path": "/metadata/title",
+          "value": 123
+        },
+        {
+          "path": "/parameters/0/bogus",
+          "value": 1
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_type",
+          "path": "/metadata/title"
+        },
+        {
+          "code": "unexpected_field",
+          "path": "/parameters/0/bogus"
+        }
+      ]
+    },
+    {
+      "name": "layout-grid-missing-columns",
+      "set": [
+        {
+          "path": "/scenes/0/layout",
+          "value": {
+            "type": "grid"
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "missing_field",
+          "path": "/scenes/0/layout/columns"
+        }
+      ]
+    },
+    {
+      "name": "chart-kind-unknown",
+      "set": [
+        {
+          "path": "/scenes/0/components/2/x",
+          "value": {
+            "kind": "weird"
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_value",
+          "path": "/scenes/0/components/2/x/kind"
+        }
+      ]
+    },
+    {
+      "name": "call-args-empty",
+      "set": [
+        {
+          "path": "/derivedVariables/0/expression",
+          "value": {
+            "type": "call",
+            "name": "sqrt",
+            "args": []
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_arity",
+          "path": "/derivedVariables/0/expression/args"
+        }
+      ]
+    },
+    {
+      "name": "parameter-default-type",
+      "set": [
+        {
+          "path": "/parameters/0/defaultValue",
+          "value": "x"
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_type",
+          "path": "/parameters/0/defaultValue"
+        }
+      ]
+    },
+    {
+      "name": "state-initial-type",
+      "set": [
+        {
+          "path": "/stateVariables/0/initial",
+          "value": "x"
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_value",
+          "path": "/stateVariables/0/initial"
+        }
+      ]
+    },
+    {
+      "name": "boolean-parameter-exclusivity",
+      "set": [
+        {
+          "path": "/parameters/1",
+          "value": {
+            "id": "flag",
+            "label": "F",
+            "type": "boolean",
+            "defaultValue": true,
+            "min": 0
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_value",
+          "path": "/parameters/1"
+        }
+      ]
+    },
+    {
+      "name": "duplicate-enum-option",
+      "set": [
+        {
+          "path": "/parameters/1",
+          "value": {
+            "id": "e",
+            "label": "E",
+            "type": "enum",
+            "defaultValue": "a",
+            "options": [
+              {
+                "value": "a",
+                "label": "A"
+              },
+              {
+                "value": "a",
+                "label": "B"
+              }
+            ]
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "duplicate_option_value",
+          "path": "/parameters/1/options/1/value"
+        }
+      ]
+    },
+    {
+      "name": "enum-default-not-in-options",
+      "set": [
+        {
+          "path": "/parameters/1",
+          "value": {
+            "id": "e",
+            "label": "E",
+            "type": "enum",
+            "defaultValue": "c",
+            "options": [
+              {
+                "value": "a",
+                "label": "A"
+              },
+              {
+                "value": "b",
+                "label": "B"
+              }
+            ]
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "default_not_in_options",
+          "path": "/parameters/1/defaultValue"
+        }
+      ]
+    },
+    {
+      "name": "number-default-out-of-range",
+      "set": [
+        {
+          "path": "/parameters/1",
+          "value": {
+            "id": "n",
+            "label": "N",
+            "type": "number",
+            "defaultValue": 5,
+            "min": 0,
+            "max": 2
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_parameter_range",
+          "path": "/parameters/1/defaultValue"
+        }
+      ]
+    },
+    {
+      "name": "unexpected-component-field",
+      "set": [
+        {
+          "path": "/scenes/0/components/0/bogus",
+          "value": 1
+        }
+      ],
+      "errors": [
+        {
+          "code": "unexpected_field",
+          "path": "/scenes/0/components/0/bogus"
+        }
+      ]
+    },
+    {
+      "name": "reserved-dt-id",
+      "set": [
+        {
+          "path": "/parameters/1",
+          "value": {
+            "id": "dt",
+            "label": "dt",
+            "type": "number",
+            "defaultValue": 0,
+            "min": 0,
+            "max": 1
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_id",
+          "path": "/parameters/1/id"
+        }
+      ]
+    }
+  ],
+  "rawJson": [
+    {
+      "name": "duplicate-key",
+      "text": "{\"schemaVersion\":1,\"schemaVersion\":2}",
+      "errors": [
+        {
+          "code": "duplicate_key",
+          "path": "",
+          "details": {
+            "key": "schemaVersion"
+          }
+        }
+      ]
+    },
+    {
+      "name": "malformed",
+      "text": "{",
+      "errors": [
+        {
+          "code": "invalid_json",
+          "path": ""
+        }
+      ]
+    },
+    {
+      "name": "trailing-comma",
+      "text": "{\"schemaVersion\":1,}",
+      "errors": [
+        {
+          "code": "invalid_json",
+          "path": ""
+        }
+      ]
+    },
+    {
+      "name": "comment",
+      "text": "{\"schemaVersion\":1 /* nope */}",
+      "errors": [
+        {
+          "code": "invalid_json",
+          "path": ""
+        }
+      ]
+    }
+  ],
+  "diagnostics": [
+    {
+      "name": "sorted-path-then-code",
+      "base": "invalid",
+      "set": [
+        {
+          "path": "/metadata/title",
+          "value": 123
+        },
+        {
+          "path": "/parameters/0/bogus",
+          "value": 1
+        }
+      ],
+      "order": [
+        "/metadata/title",
+        "/parameters/0/bogus"
+      ]
+    }
+  ],
+  "expressions": [
+    {
+      "name": "literal-number",
+      "expression": {
+        "type": "literal",
+        "value": 42.5
+      },
+      "context": {},
+      "value": 42.5
+    },
+    {
+      "name": "literal-boolean",
+      "expression": {
+        "type": "literal",
+        "value": true
+      },
+      "context": {},
+      "value": true
+    },
+    {
+      "name": "literal-string",
+      "expression": {
+        "type": "literal",
+        "value": "abc"
+      },
+      "context": {},
+      "value": "abc"
+    },
+    {
+      "name": "variable-number",
+      "expression": {
+        "type": "variable",
+        "id": "x"
+      },
+      "context": {
+        "x": 2.5
+      },
+      "value": 2.5
+    },
+    {
+      "name": "variable-boolean",
+      "expression": {
+        "type": "variable",
+        "id": "flag"
+      },
+      "context": {
+        "flag": true
+      },
+      "value": true
+    },
+    {
+      "name": "unary-neg",
+      "expression": {
+        "type": "unary",
+        "op": "neg",
+        "operand": {
+          "type": "literal",
+          "value": 3
+        }
+      },
+      "context": {},
+      "value": -3
+    },
+    {
+      "name": "unary-not",
+      "expression": {
+        "type": "unary",
+        "op": "not",
+        "operand": {
+          "type": "literal",
+          "value": true
+        }
+      },
+      "context": {},
+      "value": false
+    },
+    {
+      "name": "add",
+      "expression": {
+        "type": "binary",
+        "op": "add",
+        "left": {
+          "type": "literal",
+          "value": 2
+        },
+        "right": {
+          "type": "literal",
+          "value": 3
+        }
+      },
+      "context": {},
+      "value": 5
+    },
+    {
+      "name": "sub",
+      "expression": {
+        "type": "binary",
+        "op": "sub",
+        "left": {
+          "type": "literal",
+          "value": 2
+        },
+        "right": {
+          "type": "literal",
+          "value": 5
+        }
+      },
+      "context": {},
+      "value": -3
+    },
+    {
+      "name": "mul",
+      "expression": {
+        "type": "binary",
+        "op": "mul",
+        "left": {
+          "type": "literal",
+          "value": 4
+        },
+        "right": {
+          "type": "literal",
+          "value": 2.5
+        }
+      },
+      "context": {},
+      "value": 10
+    },
+    {
+      "name": "div",
+      "expression": {
+        "type": "binary",
+        "op": "div",
+        "left": {
+          "type": "literal",
+          "value": 7
+        },
+        "right": {
+          "type": "literal",
+          "value": 2
+        }
+      },
+      "context": {},
+      "value": 3.5
+    },
+    {
+      "name": "pow",
+      "expression": {
+        "type": "binary",
+        "op": "pow",
+        "left": {
+          "type": "literal",
+          "value": 2
+        },
+        "right": {
+          "type": "literal",
+          "value": 10
+        }
+      },
+      "context": {},
+      "value": 1024
+    },
+    {
+      "name": "lt",
+      "expression": {
+        "type": "binary",
+        "op": "lt",
+        "left": {
+          "type": "literal",
+          "value": 2
+        },
+        "right": {
+          "type": "literal",
+          "value": 3
+        }
+      },
+      "context": {},
+      "value": true
+    },
+    {
+      "name": "lte",
+      "expression": {
+        "type": "binary",
+        "op": "lte",
+        "left": {
+          "type": "literal",
+          "value": 3
+        },
+        "right": {
+          "type": "literal",
+          "value": 3
+        }
+      },
+      "context": {},
+      "value": true
+    },
+    {
+      "name": "gt",
+      "expression": {
+        "type": "binary",
+        "op": "gt",
+        "left": {
+          "type": "literal",
+          "value": 2
+        },
+        "right": {
+          "type": "literal",
+          "value": 3
+        }
+      },
+      "context": {},
+      "value": false
+    },
+    {
+      "name": "gte",
+      "expression": {
+        "type": "binary",
+        "op": "gte",
+        "left": {
+          "type": "literal",
+          "value": 3
+        },
+        "right": {
+          "type": "literal",
+          "value": 4
+        }
+      },
+      "context": {},
+      "value": false
+    },
+    {
+      "name": "eq-numbers",
+      "expression": {
+        "type": "binary",
+        "op": "eq",
+        "left": {
+          "type": "literal",
+          "value": 1
+        },
+        "right": {
+          "type": "literal",
+          "value": 1
+        }
+      },
+      "context": {},
+      "value": true
+    },
+    {
+      "name": "neq-strings",
+      "expression": {
+        "type": "binary",
+        "op": "neq",
+        "left": {
+          "type": "literal",
+          "value": "a"
+        },
+        "right": {
+          "type": "literal",
+          "value": "b"
+        }
+      },
+      "context": {},
+      "value": true
+    },
+    {
+      "name": "and-short-circuit",
+      "expression": {
+        "type": "binary",
+        "op": "and",
+        "left": {
+          "type": "literal",
+          "value": false
+        },
+        "right": {
+          "type": "variable",
+          "id": "missing"
+        }
+      },
+      "context": {},
+      "value": false
+    },
+    {
+      "name": "or-short-circuit",
+      "expression": {
+        "type": "binary",
+        "op": "or",
+        "left": {
+          "type": "literal",
+          "value": true
+        },
+        "right": {
+          "type": "variable",
+          "id": "missing"
+        }
+      },
+      "context": {},
+      "value": true
+    },
+    {
+      "name": "conditional-then-only",
+      "expression": {
+        "type": "conditional",
+        "condition": {
+          "type": "literal",
+          "value": true
+        },
+        "then": {
+          "type": "literal",
+          "value": 1
+        },
+        "else": {
+          "type": "binary",
+          "op": "div",
+          "left": {
+            "type": "literal",
+            "value": 1
+          },
+          "right": {
+            "type": "literal",
+            "value": 0
+          }
+        }
+      },
+      "context": {},
+      "value": 1
+    },
+    {
+      "name": "conditional-else-only",
+      "expression": {
+        "type": "conditional",
+        "condition": {
+          "type": "literal",
+          "value": false
+        },
+        "then": {
+          "type": "variable",
+          "id": "missing"
+        },
+        "else": {
+          "type": "literal",
+          "value": 2
+        }
+      },
+      "context": {},
+      "value": 2
+    },
+    {
+      "name": "abs",
+      "expression": {
+        "type": "call",
+        "name": "abs",
+        "args": [
+          {
+            "type": "literal",
+            "value": -3.5
+          }
+        ]
+      },
+      "context": {},
+      "value": 3.5
+    },
+    {
+      "name": "min",
+      "expression": {
+        "type": "call",
+        "name": "min",
+        "args": [
+          {
+            "type": "literal",
+            "value": 3
+          },
+          {
+            "type": "literal",
+            "value": 1
+          },
+          {
+            "type": "literal",
+            "value": 2
+          }
+        ]
+      },
+      "context": {},
+      "value": 1
+    },
+    {
+      "name": "max",
+      "expression": {
+        "type": "call",
+        "name": "max",
+        "args": [
+          {
+            "type": "literal",
+            "value": 3
+          },
+          {
+            "type": "literal",
+            "value": 1
+          },
+          {
+            "type": "literal",
+            "value": 2
+          }
+        ]
+      },
+      "context": {},
+      "value": 3
+    },
+    {
+      "name": "sqrt",
+      "expression": {
+        "type": "call",
+        "name": "sqrt",
+        "args": [
+          {
+            "type": "literal",
+            "value": 9
+          }
+        ]
+      },
+      "context": {},
+      "value": 3
+    },
+    {
+      "name": "exp",
+      "expression": {
+        "type": "call",
+        "name": "exp",
+        "args": [
+          {
+            "type": "literal",
+            "value": 0
+          }
+        ]
+      },
+      "context": {},
+      "value": 1
+    },
+    {
+      "name": "ln",
+      "expression": {
+        "type": "call",
+        "name": "ln",
+        "args": [
+          {
+            "type": "literal",
+            "value": 2.718281828459045
+          }
+        ]
+      },
+      "context": {},
+      "value": 1
+    },
+    {
+      "name": "log10",
+      "expression": {
+        "type": "call",
+        "name": "log10",
+        "args": [
+          {
+            "type": "literal",
+            "value": 1000
+          }
+        ]
+      },
+      "context": {},
+      "value": 3
+    },
+    {
+      "name": "sin",
+      "expression": {
+        "type": "call",
+        "name": "sin",
+        "args": [
+          {
+            "type": "literal",
+            "value": 0
+          }
+        ]
+      },
+      "context": {},
+      "value": 0
+    },
+    {
+      "name": "cos",
+      "expression": {
+        "type": "call",
+        "name": "cos",
+        "args": [
+          {
+            "type": "literal",
+            "value": 0
+          }
+        ]
+      },
+      "context": {},
+      "value": 1
+    },
+    {
+      "name": "tan",
+      "expression": {
+        "type": "call",
+        "name": "tan",
+        "args": [
+          {
+            "type": "literal",
+            "value": 0
+          }
+        ]
+      },
+      "context": {},
+      "value": 0
+    },
+    {
+      "name": "clamp",
+      "expression": {
+        "type": "call",
+        "name": "clamp",
+        "args": [
+          {
+            "type": "literal",
+            "value": 5
+          },
+          {
+            "type": "literal",
+            "value": 0
+          },
+          {
+            "type": "literal",
+            "value": 3
+          }
+        ]
+      },
+      "context": {},
+      "value": 3
+    },
+    {
+      "name": "dt-allowed",
+      "expression": {
+        "type": "variable",
+        "id": "dt"
+      },
+      "context": {
+        "dt": 0.1
+      },
+      "allowDt": true,
+      "value": 0.1
+    },
+    {
+      "name": "division-by-zero",
+      "expression": {
+        "type": "binary",
+        "op": "div",
+        "left": {
+          "type": "literal",
+          "value": 1
+        },
+        "right": {
+          "type": "literal",
+          "value": 0
+        }
+      },
+      "context": {},
+      "error": {
+        "code": "division_by_zero",
+        "path": ""
+      }
+    },
+    {
+      "name": "division-zero-zero",
+      "expression": {
+        "type": "binary",
+        "op": "div",
+        "left": {
+          "type": "literal",
+          "value": 0
+        },
+        "right": {
+          "type": "literal",
+          "value": 0
+        }
+      },
+      "context": {},
+      "error": {
+        "code": "division_by_zero",
+        "path": ""
+      }
+    },
+    {
+      "name": "sqrt-negative",
+      "expression": {
+        "type": "call",
+        "name": "sqrt",
+        "args": [
+          {
+            "type": "literal",
+            "value": -1
+          }
+        ]
+      },
+      "context": {},
+      "error": {
+        "code": "domain_error",
+        "path": ""
+      }
+    },
+    {
+      "name": "ln-zero",
+      "expression": {
+        "type": "call",
+        "name": "ln",
+        "args": [
+          {
+            "type": "literal",
+            "value": 0
+          }
+        ]
+      },
+      "context": {},
+      "error": {
+        "code": "domain_error",
+        "path": ""
+      }
+    },
+    {
+      "name": "log10-negative",
+      "expression": {
+        "type": "call",
+        "name": "log10",
+        "args": [
+          {
+            "type": "literal",
+            "value": -1
+          }
+        ]
+      },
+      "context": {},
+      "error": {
+        "code": "domain_error",
+        "path": ""
+      }
+    },
+    {
+      "name": "pow-zero-negative",
+      "expression": {
+        "type": "binary",
+        "op": "pow",
+        "left": {
+          "type": "literal",
+          "value": 0
+        },
+        "right": {
+          "type": "literal",
+          "value": -1
+        }
+      },
+      "context": {},
+      "error": {
+        "code": "domain_error",
+        "path": ""
+      }
+    },
+    {
+      "name": "pow-negative-fraction",
+      "expression": {
+        "type": "binary",
+        "op": "pow",
+        "left": {
+          "type": "literal",
+          "value": -1
+        },
+        "right": {
+          "type": "literal",
+          "value": 0.5
+        }
+      },
+      "context": {},
+      "error": {
+        "code": "domain_error",
+        "path": ""
+      }
+    },
+    {
+      "name": "exp-overflow",
+      "expression": {
+        "type": "call",
+        "name": "exp",
+        "args": [
+          {
+            "type": "literal",
+            "value": 1000
+          }
+        ]
+      },
+      "context": {},
+      "error": {
+        "code": "non_finite",
+        "path": ""
+      }
+    },
+    {
+      "name": "mul-overflow",
+      "expression": {
+        "type": "binary",
+        "op": "mul",
+        "left": {
+          "type": "literal",
+          "value": 1e+308
+        },
+        "right": {
+          "type": "literal",
+          "value": 10
+        }
+      },
+      "context": {},
+      "error": {
+        "code": "non_finite",
+        "path": ""
+      }
+    },
+    {
+      "name": "clamp-invalid-range",
+      "expression": {
+        "type": "call",
+        "name": "clamp",
+        "args": [
+          {
+            "type": "literal",
+            "value": 1
+          },
+          {
+            "type": "literal",
+            "value": 5
+          },
+          {
+            "type": "literal",
+            "value": 2
+          }
+        ]
+      },
+      "context": {},
+      "error": {
+        "code": "invalid_range",
+        "path": ""
+      }
+    },
+    {
+      "name": "unknown-variable",
+      "expression": {
+        "type": "variable",
+        "id": "missing"
+      },
+      "context": {},
+      "error": {
+        "code": "unknown_variable",
+        "path": "/id"
+      }
+    },
+    {
+      "name": "dangerous-identifier",
+      "expression": {
+        "type": "variable",
+        "id": "constructor"
+      },
+      "context": {},
+      "error": {
+        "code": "unknown_variable",
+        "path": "/id"
+      }
+    },
+    {
+      "name": "dt-outside-update",
+      "expression": {
+        "type": "variable",
+        "id": "dt"
+      },
+      "context": {
+        "dt": 0.1
+      },
+      "error": {
+        "code": "unknown_variable",
+        "path": "/id"
+      }
+    },
+    {
+      "name": "type-mismatch-add",
+      "expression": {
+        "type": "binary",
+        "op": "add",
+        "left": {
+          "type": "literal",
+          "value": true
+        },
+        "right": {
+          "type": "literal",
+          "value": 1
+        }
+      },
+      "context": {},
+      "error": {
+        "code": "type_mismatch",
+        "path": "/left"
+      }
+    },
+    {
+      "name": "type-mismatch-not",
+      "expression": {
+        "type": "unary",
+        "op": "not",
+        "operand": {
+          "type": "literal",
+          "value": 1
+        }
+      },
+      "context": {},
+      "error": {
+        "code": "type_mismatch",
+        "path": "/operand"
+      }
+    },
+    {
+      "name": "type-mismatch-eq",
+      "expression": {
+        "type": "binary",
+        "op": "eq",
+        "left": {
+          "type": "literal",
+          "value": 1
+        },
+        "right": {
+          "type": "literal",
+          "value": "1"
+        }
+      },
+      "context": {},
+      "error": {
+        "code": "type_mismatch",
+        "path": ""
+      }
+    },
+    {
+      "name": "unknown-function",
+      "expression": {
+        "type": "call",
+        "name": "foo",
+        "args": [
+          {
+            "type": "literal",
+            "value": 1
+          }
+        ]
+      },
+      "context": {},
+      "error": {
+        "code": "unknown_function",
+        "path": "/name"
+      }
+    },
+    {
+      "name": "invalid-arity",
+      "expression": {
+        "type": "call",
+        "name": "sqrt",
+        "args": [
+          {
+            "type": "literal",
+            "value": 1
+          },
+          {
+            "type": "literal",
+            "value": 2
+          }
+        ]
+      },
+      "context": {},
+      "error": {
+        "code": "invalid_arity",
+        "path": ""
+      }
+    },
+    {
+      "name": "property-access-node",
+      "expression": {
+        "type": "member",
+        "object": {
+          "type": "literal",
+          "value": 1
+        },
+        "property": "x"
+      },
+      "context": {},
+      "error": {
+        "code": "invalid_value",
+        "path": "/type"
+      }
+    },
+    {
+      "name": "first-error-wins",
+      "expression": {
+        "type": "binary",
+        "op": "add",
+        "left": {
+          "type": "binary",
+          "op": "div",
+          "left": {
+            "type": "literal",
+            "value": 1
+          },
+          "right": {
+            "type": "literal",
+            "value": 0
+          }
+        },
+        "right": {
+          "type": "variable",
+          "id": "missing"
+        }
+      },
+      "context": {},
+      "error": {
+        "code": "division_by_zero",
+        "path": "/left"
+      }
+    },
+    {
+      "name": "left-error-wins",
+      "expression": {
+        "type": "binary",
+        "op": "add",
+        "left": {
+          "type": "variable",
+          "id": "missing"
+        },
+        "right": {
+          "type": "binary",
+          "op": "div",
+          "left": {
+            "type": "literal",
+            "value": 1
+          },
+          "right": {
+            "type": "literal",
+            "value": 0
+          }
+        }
+      },
+      "context": {},
+      "error": {
+        "code": "unknown_variable",
+        "path": "/left/id"
+      }
+    }
+  ],
+  "simulations": [
+    {
+      "name": "projectile-5-steps",
+      "path": "documents/physics-projectile.json",
+      "operations": [
+        {
+          "kind": "step",
+          "count": 5
+        }
+      ],
+      "expect": {
+        "status": "ok",
+        "stepIndex": 5,
+        "time": 0.5,
+        "state": {
+          "position": 0.98,
+          "velocity": 4.9
+        },
+        "derived": {
+          "speed": 4.9
+        },
+        "historyLength": 6,
+        "history": [
+          {
+            "stepIndex": 0,
+            "parameters": {
+              "gravity": 9.8
+            },
+            "state": {
+              "position": 0,
+              "velocity": 0
+            },
+            "derived": {
+              "speed": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "parameter-change-keeps-history",
+      "path": "documents/physics-projectile.json",
+      "operations": [
+        {
+          "kind": "step",
+          "count": 2
+        },
+        {
+          "kind": "setParameter",
+          "id": "gravity",
+          "value": 3.6
+        },
+        {
+          "kind": "step",
+          "count": 1
+        }
+      ],
+      "expect": {
+        "status": "ok",
+        "stepIndex": 3,
+        "time": 0.3,
+        "state": {
+          "position": 0.294,
+          "velocity": 2.32
+        },
+        "derived": {
+          "speed": 2.32
+        },
+        "parameters": {
+          "gravity": 3.6
+        },
+        "historyLength": 4,
+        "history": [
+          {
+            "stepIndex": 0,
+            "parameters": {
+              "gravity": 9.8
+            }
+          },
+          {
+            "stepIndex": 1,
+            "parameters": {
+              "gravity": 9.8
+            }
+          },
+          {
+            "stepIndex": 2,
+            "parameters": {
+              "gravity": 9.8
+            }
+          },
+          {
+            "stepIndex": 3,
+            "parameters": {
+              "gravity": 3.6
+            },
+            "state": {
+              "position": 0.294,
+              "velocity": 2.32
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "initial-failure-recovers",
+      "document": {
+        "schemaVersion": 1,
+        "engineVersion": 1,
+        "metadata": {
+          "title": "Runtime fixture"
+        },
+        "parameters": [
+          {
+            "id": "p",
+            "label": "P",
+            "type": "number",
+            "defaultValue": 0,
+            "min": 0,
+            "max": 2,
+            "step": 0.1
+          }
+        ],
+        "derivedVariables": [
+          {
+            "id": "d",
+            "label": "D",
+            "expression": {
+              "type": "binary",
+              "op": "div",
+              "left": {
+                "type": "literal",
+                "value": 1
+              },
+              "right": {
+                "type": "variable",
+                "id": "p"
+              }
+            }
+          }
+        ],
+        "stateVariables": [
+          {
+            "id": "x",
+            "label": "X",
+            "initial": 0,
+            "update": {
+              "type": "binary",
+              "op": "add",
+              "left": {
+                "type": "variable",
+                "id": "x"
+              },
+              "right": {
+                "type": "literal",
+                "value": 1
+              }
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "components": [
+              {
+                "id": "out",
+                "type": "numeric_value",
+                "variableId": "d"
+              }
+            ]
+          }
+        ],
+        "simulation": {
+          "dt": 1,
+          "maxSteps": 10
+        }
+      },
+      "operations": [
+        {
+          "kind": "setParameter",
+          "id": "p",
+          "value": 1
+        },
+        {
+          "kind": "step",
+          "count": 1
+        }
+      ],
+      "expect": {
+        "status": "ok",
+        "stepIndex": 1,
+        "time": 1,
+        "state": {
+          "x": 1
+        },
+        "derived": {
+          "d": 1
+        },
+        "parameters": {
+          "p": 1
+        },
+        "historyLength": 2,
+        "history": [
+          {
+            "stepIndex": 0,
+            "parameters": {
+              "p": 1
+            },
+            "state": {
+              "x": 0
+            },
+            "derived": {
+              "d": 1
+            }
+          }
+        ]
+      },
+      "initialExpect": {
+        "status": "calculation_error",
+        "stepIndex": 0,
+        "historyLength": 0,
+        "errors": [
+          {
+            "code": "division_by_zero"
+          }
+        ]
+      }
+    },
+    {
+      "name": "step-update-failure-atomic",
+      "document": {
+        "schemaVersion": 1,
+        "engineVersion": 1,
+        "metadata": {
+          "title": "Runtime fixture"
+        },
+        "parameters": [
+          {
+            "id": "denominator",
+            "label": "D",
+            "type": "number",
+            "defaultValue": 1,
+            "min": 0,
+            "max": 10,
+            "step": 0.1
+          }
+        ],
+        "derivedVariables": [],
+        "stateVariables": [
+          {
+            "id": "x",
+            "label": "X",
+            "initial": 0,
+            "update": {
+              "type": "binary",
+              "op": "add",
+              "left": {
+                "type": "variable",
+                "id": "x"
+              },
+              "right": {
+                "type": "binary",
+                "op": "div",
+                "left": {
+                  "type": "literal",
+                  "value": 1
+                },
+                "right": {
+                  "type": "variable",
+                  "id": "denominator"
+                }
+              }
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "components": [
+              {
+                "id": "out",
+                "type": "numeric_value",
+                "variableId": "x"
+              }
+            ]
+          }
+        ],
+        "simulation": {
+          "dt": 1,
+          "maxSteps": 10
+        }
+      },
+      "operations": [
+        {
+          "kind": "setParameter",
+          "id": "denominator",
+          "value": 0
+        },
+        {
+          "kind": "step",
+          "count": 1
+        },
+        {
+          "kind": "setParameter",
+          "id": "denominator",
+          "value": 1
+        },
+        {
+          "kind": "step",
+          "count": 1
+        }
+      ],
+      "expect": {
+        "status": "ok",
+        "stepIndex": 1,
+        "time": 1,
+        "state": {
+          "x": 1
+        },
+        "parameters": {
+          "denominator": 1
+        },
+        "historyLength": 2
+      },
+      "operationChecks": [
+        {
+          "after": 2,
+          "status": "calculation_error",
+          "stepIndex": 0,
+          "historyLength": 1,
+          "state": {
+            "x": 0
+          },
+          "errors": [
+            {
+              "code": "division_by_zero"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "post-step-derived-failure-atomic",
+      "document": {
+        "schemaVersion": 1,
+        "engineVersion": 1,
+        "metadata": {
+          "title": "Runtime fixture"
+        },
+        "parameters": [
+          {
+            "id": "offset",
+            "label": "O",
+            "type": "number",
+            "defaultValue": 1,
+            "min": 0,
+            "max": 5,
+            "step": 1
+          }
+        ],
+        "derivedVariables": [
+          {
+            "id": "d",
+            "label": "D",
+            "expression": {
+              "type": "binary",
+              "op": "div",
+              "left": {
+                "type": "literal",
+                "value": 1
+              },
+              "right": {
+                "type": "binary",
+                "op": "sub",
+                "left": {
+                  "type": "variable",
+                  "id": "x"
+                },
+                "right": {
+                  "type": "variable",
+                  "id": "offset"
+                }
+              }
+            }
+          }
+        ],
+        "stateVariables": [
+          {
+            "id": "x",
+            "label": "X",
+            "initial": 0,
+            "update": {
+              "type": "binary",
+              "op": "add",
+              "left": {
+                "type": "variable",
+                "id": "x"
+              },
+              "right": {
+                "type": "literal",
+                "value": 1
+              }
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "components": [
+              {
+                "id": "out",
+                "type": "numeric_value",
+                "variableId": "d"
+              }
+            ]
+          }
+        ],
+        "simulation": {
+          "dt": 1,
+          "maxSteps": 10
+        }
+      },
+      "operations": [
+        {
+          "kind": "step",
+          "count": 1
+        },
+        {
+          "kind": "setParameter",
+          "id": "offset",
+          "value": 2
+        },
+        {
+          "kind": "step",
+          "count": 1
+        }
+      ],
+      "expect": {
+        "status": "ok",
+        "stepIndex": 1,
+        "time": 1,
+        "state": {
+          "x": 1
+        },
+        "derived": {
+          "d": -1
+        },
+        "parameters": {
+          "offset": 2
+        },
+        "historyLength": 2
+      },
+      "operationChecks": [
+        {
+          "after": 1,
+          "status": "calculation_error",
+          "stepIndex": 0,
+          "historyLength": 1,
+          "state": {
+            "x": 0
+          },
+          "derived": {
+            "d": -1
+          },
+          "errors": [
+            {
+              "code": "division_by_zero"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "simultaneous-update",
+      "document": {
+        "schemaVersion": 1,
+        "engineVersion": 1,
+        "metadata": {
+          "title": "Runtime fixture"
+        },
+        "parameters": [],
+        "derivedVariables": [],
+        "stateVariables": [
+          {
+            "id": "a",
+            "label": "A",
+            "initial": 1,
+            "update": {
+              "type": "variable",
+              "id": "b"
+            }
+          },
+          {
+            "id": "b",
+            "label": "B",
+            "initial": 2,
+            "update": {
+              "type": "variable",
+              "id": "a"
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "components": [
+              {
+                "id": "out",
+                "type": "text",
+                "text": "runtime"
+              }
+            ]
+          }
+        ],
+        "simulation": {
+          "dt": 1,
+          "maxSteps": 10
+        }
+      },
+      "operations": [
+        {
+          "kind": "step",
+          "count": 2
+        }
+      ],
+      "expect": {
+        "status": "ok",
+        "stepIndex": 2,
+        "time": 2,
+        "state": {
+          "a": 1,
+          "b": 2
+        },
+        "historyLength": 3
+      }
+    },
+    {
+      "name": "step-limit",
+      "document": {
+        "schemaVersion": 1,
+        "engineVersion": 1,
+        "metadata": {
+          "title": "Runtime fixture"
+        },
+        "parameters": [],
+        "derivedVariables": [],
+        "stateVariables": [
+          {
+            "id": "x",
+            "label": "X",
+            "initial": 0,
+            "update": {
+              "type": "binary",
+              "op": "add",
+              "left": {
+                "type": "variable",
+                "id": "x"
+              },
+              "right": {
+                "type": "literal",
+                "value": 1
+              }
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "components": [
+              {
+                "id": "out",
+                "type": "numeric_value",
+                "variableId": "x"
+              }
+            ]
+          }
+        ],
+        "simulation": {
+          "dt": 0.5,
+          "maxSteps": 2
+        }
+      },
+      "operations": [
+        {
+          "kind": "step",
+          "count": 3
+        }
+      ],
+      "expect": {
+        "status": "step_limit",
+        "stepIndex": 2,
+        "time": 1,
+        "state": {
+          "x": 2
+        },
+        "historyLength": 3
+      },
+      "operationChecks": [
+        {
+          "after": 2,
+          "status": "step_limit",
+          "stepIndex": 2,
+          "historyLength": 3
+        },
+        {
+          "after": 3,
+          "status": "step_limit",
+          "stepIndex": 2,
+          "historyLength": 3
+        }
+      ]
+    },
+    {
+      "name": "reset-from-step-limit",
+      "document": {
+        "schemaVersion": 1,
+        "engineVersion": 1,
+        "metadata": {
+          "title": "Runtime fixture"
+        },
+        "parameters": [],
+        "derivedVariables": [],
+        "stateVariables": [
+          {
+            "id": "x",
+            "label": "X",
+            "initial": 0,
+            "update": {
+              "type": "binary",
+              "op": "add",
+              "left": {
+                "type": "variable",
+                "id": "x"
+              },
+              "right": {
+                "type": "literal",
+                "value": 1
+              }
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "components": [
+              {
+                "id": "out",
+                "type": "numeric_value",
+                "variableId": "x"
+              }
+            ]
+          }
+        ],
+        "simulation": {
+          "dt": 0.5,
+          "maxSteps": 2
+        }
+      },
+      "operations": [
+        {
+          "kind": "step",
+          "count": 2
+        },
+        {
+          "kind": "reset"
+        },
+        {
+          "kind": "step",
+          "count": 1
+        }
+      ],
+      "expect": {
+        "status": "ok",
+        "stepIndex": 1,
+        "time": 0.5,
+        "state": {
+          "x": 1
+        },
+        "historyLength": 2
+      }
+    },
+    {
+      "name": "reset-restores-initials",
+      "path": "documents/physics-projectile.json",
+      "operations": [
+        {
+          "kind": "step",
+          "count": 3
+        },
+        {
+          "kind": "reset"
+        }
+      ],
+      "expect": {
+        "status": "ok",
+        "stepIndex": 0,
+        "time": 0,
+        "state": {
+          "position": 0,
+          "velocity": 0
+        },
+        "derived": {
+          "speed": 0
+        },
+        "parameters": {
+          "gravity": 9.8
+        },
+        "historyLength": 1
+      }
+    },
+    {
+      "name": "invalid-parameter-keeps-state",
+      "path": "documents/physics-projectile.json",
+      "operations": [
+        {
+          "kind": "setParameter",
+          "id": "gravity",
+          "value": 100
+        },
+        {
+          "kind": "setParameter",
+          "id": "missing",
+          "value": 1
+        },
+        {
+          "kind": "step",
+          "count": 1
+        }
+      ],
+      "expect": {
+        "status": "ok",
+        "stepIndex": 1,
+        "time": 0.1,
+        "state": {
+          "position": 0,
+          "velocity": 0.98
+        },
+        "derived": {
+          "speed": 0.98
+        },
+        "parameters": {
+          "gravity": 9.8
+        },
+        "historyLength": 2
+      }
+    },
+    {
+      "name": "reset-keeps-parameters",
+      "path": "documents/physics-projectile.json",
+      "operations": [
+        {
+          "kind": "step",
+          "count": 2
+        },
+        {
+          "kind": "setParameter",
+          "id": "gravity",
+          "value": 3.6
+        },
+        {
+          "kind": "reset"
+        }
+      ],
+      "expect": {
+        "status": "ok",
+        "stepIndex": 0,
+        "time": 0,
+        "state": {
+          "position": 0,
+          "velocity": 0
+        },
+        "derived": {
+          "speed": 0
+        },
+        "parameters": {
+          "gravity": 3.6
+        },
+        "historyLength": 1,
+        "history": [
+          {
+            "stepIndex": 0,
+            "parameters": {
+              "gravity": 3.6
+            },
+            "state": {
+              "position": 0,
+              "velocity": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "update-uses-prestep-derived",
+      "document": {
+        "schemaVersion": 1,
+        "engineVersion": 1,
+        "metadata": {
+          "title": "Pre-step derived"
+        },
+        "parameters": [
+          {
+            "id": "k",
+            "label": "K",
+            "type": "number",
+            "defaultValue": 2,
+            "min": 0,
+            "max": 10,
+            "step": 1
+          }
+        ],
+        "derivedVariables": [
+          {
+            "id": "d",
+            "label": "D",
+            "expression": {
+              "type": "binary",
+              "op": "mul",
+              "left": {
+                "type": "variable",
+                "id": "k"
+              },
+              "right": {
+                "type": "literal",
+                "value": 3
+              }
+            }
+          }
+        ],
+        "stateVariables": [
+          {
+            "id": "x",
+            "label": "X",
+            "initial": 0,
+            "update": {
+              "type": "binary",
+              "op": "add",
+              "left": {
+                "type": "variable",
+                "id": "x"
+              },
+              "right": {
+                "type": "variable",
+                "id": "d"
+              }
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "components": [
+              {
+                "id": "out",
+                "type": "numeric_value",
+                "variableId": "x"
+              }
+            ]
+          }
+        ],
+        "simulation": {
+          "dt": 1,
+          "maxSteps": 10
+        }
+      },
+      "operations": [
+        {
+          "kind": "step",
+          "count": 1
+        },
+        {
+          "kind": "setParameter",
+          "id": "k",
+          "value": 4
+        },
+        {
+          "kind": "step",
+          "count": 1
+        }
+      ],
+      "expect": {
+        "status": "ok",
+        "stepIndex": 2,
+        "time": 2,
+        "state": {
+          "x": 18
+        },
+        "derived": {
+          "d": 12
+        },
+        "parameters": {
+          "k": 4
+        },
+        "historyLength": 3,
+        "history": [
+          {
+            "stepIndex": 0,
+            "parameters": {
+              "k": 2
+            },
+            "state": {
+              "x": 0
+            },
+            "derived": {
+              "d": 6
+            }
+          },
+          {
+            "stepIndex": 1,
+            "parameters": {
+              "k": 2
+            },
+            "state": {
+              "x": 6
+            },
+            "derived": {
+              "d": 6
+            }
+          },
+          {
+            "stepIndex": 2,
+            "parameters": {
+              "k": 4
+            },
+            "state": {
+              "x": 18
+            },
+            "derived": {
+              "d": 12
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

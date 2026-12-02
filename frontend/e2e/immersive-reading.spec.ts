@@ -1,0 +1,434 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { type Locator, type Page, expect, test } from '@playwright/test';
+
+import { cleanupTestData } from './test-data';
+
+/**
+ * 沉浸阅读首批的浏览器验收。
+ *
+ * 选择器约定见 `openspec/changes/immersive-reading-first-batch/design.md` D6/D8。
+ */
+
+const DEMO = { username: 'demo', password: 'dev-password' } as const;
+const MARKDOWN = path.resolve('e2e/fixtures/reading-long.md');
+const LINK_TARGET_MARKDOWN = path.resolve('e2e/fixtures/reading-links-a.md');
+const TEXT_PDF = path.resolve('e2e/fixtures/reading-multipage.pdf');
+const SCANNED_PDF = path.resolve('e2e/fixtures/reading-scanned.pdf');
+const OVER_LIMIT_PDF = path.resolve('e2e/fixtures/reading-over-limit.pdf');
+
+const createdProjects: string[] = [];
+const createdResources: string[] = [];
+const createdSessions: string[] = [];
+const createdCredentials: string[] = [];
+
+test.afterEach(async () => {
+	await cleanupTestData(DEMO, {
+		projectIds: createdProjects.splice(0),
+		resourceIds: createdResources.splice(0),
+		mentorSessionIds: createdSessions.splice(0),
+		mentorCredentialIds: createdCredentials.splice(0),
+	});
+});
+
+test.describe('阶段 3 沉浸阅读首批', () => {
+	async function login(page: Page): Promise<void> {
+		await page.goto('/login');
+		await page.locator('#username').fill(DEMO.username);
+		await page.locator('#password').fill(DEMO.password);
+		await page.getByRole('button', { name: '登录' }).click();
+		await expect(page).toHaveURL(/\/$/);
+	}
+
+	async function createProject(page: Page, name: string): Promise<string> {
+		const response = await page.request.post('/api/projects', { data: { name } });
+		expect(response.status()).toBe(201);
+		const id = ((await response.json()) as { id: string }).id;
+		createdProjects.push(id);
+		return id;
+	}
+
+	async function uploadResource(page: Page, projectId: string, file: string): Promise<string> {
+		const response = await page.request.post(
+			`/api/resources/import?filename=${encodeURIComponent(path.basename(file))}&projectId=${projectId}`,
+			{
+				headers: { 'content-type': 'application/octet-stream' },
+				data: fs.readFileSync(file),
+			},
+		);
+		expect(response.status()).toBe(201);
+		const id = ((await response.json()) as { id: string }).id;
+		createdResources.push(id);
+		return id;
+	}
+
+	async function saveCredential(page: Page): Promise<void> {
+		const response = await page.request.post('/api/mentor/credentials', {
+			data: {
+				credential: { type: 'fake_credential', api_key: 'e2e-secret' },
+				model: 'fake-model',
+			},
+		});
+		expect(response.status()).toBe(201);
+		createdCredentials.push(((await response.json()) as { id: string }).id);
+	}
+
+	async function createSession(page: Page, projectId: string, resourceId: string): Promise<string> {
+		await saveCredential(page);
+		const session = await page.request.post('/api/mentor/sessions', {
+			data: { projectId },
+		});
+		expect(session.status()).toBe(201);
+		const sessionId = ((await session.json()) as { id: string }).id;
+		createdSessions.push(sessionId);
+		const selected = await page.request.put(`/api/mentor/sessions/${sessionId}/resources`, {
+			data: { resourceIds: [resourceId] },
+		});
+		expect(selected.status()).toBe(200);
+		return sessionId;
+	}
+
+	function readingUrl(resourceId: string, projectId: string, sessionId: string): string {
+		return `/read/${resourceId}?projectId=${projectId}&session=${sessionId}`;
+	}
+
+	async function expandCitation(citation: Locator): Promise<void> {
+		await citation.getByRole('button', { name: '展开' }).click();
+		await expect(citation.getByTestId('citation-jump')).toBeVisible();
+	}
+
+	async function askAboutParagraph(page: Page, paragraphId: string): Promise<void> {
+		await page.locator(`[data-paragraph-id="${paragraphId}"]`).selectText();
+		await page.getByTestId('reading-select-ask').click();
+		await page.getByTestId('reading-composer').fill('这一段讲了什么？只依据所选段落回答。');
+		await page.getByTestId('reading-send').click();
+		await expect(page.getByTestId('mentor-citation')).toHaveCount(1);
+	}
+
+	test('Markdown 阅读、选段提问、引用高亮与位置恢复', async ({ page }) => {
+		await login(page);
+		const projectId = await createProject(page, `E2E 阅读 ${Date.now()}`);
+		const resourceId = await uploadResource(page, projectId, MARKDOWN);
+		const sessionId = await createSession(page, projectId, resourceId);
+
+		// Resource detail is the product entry; it navigates without changing selection.
+		await page.goto(`/library/${resourceId}`);
+		await expect(page.getByTestId('reading-open')).toContainText('读原文');
+		await page.getByTestId('reading-open').click();
+		await expect(page).toHaveURL(`/read/${resourceId}?projectId=${projectId}`);
+
+		await page.goto(readingUrl(resourceId, projectId, sessionId));
+		await expect(page.getByTestId('reading-pane')).toBeVisible();
+		await expect(page.locator('[data-paragraph-id="p2"]')).toContainText('READING-MARKER-P2');
+		const projectQuestion = page.getByRole('link', { name: /直接问项目资料/ });
+		await expect(projectQuestion).toHaveAttribute(
+			'href',
+			`/mentor?project=${projectId}&scope=project`,
+		);
+
+		// A selection across paragraphs is rejected before any request is sent.
+		await page.evaluate(() => {
+			const first = document.querySelector('[data-paragraph-id="p1"]');
+			const second = document.querySelector('[data-paragraph-id="p2"]');
+			if (!first?.firstChild || !second?.firstChild) return;
+			const range = document.createRange();
+			range.setStart(first.firstChild, 0);
+			range.setEnd(second.firstChild, 2);
+			const selected = window.getSelection();
+			selected?.removeAllRanges();
+			selected?.addRange(range);
+			document.dispatchEvent(new Event('selectionchange'));
+		});
+		await expect(page.getByTestId('reading-selection-hint')).toBeVisible();
+		await expect(page.getByTestId('reading-select-ask')).toHaveCount(0);
+		await expect(page.getByTestId('mentor-citation')).toHaveCount(0);
+		await page.evaluate(() => window.getSelection()?.removeAllRanges());
+
+		await askAboutParagraph(page, 'p2');
+		const citation = page.getByTestId('mentor-citation').first();
+		await expect(citation).toContainText('第 3 段');
+		await expandCitation(citation);
+		await page.getByTestId('citation-jump').first().click();
+		await expect(page.getByTestId('reading-highlight')).toHaveAttribute('data-paragraph-id', 'p2');
+		await expect(page.getByTestId('reading-highlight')).toContainText('READING-MARKER-P2');
+
+		// 位置恢复：p50 起初在视口外；记录实际段落与 scrollTop，重开后核对恢复。
+		const pane = page.getByTestId('reading-pane');
+		const target = page.locator('[data-paragraph-id="p50"]');
+		await expect(target).not.toBeInViewport();
+		await target.scrollIntoViewIfNeeded();
+		await page.waitForTimeout(500);
+		const saved = (await page.evaluate(() => {
+			const key = Object.keys(window.localStorage).find((item) =>
+				item.startsWith('opentutor.reading-position.v1.'),
+			);
+			return key ? (JSON.parse(window.localStorage.getItem(key) as string) as unknown) : null;
+		})) as { paragraphId?: string; scrollTop?: number } | null;
+		expect(saved?.paragraphId).toBeTruthy();
+		const before = await pane.evaluate((element) => element.scrollTop);
+		expect(before).toBeGreaterThan(0);
+		expect(Math.abs((saved?.scrollTop ?? 0) - before)).toBeLessThan(2);
+
+		await page.goto(readingUrl(resourceId, projectId, sessionId));
+		await expect(page.getByTestId('reading-pane')).toBeVisible();
+		await expect(target).toBeAttached();
+		await page.waitForTimeout(100);
+		await expect(target).toBeInViewport();
+		const after = await pane.evaluate((element) => element.scrollTop);
+		expect(Math.abs(after - before)).toBeLessThan(2);
+
+		// 移出项目后阅读页与旧引用都不再可用。
+		const unlinked = await page.request.patch(`/api/resources/${resourceId}`, {
+			data: { projectIds: [] },
+		});
+		expect(unlinked.status()).toBe(200);
+		await page.goto(readingUrl(resourceId, projectId, sessionId));
+		await expect(page.getByTestId('reading-not-found')).toBeVisible();
+
+		// 旧引用仍在会话里，但展开时只能得到“原文暂不可读”，不能伪造内容。
+		await page.goto(`/mentor?session=${sessionId}&project=${projectId}&scope=selected`);
+		const oldCitation = page.getByTestId('mentor-citation').first();
+		await oldCitation.getByRole('button', { name: /展开/ }).click();
+		await expect(oldCitation).toContainText('原文暂不可读');
+	});
+
+	test('文本 PDF 按物理页阅读，第 2 页引用可跳回', async ({ page }) => {
+		await login(page);
+		const projectId = await createProject(page, `E2E PDF ${Date.now()}`);
+		const resourceId = await uploadResource(page, projectId, TEXT_PDF);
+		const sessionId = await createSession(page, projectId, resourceId);
+
+		await page.goto(readingUrl(resourceId, projectId, sessionId));
+		await expect(page.locator('[data-page]')).toHaveCount(3);
+		await expect(page.locator('[data-page="2"]')).toContainText('PAGE-TWO');
+
+		const pageTwoParagraph = page
+			.locator('[data-page="2"] [data-paragraph-id]')
+			.filter({ hasText: 'PAGE-TWO' })
+			.first();
+		const paragraphId = await pageTwoParagraph.getAttribute('data-paragraph-id');
+		expect(paragraphId).toBeTruthy();
+		await pageTwoParagraph.selectText();
+		await page.getByTestId('reading-select-ask').click();
+		await page.getByTestId('reading-composer').fill('第 2 页的关键句是什么？');
+		await page.getByTestId('reading-send').click();
+
+		const citation = page.getByTestId('mentor-citation').first();
+		await expect(citation).toContainText('第 2 页');
+		await expandCitation(citation);
+		await page.getByTestId('citation-jump').first().click();
+		await expect(page.getByTestId('reading-highlight')).toHaveAttribute(
+			'data-paragraph-id',
+			paragraphId as string,
+		);
+
+		await page.locator(`[data-paragraph-id="${paragraphId}"]`).scrollIntoViewIfNeeded();
+		await page.waitForTimeout(400);
+		await page.goto(readingUrl(resourceId, projectId, sessionId));
+		await expect(page.locator(`[data-paragraph-id="${paragraphId}"]`)).toBeInViewport();
+	});
+
+	test('扫描件提示无可提取文本，禁用选段并保留原件下载', async ({ page }) => {
+		await login(page);
+		const projectId = await createProject(page, `E2E 扫描件 ${Date.now()}`);
+		const resourceId = await uploadResource(page, projectId, SCANNED_PDF);
+		const sessionId = await createSession(page, projectId, resourceId);
+
+		await page.goto(readingUrl(resourceId, projectId, sessionId));
+		await expect(page.getByTestId('reading-unreadable')).toContainText('扫描件');
+		await expect(page.getByTestId('reading-select-ask')).toHaveCount(0);
+		await expect(page.getByTestId('reading-composer')).toBeDisabled();
+
+		const downloadPromise = page.waitForEvent('download');
+		await page.getByTestId('reading-download').click();
+		const download = await downloadPromise;
+		expect(download.suggestedFilename()).toBe('reading-scanned.pdf');
+		const downloadPath = await download.path();
+		expect(downloadPath).toBeTruthy();
+		expect(fs.readFileSync(downloadPath as string).equals(fs.readFileSync(SCANNED_PDF))).toBe(true);
+	});
+
+	test('超出页数上限的 PDF 只处理前 200 页并提示覆盖有限', async ({ page }) => {
+		await login(page);
+		const projectId = await createProject(page, `E2E 超限 PDF ${Date.now()}`);
+		const resourceId = await uploadResource(page, projectId, OVER_LIMIT_PDF);
+		const sessionId = await createSession(page, projectId, resourceId);
+
+		await page.goto(readingUrl(resourceId, projectId, sessionId));
+		const coverage = page.getByTestId('reading-coverage');
+		await expect(coverage).toContainText('200');
+		await expect(coverage).toContainText('205');
+		await expect(page.locator('[data-page]')).toHaveCount(200);
+		await expect(page.locator('[data-page="201"]')).toHaveCount(0);
+	});
+
+	test('跨资料引用不刷新也能滚动并高亮目标段落', async ({ page }) => {
+		await login(page);
+		const projectId = await createProject(page, `E2E 跨资料 ${Date.now()}`);
+		const resourceA = await uploadResource(page, projectId, TEXT_PDF);
+		const resourceB = await uploadResource(page, projectId, MARKDOWN);
+		const sessionId = await createSession(page, projectId, resourceA);
+		const selected = await page.request.put(`/api/mentor/sessions/${sessionId}/resources`, {
+			data: { resourceIds: [resourceA, resourceB] },
+		});
+		expect(selected.status()).toBe(200);
+
+		// Persisted selected-scope answer cites B/p50; open A and jump across.
+		const answered = await page.request.post(`/api/mentor/sessions/${sessionId}/messages`, {
+			data: {
+				content: 'LONG-RESTORE-P50',
+				answerScope: 'selected',
+			},
+		});
+		expect(answered.ok()).toBeTruthy();
+
+		await page.goto(readingUrl(resourceA, projectId, sessionId));
+		const citation = page.getByTestId('mentor-citation').first();
+		await expect(citation).toBeVisible();
+		await expect(citation).toContainText('第 51 段');
+
+		await expandCitation(citation);
+		await page.getByTestId('citation-jump').first().click();
+		await expect(page).toHaveURL(new RegExp(`/read/${resourceB}`));
+		await expect(page.getByTestId('reading-highlight')).toHaveAttribute('data-paragraph-id', 'p50');
+		await expect(page.locator('[data-paragraph-id="p50"]')).toBeInViewport();
+		await expect(page.getByTestId('reading-highlight')).toContainText('LONG-RESTORE-P50');
+	});
+
+	test('阅读页练两题直接进入作答页，提交前不显示答案', async ({ page }) => {
+		await login(page);
+		const projectId = await createProject(page, `E2E 阅读练两题 ${Date.now()}`);
+		const resourceId = await uploadResource(page, projectId, MARKDOWN);
+		await saveCredential(page);
+
+		await page.goto(`/read/${resourceId}?projectId=${projectId}`);
+		await expect(page.getByTestId('reading-practice')).toBeVisible();
+		await page.getByTestId('reading-practice').click();
+
+		await expect(page).toHaveURL(/\/assessments\//);
+		await expect(page.getByTestId('assessment-answering')).toBeVisible();
+		await expect(page.getByTestId('assessment-answer-question')).toHaveCount(2);
+		await expect(page.getByTestId('assessment-result')).toHaveCount(0);
+		await expect(page.getByText('正确答案')).toHaveCount(0);
+	});
+
+	test('切换资料后，旧练习响应不会抢走当前页面', async ({ page }) => {
+		await login(page);
+		const projectId = await createProject(page, `E2E 练习切资料 ${Date.now()}`);
+		const resourceA = await uploadResource(page, projectId, MARKDOWN);
+		const resourceB = await uploadResource(page, projectId, LINK_TARGET_MARKDOWN);
+		const sessionId = await createSession(page, projectId, resourceA);
+		const selected = await page.request.put(`/api/mentor/sessions/${sessionId}/resources`, {
+			data: { resourceIds: [resourceA, resourceB] },
+		});
+		expect(selected.status()).toBe(200);
+		const answered = await page.request.post(
+			`/api/mentor/sessions/${sessionId}/messages`,
+			{ data: { content: 'A-LINK-TARGET', answerScope: 'selected' } },
+		);
+		expect(answered.ok()).toBeTruthy();
+		await answered.text();
+
+		await page.goto(readingUrl(resourceA, projectId, sessionId));
+		await expect(page.getByTestId('reading-practice')).toBeVisible();
+		await page.route('**/api/resources/*/quick-practice', async (route) => {
+			await new Promise((resolve) => setTimeout(resolve, 1500));
+			await route.continue();
+		});
+		await page.getByTestId('reading-practice').click();
+
+		// Navigate to B while A's generation is still in flight.
+		await expandCitation(page.getByTestId('mentor-citation').first());
+		await page.getByTestId('citation-jump').first().click();
+		await expect(page).toHaveURL(new RegExp(`/read/${resourceB}`));
+		await page.waitForTimeout(2200);
+		await expect(page).toHaveURL(new RegExp(`/read/${resourceB}`));
+		await expect(page.getByTestId('reading-pane')).toBeVisible();
+	});
+
+	test('手机阅读选段后切到导师，引用后切回阅读并高亮', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 800 });
+		await login(page);
+		const projectId = await createProject(page, `E2E 手机阅读 ${Date.now()}`);
+		const resourceId = await uploadResource(page, projectId, MARKDOWN);
+		const sessionId = await createSession(page, projectId, resourceId);
+
+		await page.goto(readingUrl(resourceId, projectId, sessionId));
+		await expect(page.getByTestId('reading-pane')).toBeVisible();
+
+		await page.locator('[data-paragraph-id="p50"]').selectText();
+		await page.getByTestId('reading-select-ask').click();
+		await expect(page.getByTestId('reading-composer')).toBeVisible();
+		await expect(page.getByTestId('reading-composer')).toBeFocused();
+		await page.getByTestId('reading-composer').fill('这一段讲了什么？只依据所选段落回答。');
+		await page.getByTestId('reading-send').click();
+		await expect(page.getByTestId('mentor-citation')).toHaveCount(1);
+
+		// Simulate reading from the top: the hidden pane would stay at the top
+		// if the jump ran while it was not displayed.
+		await page.getByTestId('reading-pane').evaluate((element) => {
+			element.scrollTop = 0;
+		});
+		await expandCitation(page.getByTestId('mentor-citation').first());
+		await page.getByTestId('citation-jump').first().click();
+		await expect(page.getByTestId('reading-pane')).toBeVisible();
+		await expect(page.getByTestId('reading-highlight')).toHaveAttribute(
+			'data-paragraph-id',
+			'p50',
+		);
+		await expect(page.locator('[data-paragraph-id="p50"]')).toBeInViewport();
+	});
+
+	test('B → A → B 引用往返不刷新，返回已读资料仍滚动并高亮', async ({ page }) => {
+		await login(page);
+		const projectId = await createProject(page, `E2E 跨资料往返 ${Date.now()}`);
+		const resourceA = await uploadResource(page, projectId, LINK_TARGET_MARKDOWN);
+		const resourceB = await uploadResource(page, projectId, MARKDOWN);
+		const sessionId = await createSession(page, projectId, resourceA);
+		const selected = await page.request.put(`/api/mentor/sessions/${sessionId}/resources`, {
+			data: { resourceIds: [resourceA, resourceB] },
+		});
+		expect(selected.status()).toBe(200);
+
+		// B 的回答引用 A/p2；A 的会话里另有一条引用 B/p50 的回答。
+		for (const content of ['A-LINK-TARGET', 'LONG-RESTORE-P50']) {
+			const answered = await page.request.post(`/api/mentor/sessions/${sessionId}/messages`, {
+				data: { content, answerScope: 'selected' },
+			});
+			expect(answered.ok()).toBeTruthy();
+			await answered.text();
+		}
+
+		// 先读 B：目标 p50 起初远在视口外，没有任何本地阅读位置。
+		await page.goto(readingUrl(resourceB, projectId, sessionId));
+		const target = page.locator('[data-paragraph-id="p50"]');
+		await expect(page.getByTestId('reading-pane')).toBeVisible();
+		await expect(target).toBeVisible();
+		await expect(target).not.toBeInViewport();
+
+		// 第一次跨资料：B → A。
+		const toA = page.getByTestId('mentor-citation').filter({ hasText: '第 3 段' }).first();
+		await expect(toA).toBeVisible();
+		await expandCitation(toA);
+		await toA.getByTestId('citation-jump').click();
+		await expect(page).toHaveURL(new RegExp(`/read/${resourceA}`));
+		await expect(page.getByTestId('reading-highlight')).toContainText('A-LINK-TARGET');
+
+		// 再点回 B：B 正文已缓存，仍须滚到 p50 并高亮，不能停在顶部。
+		const toB = page.getByTestId('mentor-citation').filter({ hasText: '第 51 段' }).first();
+		await expect(toB).toBeVisible();
+		await expandCitation(toB);
+		await toB.getByTestId('citation-jump').click();
+		await expect(page).toHaveURL(new RegExp(`/read/${resourceB}`));
+		await expect(page.getByTestId('reading-highlight')).toHaveAttribute(
+			'data-paragraph-id',
+			'p50',
+		);
+		await expect(target).toBeInViewport();
+		await expect(page.getByTestId('reading-highlight')).toContainText('LONG-RESTORE-P50');
+		expect(
+			await page.getByTestId('reading-pane').evaluate((element) => element.scrollTop),
+		).toBeGreaterThan(0);
+	});
+});

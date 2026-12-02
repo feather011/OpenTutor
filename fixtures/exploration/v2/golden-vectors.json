@@ -1,0 +1,1038 @@
+{
+  "fixtureVersion": 1,
+  "schemaVersion": 2,
+  "engineVersion": 2,
+  "documents": [
+    {
+      "name": "mathematics-quadratic-v2",
+      "path": "documents/mathematics-quadratic.json",
+      "valid": true
+    },
+    {
+      "name": "physics-projectile-v2",
+      "path": "documents/physics-projectile.json",
+      "valid": true
+    },
+    {
+      "name": "biology-membrane-v2",
+      "path": "documents/biology-membrane.json",
+      "valid": true
+    }
+  ],
+  "normalization": [
+    {
+      "name": "minimal-v2-defaults",
+      "input": {
+        "schemaVersion": 2,
+        "engineVersion": 2,
+        "metadata": {
+          "title": "T"
+        },
+        "scenes": [
+          {
+            "id": "s",
+            "components": [
+              {
+                "id": "t",
+                "type": "text",
+                "text": "x"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "schemaVersion": 2,
+        "engineVersion": 2,
+        "metadata": {
+          "title": "T",
+          "summary": "",
+          "domain": "general",
+          "assumptions": [],
+          "limitations": [],
+          "sourceStatus": "none",
+          "sources": []
+        },
+        "parameterPresets": [],
+        "parameters": [],
+        "derivedVariables": [],
+        "stateVariables": [],
+        "scenes": [
+          {
+            "id": "s",
+            "layout": {
+              "type": "stack"
+            },
+            "components": [
+              {
+                "id": "t",
+                "type": "text",
+                "text": "x",
+                "span": 1
+              }
+            ]
+          }
+        ],
+        "simulation": null
+      }
+    },
+    {
+      "name": "chart-v2-defaults",
+      "input": {
+        "schemaVersion": 2,
+        "engineVersion": 2,
+        "metadata": {
+          "title": "T"
+        },
+        "parameters": [
+          {
+            "id": "p",
+            "label": "P",
+            "type": "number",
+            "defaultValue": 1,
+            "min": 0,
+            "max": 10
+          }
+        ],
+        "scenes": [
+          {
+            "id": "s",
+            "components": [
+              {
+                "id": "chart",
+                "type": "line_chart",
+                "x": {
+                  "kind": "parameter",
+                  "parameterId": "p",
+                  "samples": 2
+                },
+                "series": [
+                  {
+                    "label": "One",
+                    "expression": {
+                      "type": "literal",
+                      "value": 1
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "bar",
+                "type": "bar_chart",
+                "bars": [
+                  {
+                    "label": "One",
+                    "expression": {
+                      "type": "literal",
+                      "value": 1
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "simulation": null
+      },
+      "expect": {
+        "schemaVersion": 2,
+        "engineVersion": 2,
+        "metadata": {
+          "title": "T",
+          "summary": "",
+          "domain": "general",
+          "assumptions": [],
+          "limitations": [],
+          "sourceStatus": "none",
+          "sources": []
+        },
+        "parameterPresets": [],
+        "parameters": [
+          {
+            "id": "p",
+            "label": "P",
+            "type": "number",
+            "defaultValue": 1,
+            "min": 0,
+            "max": 10,
+            "unit": ""
+          }
+        ],
+        "derivedVariables": [],
+        "stateVariables": [],
+        "scenes": [
+          {
+            "id": "s",
+            "layout": {
+              "type": "stack"
+            },
+            "components": [
+              {
+                "id": "chart",
+                "type": "line_chart",
+                "span": 1,
+                "y": {
+                  "domain": "auto"
+                },
+                "x": {
+                  "kind": "parameter",
+                  "parameterId": "p",
+                  "samples": 2
+                },
+                "xLabel": "",
+                "yLabel": "",
+                "precision": 2,
+                "series": [
+                  {
+                    "label": "One",
+                    "expression": {
+                      "type": "literal",
+                      "value": 1
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "bar",
+                "type": "bar_chart",
+                "span": 1,
+                "y": {
+                  "domain": "auto"
+                },
+                "precision": 2,
+                "yLabel": "",
+                "bars": [
+                  {
+                    "label": "One",
+                    "expression": {
+                      "type": "literal",
+                      "value": 1
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "simulation": null
+      }
+    }
+  ],
+  "invalidBase": {
+    "schemaVersion": 2,
+    "engineVersion": 2,
+    "metadata": {
+      "title": "T"
+    },
+    "parameters": [
+      {
+        "id": "p",
+        "label": "P",
+        "type": "number",
+        "defaultValue": 1,
+        "min": 0,
+        "max": 10,
+        "step": 0.1
+      },
+      {
+        "id": "g",
+        "label": "G",
+        "type": "number",
+        "defaultValue": 1,
+        "min": 0,
+        "max": 10,
+        "step": 0.1
+      },
+      {
+        "id": "e",
+        "label": "E",
+        "type": "enum",
+        "defaultValue": "a",
+        "options": [
+          {
+            "value": "a",
+            "label": "A"
+          },
+          {
+            "value": "b",
+            "label": "B"
+          }
+        ]
+      }
+    ],
+    "derivedVariables": [
+      {
+        "id": "d",
+        "label": "D",
+        "expression": {
+          "type": "binary",
+          "op": "mul",
+          "left": {
+            "type": "variable",
+            "id": "p"
+          },
+          "right": {
+            "type": "literal",
+            "value": 2
+          }
+        }
+      }
+    ],
+    "stateVariables": [],
+    "parameterPresets": [
+      {
+        "id": "baseline",
+        "label": "基准",
+        "values": {
+          "p": 1
+        }
+      },
+      {
+        "id": "high",
+        "label": "高",
+        "values": {
+          "p": 5
+        }
+      }
+    ],
+    "scenes": [
+      {
+        "id": "main",
+        "layout": {
+          "type": "grid",
+          "columns": 2,
+          "gap": 16
+        },
+        "components": [
+          {
+            "id": "chart",
+            "type": "line_chart",
+            "span": 2,
+            "y": {
+              "domain": "auto"
+            },
+            "x": {
+              "kind": "parameter",
+              "parameterId": "p",
+              "samples": 2
+            },
+            "xLabel": "p",
+            "yLabel": "D",
+            "series": [
+              {
+                "label": "D",
+                "expression": {
+                  "type": "variable",
+                  "id": "d"
+                }
+              }
+            ]
+          },
+          {
+            "id": "bar",
+            "type": "bar_chart",
+            "span": 1,
+            "y": {
+              "domain": "auto"
+            },
+            "yLabel": "D",
+            "bars": [
+              {
+                "label": "D",
+                "expression": {
+                  "type": "variable",
+                  "id": "d"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "simulation": null
+  },
+  "invalidDocuments": [
+    {
+      "name": "preset-unknown-parameter",
+      "set": [
+        {
+          "path": "/parameterPresets/0/values",
+          "value": {
+            "missing": 1
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_preset",
+          "path": "/parameterPresets/0/values/missing"
+        }
+      ]
+    },
+    {
+      "name": "preset-empty-values",
+      "set": [
+        {
+          "path": "/parameterPresets/0/values",
+          "value": {}
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_preset",
+          "path": "/parameterPresets/0/values"
+        }
+      ]
+    },
+    {
+      "name": "duplicate-preset-id",
+      "set": [
+        {
+          "path": "/parameterPresets/1/id",
+          "value": "baseline"
+        }
+      ],
+      "errors": [
+        {
+          "code": "duplicate_id",
+          "path": "/parameterPresets/1/id"
+        }
+      ]
+    },
+    {
+      "name": "preset-invalid-range",
+      "set": [
+        {
+          "path": "/parameterPresets/0/values",
+          "value": {
+            "p": 99
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_preset",
+          "path": "/parameterPresets/0/values/p"
+        }
+      ]
+    },
+    {
+      "name": "preset-null-value",
+      "set": [
+        {
+          "path": "/parameterPresets/0/values",
+          "value": {
+            "p": null
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_type",
+          "path": "/parameterPresets/0/values/p"
+        }
+      ]
+    },
+    {
+      "name": "preset-object-value",
+      "set": [
+        {
+          "path": "/parameterPresets/0/values",
+          "value": {
+            "p": {}
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_type",
+          "path": "/parameterPresets/0/values/p"
+        }
+      ]
+    },
+    {
+      "name": "axis-inverted",
+      "set": [
+        {
+          "path": "/scenes/0/components/0/y",
+          "value": {
+            "domain": "fixed",
+            "min": 10,
+            "max": 0
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_axis_domain",
+          "path": "/scenes/0/components/0/y"
+        }
+      ]
+    },
+    {
+      "name": "bar-axis-excludes-zero",
+      "set": [
+        {
+          "path": "/scenes/0/components/1/y",
+          "value": {
+            "domain": "fixed",
+            "min": 1,
+            "max": 10
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_axis_domain",
+          "path": "/scenes/0/components/1/y"
+        }
+      ]
+    },
+    {
+      "name": "auto-axis-with-bounds",
+      "set": [
+        {
+          "path": "/scenes/0/components/0/y",
+          "value": {
+            "domain": "auto",
+            "min": 0
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_value",
+          "path": "/scenes/0/components/0/y"
+        }
+      ]
+    },
+    {
+      "name": "case-unknown-preset",
+      "set": [
+        {
+          "path": "/scenes/0/components/0/cases",
+          "value": [
+            "baseline",
+            "missing"
+          ]
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_case_reference",
+          "path": "/scenes/0/components/0/cases"
+        }
+      ]
+    },
+    {
+      "name": "case-duplicate",
+      "set": [
+        {
+          "path": "/scenes/0/components/0/cases",
+          "value": [
+            "baseline",
+            "baseline"
+          ]
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_value",
+          "path": "/scenes/0/components/0/cases"
+        }
+      ]
+    },
+    {
+      "name": "case-on-simulation",
+      "set": [
+        {
+          "path": "/scenes/0/components/0/cases",
+          "value": [
+            "baseline",
+            "high"
+          ]
+        },
+        {
+          "path": "/simulation",
+          "value": {
+            "dt": 0.1,
+            "maxSteps": 10
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_case_reference",
+          "path": "/scenes/0/components/0/cases"
+        }
+      ]
+    },
+    {
+      "name": "case-on-step-history",
+      "set": [
+        {
+          "path": "/simulation",
+          "value": {
+            "dt": 0.1,
+            "maxSteps": 10
+          }
+        },
+        {
+          "path": "/scenes/0/components/0/cases",
+          "value": [
+            "baseline",
+            "high"
+          ]
+        },
+        {
+          "path": "/scenes/0/components/0/x",
+          "value": {
+            "kind": "step",
+            "window": 10
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_case_reference",
+          "path": "/scenes/0/components/0/cases"
+        }
+      ]
+    },
+    {
+      "name": "bar-cases-field",
+      "set": [
+        {
+          "path": "/scenes/0/components/1/cases",
+          "value": [
+            "baseline",
+            "high"
+          ]
+        }
+      ],
+      "errors": [
+        {
+          "code": "unexpected_field",
+          "path": "/scenes/0/components/1/cases"
+        }
+      ]
+    },
+    {
+      "name": "cases-series-budget",
+      "set": [
+        {
+          "path": "/scenes/0/components/0/cases",
+          "value": [
+            "baseline",
+            "high"
+          ]
+        },
+        {
+          "path": "/scenes/0/components/0/series",
+          "value": [
+            {
+              "label": "S0",
+              "expression": {
+                "type": "variable",
+                "id": "d"
+              }
+            },
+            {
+              "label": "S1",
+              "expression": {
+                "type": "variable",
+                "id": "d"
+              }
+            },
+            {
+              "label": "S2",
+              "expression": {
+                "type": "variable",
+                "id": "d"
+              }
+            },
+            {
+              "label": "S3",
+              "expression": {
+                "type": "variable",
+                "id": "d"
+              }
+            },
+            {
+              "label": "S4",
+              "expression": {
+                "type": "variable",
+                "id": "d"
+              }
+            }
+          ]
+        }
+      ],
+      "errors": [
+        {
+          "code": "chart_budget_exceeded",
+          "path": "/scenes/0/components/0/cases"
+        }
+      ]
+    },
+    {
+      "name": "cases-point-budget",
+      "set": [
+        {
+          "path": "/scenes/0/components/0/series",
+          "value": [
+            {
+              "label": "A",
+              "expression": {
+                "type": "variable",
+                "id": "d"
+              }
+            },
+            {
+              "label": "B",
+              "expression": {
+                "type": "variable",
+                "id": "d"
+              }
+            }
+          ]
+        },
+        {
+          "path": "/scenes/0/components/0/cases",
+          "value": [
+            "baseline",
+            "high"
+          ]
+        },
+        {
+          "path": "/scenes/0/components/0/x",
+          "value": {
+            "kind": "parameter",
+            "parameterId": "p",
+            "samples": 101
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "chart_budget_exceeded",
+          "path": "/scenes/0/components/0/cases"
+        }
+      ]
+    },
+    {
+      "name": "preset-wrong-parameter-type",
+      "set": [
+        {
+          "path": "/parameterPresets/0/values",
+          "value": {
+            "p": "x"
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_preset",
+          "path": "/parameterPresets/0/values/p"
+        }
+      ]
+    },
+    {
+      "name": "preset-invalid-enum-option",
+      "set": [
+        {
+          "path": "/parameterPresets/0/values",
+          "value": {
+            "e": "c"
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_preset",
+          "path": "/parameterPresets/0/values/e"
+        }
+      ]
+    },
+    {
+      "name": "preset-array-value",
+      "set": [
+        {
+          "path": "/parameterPresets/0/values",
+          "value": {
+            "p": []
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "invalid_type",
+          "path": "/parameterPresets/0/values/p"
+        }
+      ]
+    },
+    {
+      "name": "axis-fixed-missing-min",
+      "set": [
+        {
+          "path": "/scenes/0/components/0/y",
+          "value": {
+            "domain": "fixed",
+            "max": 10
+          }
+        }
+      ],
+      "errors": [
+        {
+          "code": "missing_field",
+          "path": "/scenes/0/components/0/y/min"
+        }
+      ]
+    },
+    {
+      "name": "case-and-series-budget",
+      "set": [
+        {
+          "path": "/scenes/0/components/0/cases",
+          "value": [
+            "baseline",
+            "high"
+          ]
+        },
+        {
+          "path": "/scenes/0/components/0/x",
+          "value": {
+            "kind": "parameter",
+            "parameterId": "p",
+            "samples": 101
+          }
+        },
+        {
+          "path": "/scenes/0/components/0/series",
+          "value": [
+            {
+              "label": "S0",
+              "expression": {
+                "type": "variable",
+                "id": "d"
+              }
+            },
+            {
+              "label": "S1",
+              "expression": {
+                "type": "variable",
+                "id": "d"
+              }
+            },
+            {
+              "label": "S2",
+              "expression": {
+                "type": "variable",
+                "id": "d"
+              }
+            },
+            {
+              "label": "S3",
+              "expression": {
+                "type": "variable",
+                "id": "d"
+              }
+            }
+          ]
+        }
+      ],
+      "errors": [
+        {
+          "code": "chart_budget_exceeded",
+          "path": "/scenes/0/components/0/cases"
+        },
+        {
+          "code": "chart_budget_exceeded",
+          "path": "/scenes/0/components/0/series"
+        }
+      ]
+    }
+  ],
+  "versionCompatibility": [
+    {
+      "name": "2-1",
+      "document": {
+        "schemaVersion": 2,
+        "engineVersion": 1
+      },
+      "errors": [
+        {
+          "code": "incompatible_version_pair",
+          "path": "/engineVersion"
+        }
+      ]
+    },
+    {
+      "name": "1-2",
+      "document": {
+        "schemaVersion": 1,
+        "engineVersion": 2
+      },
+      "errors": [
+        {
+          "code": "incompatible_version_pair",
+          "path": "/engineVersion"
+        }
+      ]
+    },
+    {
+      "name": "3-3",
+      "document": {
+        "schemaVersion": 3,
+        "engineVersion": 3
+      },
+      "errors": [
+        {
+          "code": "unsupported_engine_version",
+          "path": "/engineVersion"
+        },
+        {
+          "code": "unsupported_schema_version",
+          "path": "/schemaVersion"
+        }
+      ]
+    },
+    {
+      "name": "3-2",
+      "document": {
+        "schemaVersion": 3,
+        "engineVersion": 2
+      },
+      "errors": [
+        {
+          "code": "unsupported_schema_version",
+          "path": "/schemaVersion"
+        }
+      ]
+    },
+    {
+      "name": "2-3",
+      "document": {
+        "schemaVersion": 2,
+        "engineVersion": 3
+      },
+      "errors": [
+        {
+          "code": "unsupported_engine_version",
+          "path": "/engineVersion"
+        }
+      ]
+    },
+    {
+      "name": "bool-schema",
+      "document": {
+        "schemaVersion": true,
+        "engineVersion": 1
+      },
+      "errors": [
+        {
+          "code": "invalid_type",
+          "path": "/schemaVersion"
+        }
+      ]
+    },
+    {
+      "name": "missing-schema",
+      "document": {
+        "engineVersion": 1
+      },
+      "errors": [
+        {
+          "code": "missing_field",
+          "path": "/schemaVersion"
+        }
+      ]
+    },
+    {
+      "name": "v1-with-v2-field",
+      "document": {
+        "schemaVersion": 1,
+        "engineVersion": 1,
+        "metadata": {
+          "title": "T"
+        },
+        "parameterPresets": [
+          {
+            "id": "baseline",
+            "label": "基准",
+            "values": {
+              "p": 1
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "components": [
+              {
+                "id": "text",
+                "type": "text",
+                "text": "x"
+              }
+            ]
+          }
+        ]
+      },
+      "errors": [
+        {
+          "code": "unexpected_field",
+          "path": "/parameterPresets"
+        }
+      ]
+    },
+    {
+      "name": "missing-engine",
+      "document": {
+        "schemaVersion": 1,
+        "metadata": {
+          "title": "T"
+        },
+        "scenes": [
+          {
+            "id": "main",
+            "components": [
+              {
+                "id": "text",
+                "type": "text",
+                "text": "x"
+              }
+            ]
+          }
+        ]
+      },
+      "errors": [
+        {
+          "code": "missing_field",
+          "path": "/engineVersion"
+        }
+      ]
+    },
+    {
+      "name": "1-1-accepted",
+      "path": "../documents/physics-projectile.json",
+      "errors": []
+    },
+    {
+      "name": "2-2-accepted",
+      "path": "documents/physics-projectile.json",
+      "errors": []
+    }
+  ],
+  "v1Compatibility": {
+    "documents": "fixtures/exploration/documents",
+    "v1Fixture": "fixtures/exploration/golden-vectors.json",
+    "excludeInvalidNames": [
+      "version-not-integer",
+      "unsupported-version"
+    ]
+  },
+  "deferred": [
+    "presetApplications: runtime applyPreset not implemented in Increment 1",
+    "caseProjections: runtime projectFromDefaults not implemented in Increment 1"
+  ]
+}
