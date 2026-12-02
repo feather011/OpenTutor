@@ -90,10 +90,10 @@ below the application root, and SHALL render a distinct error screen when a rout
 - **WHEN** navigation targets a route that cannot be loaded
 - **THEN** a route error screen is shown with a way to return to the application root
 
-### Requirement: Migrated assets preserve upstream behaviour
+### Requirement: Migrated assets are reused by product pages
 
-Assets migrated from the AgentScope example frontend SHALL retain their original behaviour and
-SHALL be limited to generic, reusable building blocks rather than that application's business code.
+Assets migrated from the AgentScope example frontend SHALL remain generic, reusable building blocks
+that OpenTutor product pages compose, and SHALL NOT carry that application's business code.
 
 #### Scenario: Generic component set is reused
 - **WHEN** the migrated component set is compared with the upstream source
@@ -101,7 +101,7 @@ SHALL be limited to generic, reusable building blocks rather than that applicati
 - **AND** no example-application business screen, upload workflow, session client or
   runtime-specific module is included
 
-#### Scenario: Business pages are deferred
-- **WHEN** the frontend routes are inspected
-- **THEN** only the application shell, a minimal landing page and a not-found page are routed
-- **AND** no learning workflow is implemented
+#### Scenario: Product pages are built on the migrated set
+- **WHEN** an OpenTutor product page is inspected
+- **THEN** it composes the migrated generic components instead of re-implementing primitives
+- **AND** it imports no AgentScope runtime module
