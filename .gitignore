@@ -59,7 +59,9 @@ Thumbs.db
 .scratch/**/*.webp
 .scratch/**/*.js
 .scratch/**/*.mjs
+.scratch/**/*.py
 .scratch/**/*.out
+.scratch/**/*.txt
 .scratch/**/*.yml
 .scratch/**/*.yaml
 .scratch/**/*.log
