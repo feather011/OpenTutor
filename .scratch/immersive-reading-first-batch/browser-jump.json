@@ -1,0 +1,12 @@
+{
+  "engine": "chromium",
+  "direct": {
+    "url": "http://127.0.0.1:8765/text-multipage.pdf#page=2",
+    "contentType": "application/pdf",
+    "title": ""
+  },
+  "fromLink": {
+    "url": "http://127.0.0.1:8765/text-multipage.pdf#page=3",
+    "contentType": "application/pdf"
+  }
+}

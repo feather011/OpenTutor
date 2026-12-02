@@ -1,0 +1,1784 @@
+{
+  "text-multipage.pdf": {
+    "pageCount": 3,
+    "pagesProcessed": 3,
+    "textChars": 152,
+    "truncated": false,
+    "truncationReason": null,
+    "pages": [
+      {
+        "page": 1,
+        "chars": 47,
+        "markers": [
+          "PAGE-ONE"
+        ]
+      },
+      {
+        "page": 2,
+        "chars": 59,
+        "markers": [
+          "PAGE-TWO"
+        ]
+      },
+      {
+        "page": 3,
+        "chars": 46,
+        "markers": [
+          "PAGE-THREE"
+        ]
+      }
+    ]
+  },
+  "scanned-image.pdf": {
+    "pageCount": 1,
+    "pagesProcessed": 1,
+    "textChars": 0,
+    "truncated": false,
+    "truncationReason": null,
+    "pages": [
+      {
+        "page": 1,
+        "chars": 0,
+        "markers": []
+      }
+    ]
+  },
+  "over-limit.pdf": {
+    "pageCount": 205,
+    "pagesProcessed": 200,
+    "textChars": 9092,
+    "truncated": true,
+    "truncationReason": "page_limit",
+    "pages": [
+      {
+        "page": 1,
+        "chars": 44,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 2,
+        "chars": 44,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 3,
+        "chars": 44,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 4,
+        "chars": 44,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 5,
+        "chars": 44,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 6,
+        "chars": 44,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 7,
+        "chars": 44,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 8,
+        "chars": 44,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 9,
+        "chars": 44,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 10,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 11,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 12,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 13,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 14,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 15,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 16,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 17,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 18,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 19,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 20,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 21,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 22,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 23,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 24,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 25,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 26,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 27,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 28,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 29,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 30,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 31,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 32,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 33,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 34,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 35,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 36,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 37,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 38,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 39,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 40,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 41,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 42,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 43,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 44,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 45,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 46,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 47,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 48,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 49,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 50,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 51,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 52,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 53,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 54,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 55,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 56,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 57,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 58,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 59,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 60,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 61,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 62,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 63,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 64,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 65,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 66,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 67,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 68,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 69,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 70,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 71,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 72,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 73,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 74,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 75,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 76,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 77,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 78,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 79,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 80,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 81,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 82,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 83,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 84,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 85,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 86,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 87,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 88,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 89,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 90,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 91,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 92,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 93,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 94,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 95,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 96,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 97,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 98,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 99,
+        "chars": 45,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 100,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 101,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 102,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 103,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 104,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 105,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 106,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 107,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 108,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 109,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 110,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 111,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 112,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 113,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 114,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 115,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 116,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 117,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 118,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 119,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 120,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 121,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 122,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 123,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 124,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 125,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 126,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 127,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 128,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 129,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 130,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 131,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 132,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 133,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 134,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 135,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 136,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 137,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 138,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 139,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 140,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 141,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 142,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 143,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 144,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 145,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 146,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 147,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 148,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 149,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 150,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 151,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 152,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 153,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 154,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 155,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 156,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 157,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 158,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 159,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 160,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 161,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 162,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 163,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 164,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 165,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 166,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 167,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 168,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 169,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 170,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 171,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 172,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 173,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 174,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 175,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 176,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 177,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 178,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 179,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 180,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 181,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 182,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 183,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 184,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 185,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 186,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 187,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 188,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 189,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 190,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 191,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 192,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 193,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 194,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 195,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 196,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 197,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 198,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 199,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      },
+      {
+        "page": 200,
+        "chars": 46,
+        "markers": [
+          "OVER-LIMIT-PAGE"
+        ]
+      }
+    ]
+  },
+  "over-chars.pdf": {
+    "pageCount": 82,
+    "pagesProcessed": 64,
+    "textChars": 400000,
+    "truncated": true,
+    "truncationReason": "char_limit",
+    "pages": [
+      {
+        "page": 1,
+        "chars": 6239,
+        "markers": []
+      },
+      {
+        "page": 2,
+        "chars": 6252,
+        "markers": []
+      },
+      {
+        "page": 3,
+        "chars": 6264,
+        "markers": []
+      },
+      {
+        "page": 4,
+        "chars": 6289,
+        "markers": []
+      },
+      {
+        "page": 5,
+        "chars": 6289,
+        "markers": []
+      },
+      {
+        "page": 6,
+        "chars": 6289,
+        "markers": []
+      },
+      {
+        "page": 7,
+        "chars": 6289,
+        "markers": []
+      },
+      {
+        "page": 8,
+        "chars": 6289,
+        "markers": []
+      },
+      {
+        "page": 9,
+        "chars": 6289,
+        "markers": []
+      },
+      {
+        "page": 10,
+        "chars": 6289,
+        "markers": []
+      },
+      {
+        "page": 11,
+        "chars": 6289,
+        "markers": []
+      },
+      {
+        "page": 12,
+        "chars": 6289,
+        "markers": []
+      },
+      {
+        "page": 13,
+        "chars": 6289,
+        "markers": []
+      },
+      {
+        "page": 14,
+        "chars": 6289,
+        "markers": []
+      },
+      {
+        "page": 15,
+        "chars": 6289,
+        "markers": []
+      },
+      {
+        "page": 16,
+        "chars": 6289,
+        "markers": []
+      },
+      {
+        "page": 17,
+        "chars": 6289,
+        "markers": []
+      },
+      {
+        "page": 18,
+        "chars": 6289,
+        "markers": []
+      },
+      {
+        "page": 19,
+        "chars": 6289,
+        "markers": []
+      },
+      {
+        "page": 20,
+        "chars": 6289,
+        "markers": []
+      },
+      {
+        "page": 21,
+        "chars": 6289,
+        "markers": []
+      },
+      {
+        "page": 22,
+        "chars": 6289,
+        "markers": []
+      },
+      {
+        "page": 23,
+        "chars": 6289,
+        "markers": []
+      },
+      {
+        "page": 24,
+        "chars": 6289,
+        "markers": []
+      },
+      {
+        "page": 25,
+        "chars": 6289,
+        "markers": []
+      },
+      {
+        "page": 26,
+        "chars": 6289,
+        "markers": []
+      },
+      {
+        "page": 27,
+        "chars": 6289,
+        "markers": []
+      },
+      {
+        "page": 28,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 29,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 30,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 31,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 32,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 33,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 34,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 35,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 36,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 37,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 38,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 39,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 40,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 41,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 42,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 43,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 44,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 45,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 46,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 47,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 48,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 49,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 50,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 51,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 52,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 53,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 54,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 55,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 56,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 57,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 58,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 59,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 60,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 61,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 62,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 63,
+        "chars": 6326,
+        "markers": []
+      },
+      {
+        "page": 64,
+        "chars": 2573,
+        "markers": []
+      }
+    ]
+  }
+}

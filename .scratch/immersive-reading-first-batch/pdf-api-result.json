@@ -1,0 +1,20 @@
+{
+  "text-multipage.pdf": {
+    "upload": 201,
+    "segmentStatus": 422,
+    "segmentCode": "resource_unreadable",
+    "segmentReason": "unsupported_format",
+    "downloadStatus": 200,
+    "downloadMatches": true,
+    "downloadType": "application/octet-stream"
+  },
+  "scanned-image.pdf": {
+    "upload": 201,
+    "segmentStatus": 422,
+    "segmentCode": "resource_unreadable",
+    "segmentReason": "unsupported_format",
+    "downloadStatus": 200,
+    "downloadMatches": true,
+    "downloadType": "application/octet-stream"
+  }
+}

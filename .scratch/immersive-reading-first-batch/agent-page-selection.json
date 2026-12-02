@@ -1,0 +1,13 @@
+{
+  "provider": "deepseek_credential",
+  "model": "deepseek-v4-flash",
+  "pages": [
+    1,
+    2,
+    3
+  ],
+  "question": "对称矩阵的特征值有什么性质？请指出依据在第几页。只依据给出的资料。",
+  "eventErrors": [],
+  "answer": "依据第2页：对称矩阵的特征值全部是实数。",
+  "durationMs": 1031
+}

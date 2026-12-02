@@ -1,0 +1,11 @@
+{
+  "provider": "deepseek_credential",
+  "model": "deepseek-v4-flash",
+  "pages": [
+    2
+  ],
+  "question": "只依据给出的资料，第二页的页码标记是什么？回答时说明依据第几页。",
+  "eventErrors": [],
+  "answer": "第二页的页码标记是 **PAGE-TWO**。依据来自资料第 **2** 页（paragraphId 为 `page:2`）。",
+  "durationMs": 6296
+}

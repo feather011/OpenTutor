@@ -1,0 +1,73 @@
+{
+  "markdown": {
+    "status": 200,
+    "kind": "text",
+    "paragraphs": 61,
+    "pages": [
+      null
+    ]
+  },
+  "text_pdf": {
+    "status": 200,
+    "pageCount": 3,
+    "pageTwo": 2,
+    "segmentStatus": 200,
+    "segmentPage": 2,
+    "sameText": true
+  },
+  "scanned": {
+    "status": 422,
+    "reason": "pdf_no_text",
+    "downloadStatus": 200,
+    "downloadMatches": true
+  },
+  "over_pages": {
+    "status": 200,
+    "coverage": {
+      "pageCount": 205,
+      "pagesProcessed": 200,
+      "textChars": 9092,
+      "truncated": true,
+      "truncationReason": "page_limit"
+    }
+  },
+  "over_chars": {
+    "status": 200,
+    "coverage": {
+      "pageCount": 82,
+      "pagesProcessed": 64,
+      "textChars": 400000,
+      "truncated": true,
+      "truncationReason": "char_limit"
+    }
+  },
+  "textless_over_limit": {
+    "textStatus": 422,
+    "textDetails": {
+      "reason": "pdf_extraction_limited",
+      "coverage": {
+        "pageCount": 201,
+        "pagesProcessed": 200,
+        "textChars": 0,
+        "truncated": true,
+        "truncationReason": "page_limit"
+      }
+    },
+    "segmentStatus": 422,
+    "segmentDetails": {
+      "reason": "pdf_extraction_limited",
+      "coverage": {
+        "pageCount": 201,
+        "pagesProcessed": 200,
+        "textChars": 0,
+        "truncated": true,
+        "truncationReason": "page_limit"
+      }
+    },
+    "sameDetails": true,
+    "downloadStatus": 200,
+    "downloadMatches": true
+  },
+  "wrong_project": 404,
+  "after_unlink": 404
+}
