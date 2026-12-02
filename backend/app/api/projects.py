@@ -9,21 +9,24 @@
 | `GET` | `/api/projects/{project_id}` | 取单个项目 |
 | `PATCH` | `/api/projects/{project_id}` | 更新项目 |
 
-**没有 `DELETE`**：原 OpenSpec 规格（`learning-project-api`）只要求创建、列表、
-取回、更新四条语义，删除不在其中，因此本阶段不实现，也不擅自扩张范围。
+**删除**：`DELETE /api/projects/{id}` 删除项目自身与它的项目关联；**资源本身不受影响**
+（资源与项目是多对多，资料可以独立存在）。
 
 路由层只做三件事：解析身份、校验请求体、把领域实体映射成响应体。
 业务规则在 `app/domain/projects.py`，隔离规则在数据层。
+
+**路由是工厂而不是模块级单例**：FastAPI 的路由依赖在**装饰期**就被固定，所以"只给
+`create_app` 加一个身份解析器参数"不足以改变路由实际使用的依赖。只有让 router 按解析器
+构造，"换一个认证机制"才真的是装配层的一次传参。
 """
 
-from __future__ import annotations
-
+from collections.abc import Awaitable, Callable
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.identity import get_current_user_id
+from app.core.identity import IdentityResolver
 from app.db.session import get_session
 from app.domain.projects import Project, ProjectDraft, ProjectPatch, ProjectService, ProjectStatus
 from app.schemas.projects import (
@@ -33,12 +36,9 @@ from app.schemas.projects import (
     ProjectUpdateRequest,
 )
 
-__all__ = ["router"]
-
-router = APIRouter(prefix="/projects", tags=["projects"])
+__all__ = ["create_projects_router"]
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
-UserIdDep = Annotated[str, Depends(get_current_user_id)]
 
 
 def _to_response(project: Project) -> ProjectResponse:
@@ -69,82 +69,121 @@ def _to_response(project: Project) -> ProjectResponse:
     )
 
 
-@router.post("", response_model=ProjectResponse, status_code=status.HTTP_201_CREATED)
-async def create_project(
-    payload: ProjectCreateRequest,
-    session: SessionDep,
-    user_id: UserIdDep,
-) -> ProjectResponse:
-    """创建学习项目。
+def create_projects_router(
+    identity_resolver: IdentityResolver,
+    *,
+    before_delete: Callable[[str, str], Awaitable[None]] | None = None,
+    after_delete: Callable[[str, str, bool], Awaitable[None]] | None = None,
+) -> APIRouter:
+    """按注入的身份解析器构造项目路由。
 
-    归属用户取自身份请求头，请求体里的任何用户标识都不会被采信。
+    参数:
+        identity_resolver: FastAPI 依赖函数，解析并校验当前请求的用户标识。
+            由根应用在装配时传入，测试可以注入替身。
+
+    返回:
+        尚未挂载的路由；路径前缀由根应用统一添加。
     """
-    service = ProjectService(session)
-    project = await service.create_project(
-        user_id,
-        ProjectDraft(
-            name=payload.name,
-            goal=payload.goal,
-            description=payload.description,
-            subject=payload.subject,
-            status=payload.status,
-        ),
-    )
-    return _to_response(project)
+    router = APIRouter(prefix="/projects", tags=["projects"])
+    UserIdDep = Annotated[str, Depends(identity_resolver)]
 
+    @router.post("", response_model=ProjectResponse, status_code=status.HTTP_201_CREATED)
+    async def create_project(
+        payload: ProjectCreateRequest,
+        session: SessionDep,
+        user_id: UserIdDep,
+    ) -> ProjectResponse:
+        """创建学习项目。
 
-@router.get("", response_model=list[ProjectResponse])
-async def list_projects(
-    session: SessionDep,
-    user_id: UserIdDep,
-    project_status: Annotated[
-        ProjectStatus | None,
-        Query(alias="status"),
-    ] = None,
-) -> list[ProjectResponse]:
-    """列出当前用户的项目，可按状态过滤。"""
-    service = ProjectService(session)
-    projects = await service.list_projects(user_id, project_status)
-    return [_to_response(project) for project in projects]
+        归属用户取自解析出的身份，请求体里的任何用户标识都不会被采信。
+        """
+        service = ProjectService(session)
+        project = await service.create_project(
+            user_id,
+            ProjectDraft(
+                name=payload.name,
+                goal=payload.goal,
+                description=payload.description,
+                subject=payload.subject,
+                status=payload.status,
+            ),
+        )
+        return _to_response(project)
 
+    @router.get("", response_model=list[ProjectResponse])
+    async def list_projects(
+        session: SessionDep,
+        user_id: UserIdDep,
+        project_status: Annotated[
+            ProjectStatus | None,
+            Query(alias="status"),
+        ] = None,
+    ) -> list[ProjectResponse]:
+        """列出当前用户的项目，可按状态过滤。"""
+        service = ProjectService(session)
+        projects = await service.list_projects(user_id, project_status)
+        return [_to_response(project) for project in projects]
 
-@router.get("/{project_id}", response_model=ProjectResponse)
-async def get_project(
-    project_id: str,
-    session: SessionDep,
-    user_id: UserIdDep,
-) -> ProjectResponse:
-    """取单个学习项目。
+    @router.get("/{project_id}", response_model=ProjectResponse)
+    async def get_project(
+        project_id: str,
+        session: SessionDep,
+        user_id: UserIdDep,
+    ) -> ProjectResponse:
+        """取单个学习项目。
 
-    项目不存在、或属于别的用户，都返回 404（不返回 403）。
-    """
-    service = ProjectService(session)
-    project = await service.get_project(user_id, project_id)
-    return _to_response(project)
+        项目不存在、或属于别的用户，都返回 404（不返回 403）。
+        """
+        service = ProjectService(session)
+        project = await service.get_project(user_id, project_id)
+        return _to_response(project)
 
+    @router.patch("/{project_id}", response_model=ProjectResponse)
+    async def update_project(
+        project_id: str,
+        payload: ProjectUpdateRequest,
+        session: SessionDep,
+        user_id: UserIdDep,
+    ) -> ProjectResponse:
+        """更新学习项目。
 
-@router.patch("/{project_id}", response_model=ProjectResponse)
-async def update_project(
-    project_id: str,
-    payload: ProjectUpdateRequest,
-    session: SessionDep,
-    user_id: UserIdDep,
-) -> ProjectResponse:
-    """更新学习项目。
+        请求体没有提供的字段保持原值；`updatedAt` 严格大于上一次的值。
+        归属用户不可修改。
+        """
+        service = ProjectService(session)
+        project = await service.update_project(
+            user_id,
+            project_id,
+            ProjectPatch(
+                name=payload.name,
+                goal=payload.goal,
+                description=payload.description,
+                subject=payload.subject,
+                status=payload.status,
+            ),
+        )
+        return _to_response(project)
 
-    请求体没有提供的字段保持原值；`updatedAt` 严格大于上一次的值。
-    归属用户不可修改。
-    """
-    service = ProjectService(session)
-    project = await service.update_project(
-        user_id,
-        project_id,
-        ProjectPatch(
-            name=payload.name,
-            goal=payload.goal,
-            description=payload.description,
-            subject=payload.subject,
-            status=payload.status,
-        ),
-    )
-    return _to_response(project)
+    @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
+    async def delete_project(
+        project_id: str,
+        session: SessionDep,
+        user_id: UserIdDep,
+    ) -> None:
+        """删除学习项目。
+
+        只删除项目自身与它的项目关联；**关联的资源本身保留**（资源可以独立存在）。
+        项目不存在、或属于别的账号，一律 404。
+        """
+        if before_delete is not None:
+            await before_delete(user_id, project_id)
+        success = False
+        try:
+            service = ProjectService(session)
+            await service.delete_project(user_id, project_id)
+            success = True
+        finally:
+            if after_delete is not None:
+                await after_delete(user_id, project_id, success)
+
+    return router

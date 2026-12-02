@@ -10,14 +10,13 @@
 
 关系是否真的为空
 ----------------
-本阶段（design.md D7）关系表尚未建立，因此查不到任何关系。这时必须区分两种
-含义完全不同的"空"：
+资源关系已经落库（`resource_projects`），知识节点也已落库（`knowledge_nodes`，经章节
+归属项目），评估同样落库（`assessments.project_id`），因此 `resourceIds` /
+`knowledgeNodeIds` / `assessmentIds` 报告 ``available``：空列表就是**确实没有关联**。
+任务与导师会话的关系尚未在这里派生，仍报告 ``unavailable``——空列表只表示
+**暂时查不到**，不能当成事实。
 
-* ``available`` —— 关系已持久化，空列表就是**确实没有关系**；
-* ``unavailable`` —— 关系尚未持久化，空列表只表示**暂时查不到**，不能当成事实。
-
-这个区分通过 ``availability`` 暴露给调用方，避免前端把"暂时查不到"渲染成
-"该项目没有任何资源"。
+逐类开关是有意为之：如果只有一个总开关，前端无法判断"资源查得到但评估查不到"。
 """
 
 from __future__ import annotations
@@ -26,7 +25,13 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.domain.assessments import assessment_ids_for_project
+from app.models.knowledge import KnowledgeChapterRow, KnowledgeNodeRow
+from app.models.mentor import MentorSessionRow
+from app.models.resource_project import ResourceProjectRow
 
 __all__ = [
     "RELATION_KINDS",
@@ -88,22 +93,60 @@ async def derive_project_relations(session: AsyncSession, project_id: str) -> Pr
     这是项目关系数据的**唯一**读取入口：调用方不再各自去查关系，
     也就不会出现"某一处查了、另一处没查"的分叉。
 
-    当前阶段（design.md D7）还没有任何关系表，因此没有可查询的来源。
-    这时每一类关系都如实报告 ``unavailable``，而不是谎称"没有关系"——
-    两者的区别由 ``availability`` 承载。关系表落地后，在这里补上真正的
-    查询并把状态改成 ``available`` 即可，调用方不需要改动。
+    资源、知识节点、评估与导师会话已落库，因此分别从对应表查出 id 并按 id 稳定排序，
+    报告 ``available``。任务目前仍没有可查询的来源，如实报告 ``unavailable``。
 
     参数:
-        session: 会话。关系表落地后，用于执行关系查询。
-        project_id: 项目 id。
+        session: 会话。
+        project_id: 项目 id。项目本身已按 `user_id` 过滤，因此这里不需要再带用户条件。
     """
-    # 本阶段没有可查询的来源，两个参数暂时用不上；签名先定下来，
-    # 关系表落地后这里补上真正的查询，调用方不需要改动。
+    resource_ids = tuple(
+        (
+            await session.scalars(
+                select(ResourceProjectRow.resource_id)
+                .where(ResourceProjectRow.project_id == project_id)
+                .order_by(ResourceProjectRow.resource_id)
+            )
+        ).all()
+    )
+
+    knowledge_node_ids = tuple(
+        (
+            await session.scalars(
+                select(KnowledgeNodeRow.id)
+                .join(KnowledgeChapterRow, KnowledgeChapterRow.id == KnowledgeNodeRow.chapter_id)
+                .where(KnowledgeChapterRow.project_id == project_id)
+                .order_by(KnowledgeNodeRow.id)
+            )
+        ).all()
+    )
+
+    assessment_ids = await assessment_ids_for_project(session, project_id)
+
+    mentor_session_ids = tuple(
+        (
+            await session.scalars(
+                select(MentorSessionRow.id)
+                .where(
+                    MentorSessionRow.project_id == project_id,
+                    MentorSessionRow.archived_at.is_(None),
+                )
+                .order_by(MentorSessionRow.id)
+            )
+        ).all()
+    )
+
+    availability = dict.fromkeys(RELATION_KINDS, RelationAvailability.UNAVAILABLE)
+    availability["resourceIds"] = RelationAvailability.AVAILABLE
+    availability["knowledgeNodeIds"] = RelationAvailability.AVAILABLE
+    availability["assessmentIds"] = RelationAvailability.AVAILABLE
+    availability["mentorSessionIds"] = RelationAvailability.AVAILABLE
+
     return ProjectRelations(
-        resource_ids=(),
-        knowledge_node_ids=(),
+        resource_ids=resource_ids,
+        knowledge_node_ids=knowledge_node_ids,
         task_ids=(),
-        assessment_ids=(),
-        mentor_session_ids=(),
-        availability=dict.fromkeys(RELATION_KINDS, RelationAvailability.UNAVAILABLE),
+        assessment_ids=assessment_ids,
+        mentor_session_ids=mentor_session_ids,
+        availability=availability,
     )

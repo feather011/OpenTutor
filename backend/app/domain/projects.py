@@ -11,8 +11,9 @@
 * **一次业务写入是一个事务**（spec：A business write is one transaction）：
   写操作在服务层显式 `commit`，读操作不提交。
 * **进度是估算，不是测量**（spec：Reported progress states its basis）：
-  本阶段没有证据表，因此进度恒为 0、basis 恒为 `estimated`、
-  证据条数恒为 0。`mock` 这个 basis 永远不会出现在业务 API 的响应里。
+  进度百分比仍按 0、basis 恒为 `estimated`（汇总规则需要单独的产品决定）；
+  `evidenceCount` 是该项目下**已完成评估**的真实数量。
+  `mock` 这个 basis 永远不会出现在业务 API 的响应里。
 """
 
 from __future__ import annotations
@@ -22,13 +23,20 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import InvalidInput, ResourceNotFound
 from app.core.time import ensure_utc, next_updated_at, utc_now
+from app.domain.activities import record_activity
+from app.domain.assessments import STATUS_COMPLETED, delete_assessments_for_project
+from app.domain.knowledge import delete_knowledge_for_project
 from app.domain.project_relations import ProjectRelations, derive_project_relations
+from app.domain.question_bank import delete_question_bank_for_project
+from app.domain.tasks import delete_tasks_for_project
+from app.models.assessment import AssessmentRow
 from app.models.learning_project import LearningProjectRow
+from app.models.resource_project import ResourceProjectRow
 
 __all__ = [
     "NO_EVIDENCE_SUMMARY",
@@ -40,6 +48,9 @@ __all__ = [
     "ProjectService",
     "ProjectStatus",
 ]
+
+#: 状态的中文标签（活动描述用）。
+_STATUS_LABELS = {"active": "进行中", "paused": "暂停", "completed": "已完成"}
 
 #: 项目名的最大长度。
 NAME_MAX_LENGTH = 200
@@ -191,6 +202,16 @@ class ProjectService:
             updated_at=now,
         )
         self._session.add(row)
+        await record_activity(
+            self._session,
+            user_id=user_id,
+            kind="project",
+            title=f"创建了项目「{name}」",
+            detail="新的学习项目已建立",
+            project_id=row.id,
+            project_name=name,
+            related_id=row.id,
+        )
         await self._session.commit()
         return await self._to_domain(row)
 
@@ -209,6 +230,8 @@ class ProjectService:
         if row is None:
             raise ResourceNotFound(f"学习项目不存在: {project_id}")
 
+        previous_status = row.status
+
         if patch.name is not None:
             row.name = _require_name(patch.name)
         if patch.goal is not None:
@@ -221,10 +244,88 @@ class ProjectService:
             row.status = patch.status.value
 
         row.updated_at = next_updated_at(row.updated_at)
+        if row.status != previous_status:
+            # 只有状态变化值得进活动流；改名 / 改目标不产生记录，避免活动流变成审计日志。
+            await record_activity(
+                self._session,
+                user_id=user_id,
+                kind="project",
+                title=f"项目「{row.name}」状态改为「{_STATUS_LABELS.get(row.status, row.status)}」",
+                detail=f"从「{_STATUS_LABELS.get(previous_status, previous_status)}」"
+                f"改为「{_STATUS_LABELS.get(row.status, row.status)}」",
+                project_id=row.id,
+                project_name=row.name,
+                related_id=row.id,
+            )
         await self._session.commit()
         return await self._to_domain(row)
 
     # -------------------------------------------------------------- 内部
+
+    async def delete_project(self, user_id: str, project_id: str) -> None:
+        """删除学习项目及其项目关联。
+
+        **不删除资源本身**：资源与项目是多对多，资料可以独立存在。这里只清掉
+        `resource_projects` 中指向该项目的关联行，`resources` 表一行不动。
+
+        SQLite 默认不启用外键约束，`ON DELETE CASCADE` 不会生效，因此关联行在这里
+        **显式删除**，不依赖数据库级联。
+
+        不存在或不属于当前用户的项目一律抛 404——与读取、更新保持同一语义。
+        """
+        row = await self._find_row(user_id, project_id)
+        if row is None:
+            raise ResourceNotFound(f"学习项目不存在: {project_id}")
+
+        # Serialize against question-bank writes on PostgreSQL: they lock the
+        # project row before inserting, so a delete that runs first makes the
+        # insert wait and then see the project gone.
+        await self._session.execute(
+            select(LearningProjectRow.id)
+            .where(
+                LearningProjectRow.id == project_id,
+                LearningProjectRow.user_id == user_id,
+            )
+            .with_for_update()
+        )
+
+        await self._session.execute(
+            delete(ResourceProjectRow).where(ResourceProjectRow.project_id == project_id)
+        )
+        # 任务必须归属项目：删项目时一并删除，避免留下指向不存在项目的任务。
+        # 知识结构同理：章节挂在项目下，节点挂在章节下，一并显式删除。
+        # SQLite 默认不启用外键约束，这些都不依赖数据库级联。
+        await delete_tasks_for_project(self._session, project_id)
+        await delete_knowledge_for_project(self._session, project_id)
+        # 题库、复习与复练尝试同样显式删除（SQLite 不启用外键级联）。
+        await delete_question_bank_for_project(self._session, project_id)
+        # 评估挂在项目下：题目、作答与知识点关联一并显式删除。
+        await delete_assessments_for_project(self._session, project_id)
+        # 删除事件在删行之前写入：项目名快照要带上，历史活动在项目消失后仍可读。
+        await record_activity(
+            self._session,
+            user_id=user_id,
+            kind="project",
+            title=f"删除了项目「{row.name}」",
+            detail="项目连同它的任务、知识结构、评估与题库已删除；学习资源本身保留",
+            project_id=row.id,
+            project_name=row.name,
+            related_id=row.id,
+        )
+        await self._session.delete(row)
+        await self._session.commit()
+
+    async def _completed_assessment_count(self, project_id: str) -> int:
+        """项目的已完成评估数（证据计数）。"""
+        count = await self._session.scalar(
+            select(func.count())
+            .select_from(AssessmentRow)
+            .where(
+                AssessmentRow.project_id == project_id,
+                AssessmentRow.status == STATUS_COMPLETED,
+            )
+        )
+        return int(count or 0)
 
     async def _find_row(self, user_id: str, project_id: str) -> LearningProjectRow | None:
         """按 (id, user_id) 取一行；不属于当前用户就当没有。"""
@@ -238,6 +339,7 @@ class ProjectService:
         """ORM 行 → 领域实体（含关系派生与进度计算）。"""
         relations = await derive_project_relations(self._session, row.id)
         created_at = ensure_utc(row.created_at)
+        completed_assessments = await self._completed_assessment_count(row.id)
         return Project(
             id=row.id,
             name=row.name,
@@ -248,13 +350,20 @@ class ProjectService:
             created_at=created_at,
             updated_at=ensure_utc(row.updated_at),
             progress=ProjectProgress(
+                # 进度百分比仍按 0 / 估算：汇总规则（是否按节点掌握度平均、
+                # 是否计入任务）需要一个单独的产品决定，不能在这里随手发明。
                 percent=0,
                 basis=ProgressBasis.ESTIMATED,
-                # 进度的时间戳表示"这批进度证据的采集时间"。本阶段证据恒为空，
-                # 它等于项目的创建时间；改名改状态不产生新证据，因此不推进。
+                # 进度的时间戳表示"这批证据的采集时间"；时间戳不因改名改状态推进。
                 updated_at=created_at,
-                evidence_count=0,
-                summary=NO_EVIDENCE_SUMMARY,
+                # 已完成评估是**事实**，如实计入证据条数。
+                evidence_count=completed_assessments,
+                summary=(
+                    f"已记录 {completed_assessments} 次评估，但项目进度汇总规则尚未接入"
+                    "评估证据，进度仍按 0 计入。"
+                    if completed_assessments
+                    else NO_EVIDENCE_SUMMARY
+                ),
             ),
             relations=relations,
         )

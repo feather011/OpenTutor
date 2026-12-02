@@ -22,11 +22,12 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
+from pydantic import Field, PlainSerializer
 
 from app.core.time import to_iso
 from app.domain.project_relations import RelationAvailability
 from app.domain.projects import ProgressBasis, ProjectStatus
+from app.schemas.base import Schema
 
 __all__ = [
     "ProjectCreateRequest",
@@ -42,16 +43,8 @@ IsoDatetime = Annotated[
 ]
 
 
-def _to_camel(name: str) -> str:
-    """snake_case → camelCase。"""
-    head, *rest = name.split("_")
-    return head + "".join(part.capitalize() for part in rest)
-
-
-class _Schema(BaseModel):
-    """camelCase 契约基类。"""
-
-    model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
+class _Schema(Schema):
+    """camelCase 契约基类（本模块沿用旧名，实现见 `app.schemas.base`）。"""
 
 
 class ProjectProgressSchema(_Schema):

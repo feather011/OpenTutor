@@ -11,10 +11,14 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.identity import USER_ID_HEADER
+
 USER_A = "user-a"
 USER_B = "user-b"
-HEADERS_A = {"X-User-ID": USER_A}
-HEADERS_B = {"X-User-ID": USER_B}
+#: 本文件的用例装配开发身份解析器（见 conftest 的 `header_identity_resolver`），
+#: 头名只从 `USER_ID_HEADER` 取；默认身份模式（会话）的语义由 `test_identity.py` 覆盖。
+HEADERS_A = {USER_ID_HEADER: USER_A}
+HEADERS_B = {USER_ID_HEADER: USER_B}
 
 #: 前端 `LearningProject` 的字段，外加本阶段新增的关系可查询状态。
 PROJECT_FIELDS = {
@@ -68,7 +72,7 @@ def test_时间字段是_iso_8601_字符串(migrated_client: TestClient) -> None
     assert body["progress"]["updatedAt"].endswith("Z")
 
 
-def test_新建项目的关系列表为空且明确标注尚未持久化(migrated_client: TestClient) -> None:
+def test_新建项目的关系列表为空且逐类标注可用性(migrated_client: TestClient) -> None:
     body = _create(migrated_client, HEADERS_A)
 
     assert body["resourceIds"] == []
@@ -76,13 +80,14 @@ def test_新建项目的关系列表为空且明确标注尚未持久化(migrate
     assert body["taskIds"] == []
     assert body["assessmentIds"] == []
     assert body["mentorSessionIds"] == []
-    # 空列表不是"确实没有资源"，而是"关系还没持久化"——两者必须可区分。
+    # 资源、知识节点、评估与导师会话关系已持久化：空列表表示"确实没有关联"；
+    # 任务仍没有可查询的来源，空列表只表示"暂时查不到"。两者必须可区分。
     assert body["relationsAvailability"] == {
-        "resourceIds": "unavailable",
-        "knowledgeNodeIds": "unavailable",
+        "resourceIds": "available",
+        "knowledgeNodeIds": "available",
         "taskIds": "unavailable",
-        "assessmentIds": "unavailable",
-        "mentorSessionIds": "unavailable",
+        "assessmentIds": "available",
+        "mentorSessionIds": "available",
     }
 
 
@@ -144,13 +149,15 @@ def test_未知的项目返回未找到(migrated_client: TestClient) -> None:
     assert response.json()["code"] == "not_found"
 
 
-def test_规格没有要求删除因此不提供删除路由(migrated_client: TestClient) -> None:
-    """原规格只要求创建、列表、取回、更新；删除不在其中，不擅自扩张范围。"""
+def test_删除路由存在且与其他业务路由一样需要身份(migrated_client: TestClient) -> None:
+    """删除现在是规格的一部分：路由存在、成功返回 204、且匿名请求被 401 拒绝。"""
     created = _create(migrated_client, HEADERS_A)
 
-    response = migrated_client.delete(f"/api/projects/{created['id']}", headers=HEADERS_A)
+    anonymous = migrated_client.delete(f"/api/projects/{created['id']}")
+    assert anonymous.status_code == 401
 
-    assert response.status_code == 405
+    deleted = migrated_client.delete(f"/api/projects/{created['id']}", headers=HEADERS_A)
+    assert deleted.status_code == 204
 
 
 # ------------------------------------------------------------------ 读写

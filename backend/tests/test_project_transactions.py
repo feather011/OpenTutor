@@ -16,11 +16,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.identity import USER_ID_HEADER
 from app.db.session import create_database
 from app.domain.projects import ProjectService
 from app.models.learning_project import LearningProjectRow
 
-HEADERS = {"X-User-ID": "user-a"}
+#: 本文件的用例装配开发身份解析器（见 conftest 的 `header_identity_resolver`），
+#: 头名只从 `USER_ID_HEADER` 取，避免在多处硬编码身份契约。
+HEADERS = {USER_ID_HEADER: "user-a"}
 
 
 async def _count(session: AsyncSession) -> int:
