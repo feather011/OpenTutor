@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # uv.lock 把 agentscope 声明为 ../agentscope 的可编辑路径依赖，
+      # 与 AGENTSCOPE_SETUP.md 记录的基准 commit 保持一致。
+      - name: Checkout AgentScope baseline
+        run: |
+          git clone --depth 1 https://github.com/agentscope-ai/agentscope.git agentscope
+          git -C agentscope fetch --depth 1 origin 782bd43f
+          git -C agentscope checkout 782bd43f
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.11"
+
+      - name: Install dependencies
+        working-directory: backend
+        run: uv sync --all-groups --extra mentor
+
+      - name: Lint and format
+        working-directory: backend
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Type check
+        working-directory: backend
+        run: uv run mypy app tests
+
+      - name: Test
+        working-directory: backend
+        run: uv run pytest
+
+  frontend:
+    name: Frontend checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Type check
+        working-directory: frontend
+        run: npm run typecheck
+
+      - name: Test
+        working-directory: frontend
+        run: npm test
