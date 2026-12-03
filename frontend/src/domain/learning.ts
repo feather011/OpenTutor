@@ -522,6 +522,12 @@ export interface ChatMessage {
 	createdAt: string;
 	toolCalls?: ToolCall[];
 	citations?: MentorCitation[];
+	/** 演示数据也可以带上与真实消息同形的回答范围与检索记录。 */
+	answerScope?: MentorAnswerScope;
+	answerResourceIds?: string[];
+	answerFocusResourceId?: string;
+	answerFocusParagraphId?: string;
+	retrieval?: MentorRetrieval;
 }
 
 /**
@@ -549,6 +555,8 @@ export interface MentorRetrieval {
 	scope: MentorAnswerScope;
 	searchedResources: number;
 	searchedParagraphs: number;
+	/** 实际作为证据传给模型的段落数；旧消息可能没有这个字段。 */
+	evidenceParagraphs?: number;
 	unreadable: { resourceId: string; reason: string }[];
 	unavailableSelected: string[];
 	partial: boolean;

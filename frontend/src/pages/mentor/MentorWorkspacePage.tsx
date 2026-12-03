@@ -621,15 +621,25 @@ export function MentorWorkspacePage() {
 										</EmptyHeader>
 									</Empty>
 								) : (
-									messages.map((message) => (
-										<MentorMessageItem
-											key={message.id}
-											message={message}
-											projectId={session.data?.projectId}
-											onUseSelected={() => setAnswerScope('selected')}
-											onRetry={!archived && message.id === lastFailedId ? retryMessage : undefined}
-										/>
-									))
+									messages.map((message, index) => {
+										const previous = messages[index - 1];
+										const prompt =
+											message.role === 'assistant' && previous?.role === 'user'
+												? previous
+												: undefined;
+										return (
+											<MentorMessageItem
+												key={message.id}
+												message={message}
+												prompt={prompt}
+												projectId={session.data?.projectId}
+												onUseSelected={() => setAnswerScope('selected')}
+												onRetry={
+													!archived && message.id === lastFailedId ? retryMessage : undefined
+												}
+											/>
+										);
+									})
 								)}
 								{runHere ? (
 									<p className="flex items-center gap-2 text-xs text-text-tertiary">

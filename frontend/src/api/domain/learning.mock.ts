@@ -49,6 +49,7 @@ import type {
 	MentorMessagePage,
 	MentorModelCard,
 	MentorProviderSchema,
+	MentorRetrieval,
 	MentorSession,
 	MentorSessionSummary,
 	MentorStreamEvent,
@@ -1575,6 +1576,11 @@ function toMentorMessage(message: MentorSession['messages'][number]): MentorMess
 		status: 'complete',
 		toolCalls: (message.toolCalls ?? []).map(toMentorToolCall),
 		citations: message.citations ?? [],
+		answerScope: message.answerScope,
+		answerResourceIds: message.answerResourceIds,
+		answerFocusResourceId: message.answerFocusResourceId,
+		answerFocusParagraphId: message.answerFocusParagraphId,
+		retrieval: message.retrieval,
 		createdAt: message.createdAt,
 		completedAt: message.createdAt,
 	};
@@ -2008,11 +2014,17 @@ export async function* streamMentorMessage(
 	}
 	const now = new Date().toISOString();
 	const messageId = `m-local-${Date.now().toString(36)}`;
+	const answerScope = options.answerScope ?? (options.focus ? 'selected' : 'general');
+	const selectedSnapshot = answerScope === 'selected' ? (session.selectedResourceIds ?? []) : [];
 	const user = {
 		id: `m-user-${Date.now().toString(36)}`,
 		role: 'user' as const,
 		content,
 		createdAt: now,
+		answerScope,
+		answerResourceIds: selectedSnapshot,
+		answerFocusResourceId: options.focus?.resourceId,
+		answerFocusParagraphId: options.focus?.paragraphId,
 	};
 	const assistant = {
 		id: messageId,
@@ -2020,6 +2032,7 @@ export async function* streamMentorMessage(
 		content: '',
 		createdAt: now,
 		citations: [] as MentorCitation[],
+		retrieval: undefined as MentorRetrieval | undefined,
 	};
 	session.messages.push(user, assistant);
 	session.updatedAt = now;
@@ -2050,6 +2063,16 @@ export async function* streamMentorMessage(
 			sourceName: resource?.sourceName ?? '',
 		}));
 		assistant.citations = citations;
+		assistant.retrieval = {
+			scope: options.focus ? 'selected' : answerScope,
+			searchedResources: 1,
+			searchedParagraphs: segments.length,
+			evidenceParagraphs: citations.length,
+			unreadable: [],
+			unavailableSelected: [],
+			partial: false,
+			reasons: [],
+		};
 		yield {
 			type: 'tool_end',
 			messageId,

@@ -1,27 +1,11 @@
 import { RefreshCwIcon } from 'lucide-react';
 
 import { Markdown } from '@/components/markdown';
+import { MentorActivity } from '@/components/mentor/MentorActivity';
 import { MentorCitationList } from '@/components/mentor/MentorCitationList';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { MentorCitation, MentorMessage } from '@/domain/learning';
-
-const RETRIEVAL_REASON_LABELS: Record<string, string> = {
-	no_file: '没有原文件',
-	unsupported_format: '格式暂不支持阅读',
-	pdf_no_text: '扫描件或没有文本层',
-	pdf_encrypted: 'PDF 已加密',
-	pdf_invalid: 'PDF 无法解析',
-	pdf_extraction_limited: '超出提取上限，部分页未读取',
-	not_utf8: '不是 UTF-8 文本',
-	binary_content: '不是普通文本',
-	empty_text: '没有可阅读的文本',
-	unavailable: '暂时无法读取',
-};
-
-function retrievalReason(reason: string): string {
-	return RETRIEVAL_REASON_LABELS[reason] ?? '暂时无法读取';
-}
 
 function messageBadge(status: MentorMessage['status']) {
 	if (status === 'failed') return <Badge variant="destructive">失败</Badge>;
@@ -33,12 +17,18 @@ function messageBadge(status: MentorMessage['status']) {
 /** One mentor message, shared by the full workspace and the reading panel. */
 export function MentorMessageItem({
 	message,
+	prompt,
+	focusResourceName,
 	projectId,
 	onCitationJump,
 	onUseSelected,
 	onRetry,
 }: {
 	message: MentorMessage;
+	/** The user turn this answer belongs to, when it is available in the list. */
+	prompt?: MentorMessage;
+	/** The reading page already knows the focused resource title. */
+	focusResourceName?: string;
 	projectId: string | undefined;
 	onCitationJump?: (citation: MentorCitation) => void;
 	onUseSelected?: () => void;
@@ -46,8 +36,10 @@ export function MentorMessageItem({
 }) {
 	return (
 		<div
-			className={`flex flex-col gap-1 rounded-lg p-3 ${
-				message.role === 'user' ? 'bg-muted/60' : 'border'
+			className={`flex min-w-0 flex-col gap-1 rounded-lg border p-3 ${
+				message.role === 'user'
+					? 'border-emerald-200 bg-emerald-50 dark:border-emerald-900/70 dark:bg-emerald-950/35'
+					: 'border-border bg-background'
 			}`}
 			data-testid="mentor-message"
 		>
@@ -61,57 +53,25 @@ export function MentorMessageItem({
 				{messageBadge(message.status)}
 			</div>
 			{message.role === 'assistant' ? (
-				<Markdown className="text-sm">{message.content}</Markdown>
+				<Markdown className="min-w-0 text-sm [overflow-wrap:anywhere]">
+					{message.content}
+				</Markdown>
 			) : (
-				<p className="whitespace-pre-wrap text-sm">{message.content}</p>
+				<p className="min-w-0 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">
+					{message.content}
+				</p>
 			)}
-			{message.role === 'assistant' && message.retrieval ? (
-				<div className="flex flex-col gap-1 text-xs text-text-tertiary">
-					{message.retrieval.partial ? (
-						<p>
-							本次只检索了 {message.retrieval.searchedResources} 份资料、
-							{message.retrieval.searchedParagraphs} 个段落（覆盖部分）。
-						</p>
-					) : null}
-					{message.retrieval.unreadable.length > 0 ? (
-						<p className="text-destructive">
-							有 {message.retrieval.unreadable.length} 份资料未能检索：
-							{Array.from(
-								new Set(message.retrieval.unreadable.map((item) => retrievalReason(item.reason))),
-							).join('、')}
-							。
-						</p>
-					) : null}
-					{message.retrieval.unavailableSelected.length > 0 ? (
-						<p className="text-destructive">
-							有 {message.retrieval.unavailableSelected.length} 份已选资料已失效或被移出项目。
-						</p>
-					) : null}
-					{onUseSelected &&
-					(message.retrieval.partial || message.retrieval.searchedResources === 0) ? (
-						<button type="button" className="self-start underline" onClick={onUseSelected}>
-							改用已选资料并重新发送
-						</button>
-					) : null}
-				</div>
-			) : null}
+			<MentorActivity
+				message={message}
+				prompt={prompt}
+				focusResourceName={focusResourceName}
+				onUseSelected={onUseSelected}
+			/>
 			<MentorCitationList
 				citations={message.citations ?? []}
 				projectId={projectId}
 				onJump={onCitationJump}
 			/>
-			{message.toolCalls.map((call) => (
-				<details key={call.id} className="text-xs text-text-tertiary">
-					<summary>
-						工具：{call.name} · {call.status}
-					</summary>
-					<p>入参：{call.inputSummary || '—'}</p>
-					<p>结果：{call.resultSummary || '—'}</p>
-				</details>
-			))}
-			{message.errorCode ? (
-				<p className="text-xs text-destructive">错误：{message.errorCode}</p>
-			) : null}
 			{message.role === 'assistant' && message.status === 'failed' && onRetry ? (
 				<Button
 					variant="outline"

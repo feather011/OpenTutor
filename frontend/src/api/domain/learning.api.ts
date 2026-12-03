@@ -1775,6 +1775,8 @@ function parseMentorRetrieval(raw: unknown): MentorRetrieval | undefined {
 		scope,
 		searchedResources: typeof raw.searchedResources === 'number' ? raw.searchedResources : 0,
 		searchedParagraphs: typeof raw.searchedParagraphs === 'number' ? raw.searchedParagraphs : 0,
+		evidenceParagraphs:
+			typeof raw.evidenceParagraphs === 'number' ? raw.evidenceParagraphs : undefined,
 		unreadable: Array.isArray(raw.unreadable)
 			? raw.unreadable.filter(isRecord).map((item) => ({
 					resourceId: String(item.resourceId ?? ''),

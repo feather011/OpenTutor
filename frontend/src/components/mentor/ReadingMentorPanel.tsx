@@ -1,4 +1,4 @@
-import { SendIcon, SquareIcon } from 'lucide-react';
+import { SendIcon, SquareIcon, XIcon } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -19,7 +19,10 @@ import { useMentorMessages, useMentorSession, useMentorStream } from '@/hooks/us
 export function ReadingMentorPanel({
 	sessionId,
 	projectId,
+	resourceTitle,
 	focus,
+	focusSnippet,
+	onClearFocus,
 	onBeforeSend,
 	onCitationJump,
 	projectQuestionHref,
@@ -29,7 +32,10 @@ export function ReadingMentorPanel({
 }: {
 	sessionId: string | undefined;
 	projectId: string;
+	resourceTitle: string;
 	focus?: { resourceId: string; paragraphId: string };
+	focusSnippet?: string;
+	onClearFocus?: () => void;
 	onBeforeSend?: () => Promise<void>;
 	onCitationJump?: (citation: MentorCitation) => void;
 	projectQuestionHref?: string;
@@ -69,10 +75,31 @@ export function ReadingMentorPanel({
 			);
 			return;
 		}
+		if (event.type === 'tool_start') {
+			setTransient((current) =>
+				current
+					? {
+							...current,
+							toolCalls: [
+								...current.toolCalls.filter((call) => call.id !== event.toolCallId),
+								{
+									id: event.toolCallId,
+									name: event.name,
+									status: 'running',
+									inputSummary: event.inputSummary,
+									resultSummary: '',
+									durationMs: 0,
+								},
+							],
+						}
+					: current,
+			);
+			return;
+		}
 		if (event.type === 'tool_end') {
 			const added = event.citations ?? [];
 			setTransient((current) => {
-				if (!current || added.length === 0) return current;
+				if (!current) return current;
 				const seen = new Set(
 					current.citations.map((citation) => `${citation.resourceId}:${citation.paragraphId}`),
 				);
@@ -87,6 +114,16 @@ export function ReadingMentorPanel({
 							return true;
 						}),
 					],
+					toolCalls: current.toolCalls.map((call) =>
+						call.id === event.toolCallId
+							? {
+									...call,
+									status: event.status,
+									resultSummary: event.resultSummary,
+									durationMs: event.durationMs,
+								}
+							: call,
+					),
 				};
 			});
 			return;
@@ -139,6 +176,8 @@ export function ReadingMentorPanel({
 			toolCalls: [],
 			citations: [],
 			answerScope: focus ? 'selected' : 'general',
+			answerFocusResourceId: focus?.resourceId,
+			answerFocusParagraphId: focus?.paragraphId,
 			createdAt: now,
 			completedAt: now,
 		});
@@ -146,7 +185,8 @@ export function ReadingMentorPanel({
 		setDraft('');
 		let sent = false;
 		try {
-			if (focus && onBeforeSend) await onBeforeSend();
+			// 阅读页的当前资料要在本轮读取前加入会话选择；选段和普通提问都适用。
+			if (onBeforeSend) await onBeforeSend();
 			const clientMessageId =
 				typeof crypto !== 'undefined' && 'randomUUID' in crypto
 					? crypto.randomUUID()
@@ -185,15 +225,24 @@ export function ReadingMentorPanel({
 				) : messages.length === 0 ? (
 					<p className="text-sm text-text-tertiary">选中原文中的一段，然后向导师提问。</p>
 				) : (
-					messages.map((message) => (
-						<MentorMessageItem
-							key={message.id}
-							message={message}
-							projectId={projectId}
-							onCitationJump={onCitationJump}
-							onRetry={message.id === lastFailedId ? retry : undefined}
-						/>
-					))
+					messages.map((message, index) => {
+						const previous = messages[index - 1];
+						const prompt =
+							message.role === 'assistant' && previous?.role === 'user' ? previous : undefined;
+						return (
+							<MentorMessageItem
+								key={message.id}
+								message={message}
+								prompt={prompt}
+								projectId={projectId}
+								focusResourceName={
+									prompt?.answerFocusResourceId ? resourceTitle : undefined
+								}
+								onCitationJump={onCitationJump}
+								onRetry={message.id === lastFailedId ? retry : undefined}
+							/>
+						);
+					})
 				)}
 				{stream.running ? <p className="text-xs text-text-tertiary">导师正在回答…</p> : null}
 				{error ? (
@@ -202,14 +251,40 @@ export function ReadingMentorPanel({
 					</p>
 				) : null}
 			</div>
+			<p className="truncate text-xs text-text-tertiary" title={resourceTitle}>
+				当前阅读资料：{resourceTitle}（提问时加入本轮可读资料）
+			</p>
 			{!focus && projectQuestionHref ? (
 				<Link className="w-fit text-xs underline" to={projectQuestionHref}>
 					没有想选的段落？直接问项目资料
 				</Link>
 			) : null}
 			{focus ? (
-				<div className="rounded-md border border-dashed p-2 text-xs">
-					已选段落提问：{focus.paragraphId}
+				<div
+					className="rounded-md border border-dashed bg-muted/30 p-2 text-xs"
+					data-testid="reading-focus-context"
+				>
+					<div className="flex items-center justify-between gap-2">
+						<span className="font-medium">引用选文 · {focus.paragraphId}</span>
+						{onClearFocus ? (
+							<button
+								type="button"
+								aria-label="移除选文上下文"
+								className="rounded p-1 hover:bg-background"
+								onClick={onClearFocus}
+							>
+								<XIcon className="size-3" />
+							</button>
+						) : null}
+					</div>
+					{focusSnippet ? (
+						<blockquote
+							className="mt-1 max-h-16 overflow-hidden whitespace-pre-wrap break-words text-text-secondary"
+							title={focusSnippet}
+						>
+							{focusSnippet}
+						</blockquote>
+					) : null}
 				</div>
 			) : null}
 			<Textarea
@@ -217,7 +292,13 @@ export function ReadingMentorPanel({
 				aria-label="导师消息"
 				value={draft}
 				onChange={(event) => setDraft(event.target.value)}
-				placeholder={disabled ? '这份资料没有可提取的文本' : '问导师一个与所选段落有关的问题…'}
+				placeholder={
+					disabled
+						? '这份资料没有可提取的文本'
+						: focus
+							? '问导师一个关于这段选文的问题…'
+							: '问导师一个与当前阅读资料有关的问题…'
+				}
 				disabled={!canChat || stream.running}
 				rows={3}
 			/>

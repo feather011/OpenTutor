@@ -114,11 +114,19 @@ def _focus_retrieval() -> dict[str, Any]:
         "scope": "selected",
         "searchedResources": 1,
         "searchedParagraphs": 1,
+        "evidenceParagraphs": 1,
         "unreadable": [],
         "unavailableSelected": [],
         "partial": False,
         "reasons": [],
     }
+
+
+def _retrieval_payload(outcome: SearchOutcome) -> dict[str, Any]:
+    """Persisted coverage plus the number of paragraphs actually sent as evidence."""
+    payload = outcome.coverage.as_dict()
+    payload["evidenceParagraphs"] = len(outcome.hits)
+    return payload
 
 
 def _history_scope_allowed(
@@ -634,7 +642,7 @@ class MentorService:
                     retrieval=(
                         _focus_retrieval()
                         if focus_segment is not None
-                        else (outcome.coverage.as_dict() if outcome is not None else None)
+                        else (_retrieval_payload(outcome) if outcome is not None else None)
                     ),
                     created_at=now + timedelta(microseconds=1),
                 )
@@ -709,7 +717,7 @@ class MentorService:
                 retrieval=(
                     _focus_retrieval()
                     if focus_segment is not None
-                    else (outcome.coverage.as_dict() if outcome is not None else None)
+                    else (_retrieval_payload(outcome) if outcome is not None else None)
                 ),
             )
             self._registry.runs[session_id] = handle
@@ -839,7 +847,7 @@ class MentorService:
                     retrieval=(
                         _focus_retrieval()
                         if focus_segment is not None
-                        else (outcome.coverage.as_dict() if outcome is not None else None)
+                        else (_retrieval_payload(outcome) if outcome is not None else None)
                     ),
                     created_at=now + timedelta(microseconds=1),
                 )
@@ -903,7 +911,7 @@ class MentorService:
                 retrieval=(
                     _focus_retrieval()
                     if focus_segment is not None
-                    else (outcome.coverage.as_dict() if outcome is not None else None)
+                    else (_retrieval_payload(outcome) if outcome is not None else None)
                 ),
             )
             self._registry.runs[session_id] = handle
