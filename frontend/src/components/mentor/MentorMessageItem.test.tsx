@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { MentorMessageItem } from '@/components/mentor/MentorMessageItem';
 import type { MentorMessage, MentorRetrieval } from '@/domain/learning';
+
+vi.mock('@/hooks/use-learning-data', () => ({
+	useResourceSegment: () => ({ data: undefined, isLoading: false, isError: false, error: null }),
+}));
 
 const MESSAGE: MentorMessage = {
 	id: 'm-1',
@@ -92,8 +96,8 @@ describe('MentorMessageItem', () => {
 			</MemoryRouter>,
 		);
 		const learner = screen.getByTestId('mentor-message');
-		expect(learner.className).toContain('bg-emerald-50');
-		expect(learner.className).toContain('border-emerald-200');
+		expect(learner.className).toContain('bg-[#eaf2ec]');
+		expect(learner.className).toContain('border-[#dbe7dd]');
 		expect(learner.querySelector('p')?.className).toContain('[overflow-wrap:anywhere]');
 	});
 
@@ -344,7 +348,7 @@ describe('MentorMessageItem', () => {
 		expect(details.textContent).not.toContain('raw tool result');
 	});
 
-	it('keeps activity and citation toggles independent', () => {
+	it('uses one disclosure and keeps each citation excerpt collapsed', () => {
 		renderItem(
 			assistantMessage({
 				retrieval: retrieval(),
@@ -361,14 +365,22 @@ describe('MentorMessageItem', () => {
 			userMessage({ answerScope: 'project' }),
 		);
 
+		expect(screen.queryByTestId('mentor-citations')).toBeNull();
+		expect(screen.queryByText(/本轮用到的原文/)).toBeNull();
 		const activity = screen.getByTestId('mentor-activity-toggle');
-		const citation = screen
-			.getByTestId('mentor-citations')
-			.querySelector('button[aria-expanded]') as HTMLButtonElement;
 		fireEvent.click(activity);
 		expect(activity.getAttribute('aria-expanded')).toBe('true');
-		expect(citation.getAttribute('aria-expanded')).toBe('false');
 		expect(screen.getByTestId('mentor-activity-details')).toBeTruthy();
-		expect(screen.queryByTestId('mentor-citation')).toBeNull();
+		expect(screen.getByTestId('mentor-citations')).toBeTruthy();
+		expect(screen.queryByText(/本轮用到的原文/)).toBeNull();
+
+		const citation = screen
+			.getByTestId('mentor-citation')
+			.querySelector('button[aria-expanded]') as HTMLButtonElement;
+		expect(citation.getAttribute('aria-expanded')).toBe('false');
+		expect(screen.queryByText('原文一')).toBeNull();
+		fireEvent.click(citation);
+		expect(citation.getAttribute('aria-expanded')).toBe('true');
+		expect(screen.getByText('原文一')).toBeTruthy();
 	});
 });

@@ -35,18 +35,25 @@ beforeEach(() => {
 	mocks.setResources = { mutateAsync: vi.fn().mockResolvedValue({}), isPending: false };
 });
 
+function expandPanel() {
+	fireEvent.click(screen.getByTestId('mentor-sources-toggle'));
+}
+
 describe('MentorSourcesPanel', () => {
-	it('显示已选资料，并说明未选择时导师读不到原文', () => {
+	it('默认折叠，展开后显示已选资料与空态说明', () => {
 		render(
 			<MentorSourcesPanel sessionId="s-1" projectId="p-1" selectedResourceIds={[]} />,
 		);
-		expect(screen.getByText(/未选择/)).toBeTruthy();
+		expect(screen.getByTestId('mentor-sources-toggle').textContent).toContain('本轮资料 · 0 份');
+		expandPanel();
+		expect(screen.getByText('还没有选择资料。')).toBeTruthy();
 	});
 
 	it('添加资料时提交完整的选中列表', async () => {
 		render(
 			<MentorSourcesPanel sessionId="s-1" projectId="p-1" selectedResourceIds={['r-1']} />,
 		);
+		expandPanel();
 		fireEvent.change(screen.getByLabelText('添加资料'), { target: { value: 'r-2' } });
 		await waitFor(() =>
 			expect(mocks.setResources.mutateAsync).toHaveBeenCalledWith({
@@ -64,6 +71,7 @@ describe('MentorSourcesPanel', () => {
 				selectedResourceIds={['r-1', 'r-2']}
 			/>,
 		);
+		expandPanel();
 		fireEvent.click(screen.getByLabelText('移除 精读笔记'));
 		await waitFor(() =>
 			expect(mocks.setResources.mutateAsync).toHaveBeenCalledWith({
@@ -81,6 +89,7 @@ describe('MentorSourcesPanel', () => {
 				selectedResourceIds={['r-1', 'r-gone']}
 			/>,
 		);
+		expandPanel();
 		expect(screen.getByText('已失效的资料')).toBeTruthy();
 		expect(screen.getByText(/已删除或移出本项目/)).toBeTruthy();
 		expect(screen.getByLabelText('移除 已失效的资料')).toBeTruthy();
@@ -94,6 +103,7 @@ describe('MentorSourcesPanel', () => {
 				selectedResourceIds={['r-gone', 'r-1', 'r-also-gone']}
 			/>,
 		);
+		expandPanel();
 		fireEvent.click(screen.getAllByRole('button', { name: '移除 已失效的资料' })[0]!);
 		await waitFor(() =>
 			expect(mocks.setResources.mutateAsync).toHaveBeenCalledWith({
@@ -111,6 +121,7 @@ describe('MentorSourcesPanel', () => {
 		render(
 			<MentorSourcesPanel sessionId="s-1" projectId="p-1" selectedResourceIds={['r-1']} />,
 		);
+		expandPanel();
 		fireEvent.click(screen.getByLabelText('移除 精读笔记'));
 		expect(await screen.findByRole('alert')).toBeTruthy();
 	});

@@ -5,7 +5,6 @@ import { toast } from 'sonner';
 
 import { describeApiError } from '@/api/domain/learning';
 import { QueryErrorState } from '@/components/common/QueryErrorState';
-import { SourceNotice } from '@/components/common/SourceNotice';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { MentorExerciseDialog } from '@/components/mentor/MentorExerciseDialog';
 import { MentorMessageItem } from '@/components/mentor/MentorMessageItem';
@@ -30,9 +29,10 @@ import {
 	useRestoreMentorSession,
 } from '@/hooks/use-learning-data';
 
-/** 资源详情入口会带 scope=selected；其余值忽略，默认普通对话。 */
+/** 资源详情显式选择 selected；新建项目会话默认搜索项目资料。 */
 function readScope(value: string | null): MentorAnswerScope {
-	return value === 'project' || value === 'selected' ? value : 'general';
+	if (value === 'project' || value === 'selected') return value;
+	return value === null ? 'project' : 'general';
 }
 
 /** 距底部多少像素内仍视为"跟随最新消息"。 */
@@ -538,11 +538,65 @@ export function MentorWorkspacePage() {
 	}
 
 	return (
-		<PageContainer>
+		<PageContainer className="bg-[#f5f6f4] dark:bg-background">
 			<div className="flex min-h-0 flex-1 flex-col">
-				<Card className="flex h-[calc(100svh-2.5rem)] min-h-[360px] flex-col">
-
-					<CardContent className="flex min-h-0 flex-1 flex-col gap-3">
+				<Card className="flex h-[calc(100svh-2.5rem)] min-h-[360px] flex-col overflow-hidden rounded-2xl border-border/70 bg-[#f5f6f4] shadow-sm dark:bg-background">
+					<CardContent className="flex min-h-0 flex-1 flex-col gap-0 p-0">
+						<header className="flex flex-wrap items-center justify-between gap-3 border-b bg-background px-5 py-3 md:px-7">
+							<div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+								{session.data ? (
+									<>
+										<span
+											className="max-w-[min(42vw,20rem)] truncate text-sm font-semibold text-foreground"
+											title={session.data.projectName}
+											data-testid="mentor-current-project"
+										>
+											{session.data.projectName}
+										</span>
+										<span className="text-text-tertiary">/</span>
+										<span className="max-w-[min(42vw,28rem)] truncate text-sm text-text-secondary" title={session.data.title}>
+											{session.data.title}
+										</span>
+									</>
+								) : (
+									<div data-testid="mentor-new-session" className="flex min-w-0 flex-wrap items-center gap-2">
+										<label className="flex items-center gap-2">
+											<span className="text-xs text-text-tertiary">项目</span>
+											<select
+												aria-label="选择项目"
+												className="h-9 max-w-[min(70vw,24rem)] rounded-lg border bg-background px-3 text-sm"
+												value={newProjectId}
+												disabled={createSession.isPending}
+												onChange={(event) => setNewProjectId(event.target.value)}
+											>
+												<option value="">选择学习项目</option>
+												{(projects.data ?? []).map((project) => (
+													<option key={project.id} value={project.id}>{project.name}</option>
+												))}
+											</select>
+										</label>
+										<span className="text-xs text-text-tertiary">发送第一条消息后创建会话</span>
+									</div>
+								)}
+							</div>
+							<div className="flex items-center gap-2">
+								{sessionId ? (
+									<Button
+										variant="outline"
+										size="sm"
+										onClick={() => {
+											const params = new URLSearchParams(searchParams);
+											params.delete('session');
+											if (selectedProject) params.set('project', selectedProject);
+											setAnswerScope(readScope(params.get('scope')));
+											setSearchParams(params);
+										}}
+									>
+										新会话
+									</Button>
+								) : null}
+							</div>
+						</header>
 						{archived ? (
 							<Alert data-testid="mentor-session-archived">
 								<AlertTitle>会话已归档</AlertTitle>
@@ -585,12 +639,12 @@ export function MentorWorkspacePage() {
 						<div
 							ref={scrollRef}
 							onScroll={handleScroll}
-							className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1"
+							className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-[#f5f6f4] px-4 py-5 pr-3 dark:bg-background md:px-8"
 							data-testid="mentor-messages"
 							role="log"
 							aria-live="polite"
 						>
-							<div ref={contentRef} className="flex flex-col gap-3">
+							<div ref={contentRef} className="mx-auto flex w-full max-w-5xl flex-col gap-5">
 								{canLoadOlder ? (
 									<Button
 										variant="ghost"
@@ -650,56 +704,23 @@ export function MentorWorkspacePage() {
 							</div>
 						</div>
 
-						<div className="flex flex-col gap-2">
+						<div className="flex flex-col gap-3 border-t bg-background px-4 py-4 md:px-8">
 							<div className="flex flex-wrap items-center justify-between gap-2">
-								<div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
-									{!sessionId ? (
-										<div
-											data-testid="mentor-new-session"
-											className="flex flex-wrap items-center gap-2"
-										>
-											<label className="flex items-center gap-1.5">
-												<span className="text-text-tertiary">项目</span>
-												<select
-													aria-label="选择项目"
-													className="h-8 rounded-md border bg-background px-2 text-xs"
-													value={newProjectId}
-													disabled={createSession.isPending}
-													onChange={(event) => setNewProjectId(event.target.value)}
-												>
-													<option value="">选择项目</option>
-													{(projects.data ?? []).map((project) => (
-														<option key={project.id} value={project.id}>
-															{project.name}
-														</option>
-													))}
-												</select>
-											</label>
-											<span className="text-text-tertiary">发送第一条消息后创建会话</span>
-										</div>
-									) : session.data && !archived ? (
-										<MentorSourcesPanel
-											sessionId={session.data.id}
-											projectId={session.data.projectId}
-											selectedResourceIds={session.data.selectedResourceIds ?? []}
-										/>
-									) : null}
+								<div className="flex min-w-0 flex-wrap items-center gap-2">
+									<span className="text-xs font-medium text-text-secondary">回答方式</span>
+									<select
+										aria-label="回答方式"
+										data-testid="mentor-answer-scope"
+										className="h-9 rounded-lg border bg-background px-3 text-sm"
+										value={answerScope}
+										onChange={(event) => setAnswerScope(event.target.value as MentorAnswerScope)}
+									>
+										<option value="general">不主动搜索</option>
+										<option value="project">搜索项目资料</option>
+										<option value="selected">只搜索已选资料</option>
+									</select>
 								</div>
 								<div className="flex items-center gap-2">
-									{sessionId ? (
-										<Button
-											variant="ghost"
-											size="sm"
-											onClick={() => {
-												const params = new URLSearchParams(searchParams);
-												params.delete('session');
-												if (selectedProject) params.set('project', selectedProject);
-												setSearchParams(params);
-											}}
-										>
-											新对话
-										</Button>
-									) : null}
 									<Popover>
 										<PopoverTrigger asChild>
 											<Button
@@ -754,31 +775,26 @@ export function MentorWorkspacePage() {
 								</div>
 							</div>
 							<div className="flex flex-wrap items-center gap-2 text-xs">
-								<label className="flex items-center gap-1.5">
-									<span className="text-text-tertiary">回答范围</span>
-									<select
-										aria-label="回答范围"
-										className="h-8 rounded-md border bg-background px-2 text-xs"
-										value={answerScope}
-										onChange={(event) => setAnswerScope(event.target.value as MentorAnswerScope)}
-									>
-										<option value="general">普通对话</option>
-										<option value="project">项目资料</option>
-										<option value="selected">已选资料</option>
-									</select>
-								</label>
 								{answerScope === 'selected' && selectedResourceIds.length === 0 ? (
 									<span className="text-destructive">还没有选择资料</span>
 								) : null}
+								{answerScope === 'general' ? (
+									<span className="min-w-0 text-text-tertiary">不预先搜索正文；导师仍可按需读取项目学习数据和本轮已选原文。</span>
+								) : null}
 								{answerScope === 'project' ? (
-									<span className="text-text-tertiary">导师会先检索本项目可阅读的资料</span>
+									<span className="min-w-0 text-text-tertiary">每次发送前搜索当前项目中可读的资料正文。</span>
 								) : null}
 								{answerScope === 'selected' ? (
-									<span className="text-text-tertiary">
-										只检索「本轮资料」中仍属于本项目的 {selectedResourceIds.length} 份
-									</span>
+									<span className="min-w-0 text-text-tertiary">只搜索「本轮资料」中仍属于本项目的可读内容。</span>
 								) : null}
 							</div>
+							{session.data && !archived ? (
+								<MentorSourcesPanel
+									sessionId={session.data.id}
+									projectId={session.data.projectId}
+									selectedResourceIds={session.data.selectedResourceIds ?? []}
+								/>
+							) : null}
 							<Textarea
 								value={draft}
 								onChange={(event) => setDraft(event.target.value)}
@@ -792,6 +808,7 @@ export function MentorWorkspacePage() {
 								disabled={!canChat || runHere}
 								rows={3}
 								aria-label="导师消息"
+								className="min-h-20 rounded-xl border-border/80 bg-background px-4 py-3 text-sm shadow-none focus-visible:ring-1"
 							/>
 							<div className="flex items-center justify-between gap-2">
 								<div className="flex gap-2">
@@ -838,12 +855,6 @@ export function MentorWorkspacePage() {
 					projectId={session.data.projectId}
 				/>
 			) : null}
-			<SourceNotice
-				domains={[
-					{ domain: 'mentorSessions', name: '导师会话', error: session.error },
-				]}
-				mockDescription="当前展示的是演示导师数据，不会调用模型。"
-			/>
 		</PageContainer>
 	);
 }

@@ -120,6 +120,7 @@ const MESSAGE_USER = {
 	content: '我有哪些任务？',
 	status: 'complete',
 	toolCalls: [],
+	answerScope: 'general',
 	createdAt: '2026-11-20T00:00:00.000Z',
 };
 
@@ -284,8 +285,13 @@ describe('会话与消息', () => {
 
 		expect(screen.getByText('我有哪些任务？')).toBeTruthy();
 		expect(screen.getByText('你有 2 项任务。')).toBeTruthy();
-		expect(screen.getByText(/工具：list_tasks/)).toBeTruthy();
-		expect(screen.getByTestId('source-notice').textContent).toContain('真实数据');
+		const activity = screen.getByTestId('mentor-activity-toggle');
+		expect(activity.textContent).toContain('普通对话');
+		expect(activity.textContent).toContain('工具 1 次');
+		fireEvent.click(activity);
+		expect(screen.getByTestId('mentor-activity-details').textContent).toContain('查看任务');
+		expect(screen.queryByTestId('source-notice')).toBeNull();
+		expect(screen.getByTestId('mentor-current-project').textContent).toContain('线性代数');
 	});
 
 	it('发送消息调用流式发送，输入清空', () => {
@@ -300,7 +306,7 @@ describe('会话与消息', () => {
 		expect(mocks.stream.send).toHaveBeenCalledWith(
 			'解释特征值',
 			expect.any(String),
-			'general',
+			'project',
 		);
 	});
 
@@ -308,7 +314,7 @@ describe('会话与消息', () => {
 		mocks.stream.send.mockResolvedValue(undefined);
 		renderPage();
 
-		fireEvent.change(screen.getByLabelText('回答范围'), { target: { value: 'project' } });
+		fireEvent.change(screen.getByLabelText('回答方式'), { target: { value: 'project' } });
 		fireEvent.change(screen.getByLabelText('导师消息'), {
 			target: { value: '特征值可以小于零吗？' },
 		});
@@ -329,7 +335,7 @@ describe('会话与消息', () => {
 		};
 		renderPage('/mentor?session=s-1&project=p-1&scope=selected');
 
-		expect((screen.getByLabelText('回答范围') as HTMLSelectElement).value).toBe('selected');
+		expect((screen.getByLabelText('回答方式') as HTMLSelectElement).value).toBe('selected');
 		fireEvent.change(screen.getByLabelText('导师消息'), { target: { value: '讲讲资料' } });
 		fireEvent.click(screen.getByRole('button', { name: '发送' }));
 
@@ -368,7 +374,7 @@ describe('会话与消息', () => {
 		};
 		renderPage();
 
-		fireEvent.change(screen.getByLabelText('回答范围'), { target: { value: 'selected' } });
+		fireEvent.change(screen.getByLabelText('回答方式'), { target: { value: 'selected' } });
 		fireEvent.change(screen.getByLabelText('导师消息'), { target: { value: '讲讲资料' } });
 
 		expect(screen.getByText('还没有选择资料')).toBeTruthy();
@@ -402,9 +408,11 @@ describe('会话与消息', () => {
 		};
 		renderPage();
 
-		expect(screen.getByText(/覆盖部分/)).toBeTruthy();
+		expect(screen.getByTestId('mentor-activity-toggle').textContent).toContain('部分覆盖');
+		expect(screen.queryByText('改用已选资料并重新发送')).toBeNull();
+		fireEvent.click(screen.getByTestId('mentor-activity-toggle'));
 		fireEvent.click(screen.getByText('改用已选资料并重新发送'));
-		expect((screen.getByLabelText('回答范围') as HTMLSelectElement).value).toBe('selected');
+		expect((screen.getByLabelText('回答方式') as HTMLSelectElement).value).toBe('selected');
 	});
 
 	it('运行中显示停止按钮，点击调用 stop', () => {
@@ -499,6 +507,7 @@ describe('滚动定位', () => {
 			});
 		});
 
+		fireEvent.click(screen.getAllByTestId('mentor-activity-toggle').at(-1)!);
 		const citations = screen.getAllByTestId('mentor-citations');
 		expect(citations).toHaveLength(1);
 		fireEvent.click(screen.getByText(/精读笔记\.md · 第 1 段/));
@@ -747,7 +756,11 @@ describe('三态与空态', () => {
 
 		expect(screen.getByText('已中断')).toBeTruthy();
 		expect(screen.getByText('失败')).toBeTruthy();
-		expect(screen.getByText(/provider_error/)).toBeTruthy();
+		const failedActivity = screen
+			.getAllByTestId('mentor-activity-toggle')
+			.find((item) => item.textContent?.includes('本轮失败')) as HTMLButtonElement;
+		fireEvent.click(failedActivity);
+		expect(screen.getByTestId('mentor-activity-failure').textContent).toContain('provider_error');
 	});
 });
 

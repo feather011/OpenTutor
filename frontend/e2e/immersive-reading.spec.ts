@@ -100,9 +100,12 @@ test.describe('阶段 3 沉浸阅读首批', () => {
 
 	async function askAboutParagraph(page: Page, paragraphId: string): Promise<void> {
 		await page.locator(`[data-paragraph-id="${paragraphId}"]`).selectText();
-		await page.getByTestId('reading-select-ask').click();
+		await page.getByTestId('reading-pane').dispatchEvent('pointerup');
+		await expect(page.getByTestId('reading-focus-context')).toBeVisible();
+		await expect(page.getByTestId('reading-composer')).toBeFocused();
 		await page.getByTestId('reading-composer').fill('这一段讲了什么？只依据所选段落回答。');
 		await page.getByTestId('reading-send').click();
+		await page.getByTestId('mentor-activity-toggle').last().click();
 		await expect(page.getByTestId('mentor-citation')).toHaveCount(1);
 	}
 
@@ -141,7 +144,7 @@ test.describe('阶段 3 沉浸阅读首批', () => {
 			document.dispatchEvent(new Event('selectionchange'));
 		});
 		await expect(page.getByTestId('reading-selection-hint')).toBeVisible();
-		await expect(page.getByTestId('reading-select-ask')).toHaveCount(0);
+		await expect(page.getByTestId('reading-focus-context')).toHaveCount(0);
 		await expect(page.getByTestId('mentor-citation')).toHaveCount(0);
 		await page.evaluate(() => window.getSelection()?.removeAllRanges());
 
@@ -188,6 +191,7 @@ test.describe('阶段 3 沉浸阅读首批', () => {
 
 		// 旧引用仍在会话里，但展开时只能得到“原文暂不可读”，不能伪造内容。
 		await page.goto(`/mentor?session=${sessionId}&project=${projectId}&scope=selected`);
+		await page.getByTestId('mentor-activity-toggle').first().click();
 		const oldCitation = page.getByTestId('mentor-citation').first();
 		await oldCitation.getByRole('button', { name: /展开/ }).click();
 		await expect(oldCitation).toContainText('原文暂不可读');
@@ -210,9 +214,12 @@ test.describe('阶段 3 沉浸阅读首批', () => {
 		const paragraphId = await pageTwoParagraph.getAttribute('data-paragraph-id');
 		expect(paragraphId).toBeTruthy();
 		await pageTwoParagraph.selectText();
-		await page.getByTestId('reading-select-ask').click();
+		await page.getByTestId('reading-pane').dispatchEvent('pointerup');
+		await expect(page.getByTestId('reading-focus-context')).toBeVisible();
+		await expect(page.getByTestId('reading-composer')).toBeFocused();
 		await page.getByTestId('reading-composer').fill('第 2 页的关键句是什么？');
 		await page.getByTestId('reading-send').click();
+		await page.getByTestId('mentor-activity-toggle').last().click();
 
 		const citation = page.getByTestId('mentor-citation').first();
 		await expect(citation).toContainText('第 2 页');
@@ -237,7 +244,7 @@ test.describe('阶段 3 沉浸阅读首批', () => {
 
 		await page.goto(readingUrl(resourceId, projectId, sessionId));
 		await expect(page.getByTestId('reading-unreadable')).toContainText('扫描件');
-		await expect(page.getByTestId('reading-select-ask')).toHaveCount(0);
+		await expect(page.getByTestId('reading-focus-context')).toHaveCount(0);
 		await expect(page.getByTestId('reading-composer')).toBeDisabled();
 
 		const downloadPromise = page.waitForEvent('download');
@@ -284,6 +291,7 @@ test.describe('阶段 3 沉浸阅读首批', () => {
 		expect(answered.ok()).toBeTruthy();
 
 		await page.goto(readingUrl(resourceA, projectId, sessionId));
+		await page.getByTestId('mentor-activity-toggle').last().click();
 		const citation = page.getByTestId('mentor-citation').first();
 		await expect(citation).toBeVisible();
 		await expect(citation).toContainText('第 51 段');
@@ -332,6 +340,7 @@ test.describe('阶段 3 沉浸阅读首批', () => {
 
 		await page.goto(readingUrl(resourceA, projectId, sessionId));
 		await expect(page.getByTestId('reading-practice')).toBeVisible();
+		await page.getByTestId('mentor-activity-toggle').last().click();
 		await page.route('**/api/resources/*/quick-practice', async (route) => {
 			await new Promise((resolve) => setTimeout(resolve, 1500));
 			await route.continue();
@@ -358,11 +367,13 @@ test.describe('阶段 3 沉浸阅读首批', () => {
 		await expect(page.getByTestId('reading-pane')).toBeVisible();
 
 		await page.locator('[data-paragraph-id="p50"]').selectText();
-		await page.getByTestId('reading-select-ask').click();
+		await page.getByTestId('reading-pane').dispatchEvent('pointerup');
+		await expect(page.getByTestId('reading-focus-context')).toBeVisible();
 		await expect(page.getByTestId('reading-composer')).toBeVisible();
 		await expect(page.getByTestId('reading-composer')).toBeFocused();
 		await page.getByTestId('reading-composer').fill('这一段讲了什么？只依据所选段落回答。');
 		await page.getByTestId('reading-send').click();
+		await page.getByTestId('mentor-activity-toggle').last().click();
 		await expect(page.getByTestId('mentor-citation')).toHaveCount(1);
 
 		// Simulate reading from the top: the hidden pane would stay at the top
@@ -406,6 +417,8 @@ test.describe('阶段 3 沉浸阅读首批', () => {
 		await expect(page.getByTestId('reading-pane')).toBeVisible();
 		await expect(target).toBeVisible();
 		await expect(target).not.toBeInViewport();
+		await page.getByTestId('mentor-activity-toggle').first().click();
+		await page.getByTestId('mentor-activity-toggle').last().click();
 
 		// 第一次跨资料：B → A。
 		const toA = page.getByTestId('mentor-citation').filter({ hasText: '第 3 段' }).first();
@@ -416,6 +429,10 @@ test.describe('阶段 3 沉浸阅读首批', () => {
 		await expect(page.getByTestId('reading-highlight')).toContainText('A-LINK-TARGET');
 
 		// 再点回 B：B 正文已缓存，仍须滚到 p50 并高亮，不能停在顶部。
+		const lastActivity = page.getByTestId('mentor-activity-toggle').last();
+		if ((await lastActivity.getAttribute('aria-expanded')) !== 'true') {
+			await lastActivity.click();
+		}
 		const toB = page.getByTestId('mentor-citation').filter({ hasText: '第 51 段' }).first();
 		await expect(toB).toBeVisible();
 		await expandCitation(toB);

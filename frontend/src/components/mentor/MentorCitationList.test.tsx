@@ -56,18 +56,39 @@ describe('MentorCitationList', () => {
 		expect(screen.queryByTestId('mentor-citations')).toBeNull();
 	});
 
-	it('默认只显示资料来源与段号，展开后才展示引用原文', () => {
+	it('来源列表默认整体收起，可展开并再次整体收起', () => {
 		renderList();
+		const sectionToggle = screen.getByRole('button', { name: /本轮用到的原文/ });
+		expect(sectionToggle.getAttribute('aria-expanded')).toBe('false');
+		expect(screen.queryByTestId('mentor-citation')).toBeNull();
+		fireEvent.click(sectionToggle);
+		expect(sectionToggle.getAttribute('aria-expanded')).toBe('true');
 		expect(screen.getByText(/精读笔记\.md · 第 3 段/)).toBeTruthy();
 		expect(screen.queryByText('张量是多重线性映射。')).toBeNull();
 		fireEvent.click(screen.getByText(/精读笔记\.md · 第 3 段/));
 		expect(screen.getByText('张量是多重线性映射。')).toBeTruthy();
-		fireEvent.click(screen.getByText(/精读笔记\.md · 第 3 段/));
+		fireEvent.click(sectionToggle);
+		expect(sectionToggle.getAttribute('aria-expanded')).toBe('false');
 		expect(screen.queryByText('张量是多重线性映射。')).toBeNull();
+	});
+
+	it('外层已统一折叠时直接显示单条来源，不再重复整组开关', () => {
+		render(
+			<MemoryRouter>
+				<MentorCitationList citations={[CITATION]} projectId="p-1" showDisclosure={false} />
+			</MemoryRouter>,
+		);
+		expect(screen.queryByRole('button', { name: /本轮用到的原文/ })).toBeNull();
+		const row = screen.getByText(/精读笔记\.md · 第 3 段/);
+		expect(row).toBeTruthy();
+		expect(screen.queryByText('张量是多重线性映射。')).toBeNull();
+		fireEvent.click(row);
+		expect(screen.getByText('张量是多重线性映射。')).toBeTruthy();
 	});
 
 	it('PDF 引用显示物理页，而不是段落序号', () => {
 		renderList([{ ...CITATION, page: 2 }]);
+		fireEvent.click(screen.getByRole('button', { name: /本轮用到的原文/ }));
 		expect(screen.getByText(/精读笔记\.md · 第 2 页/)).toBeTruthy();
 		expect(screen.queryByText(/第 3 段/)).toBeNull();
 	});
@@ -85,6 +106,7 @@ describe('MentorCitationList', () => {
 			},
 		};
 		renderList([{ ...CITATION, page: 2 }]);
+		fireEvent.click(screen.getByRole('button', { name: /本轮用到的原文/ }));
 		fireEvent.click(screen.getByText(/第 2 页/));
 		expect(screen.getByText(/当前文件中的第 2 页/)).toBeTruthy();
 	});
@@ -101,6 +123,7 @@ describe('MentorCitationList', () => {
 			},
 		};
 		renderList();
+		fireEvent.click(screen.getByRole('button', { name: /本轮用到的原文/ }));
 		fireEvent.click(screen.getByText(/精读笔记\.md · 第 3 段/));
 		expect(screen.getByText(/当前文件中的第 3 段/)).toBeTruthy();
 		expect(screen.queryByText(/引用与当前文件不再一致/)).toBeNull();
@@ -118,6 +141,7 @@ describe('MentorCitationList', () => {
 			},
 		};
 		renderList();
+		fireEvent.click(screen.getByRole('button', { name: /本轮用到的原文/ }));
 		fireEvent.click(screen.getByText(/精读笔记\.md · 第 3 段/));
 		expect(screen.getByText(/引用与当前文件不再一致/)).toBeTruthy();
 	});
@@ -134,6 +158,7 @@ describe('MentorCitationList', () => {
 			},
 		};
 		renderList();
+		fireEvent.click(screen.getByRole('button', { name: /本轮用到的原文/ }));
 		fireEvent.click(screen.getByText(/精读笔记\.md · 第 3 段/));
 		const call = mocks.calls.at(-1);
 		expect(call?.[0]).toBe('r-1');
@@ -148,6 +173,7 @@ describe('MentorCitationList', () => {
 			error: new Error('当前只支持 TXT 或 Markdown 原文'),
 		};
 		renderList();
+		fireEvent.click(screen.getByRole('button', { name: /本轮用到的原文/ }));
 		fireEvent.click(screen.getByText(/精读笔记\.md · 第 3 段/));
 		expect(screen.getByText(/原文暂不可读/)).toBeTruthy();
 		const link = screen.getByText('打开资料页 / 下载原文件');

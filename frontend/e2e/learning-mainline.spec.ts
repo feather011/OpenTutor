@@ -84,10 +84,11 @@ function readingUrl(resourceId: string, projectId: string, sessionId: string): s
 async function askAbout(page: Page, paragraphId: string): Promise<void> {
 	await page.locator(`[data-paragraph-id="${paragraphId}"]`).focus();
 	await page.keyboard.press('Enter');
-	await expect(page.getByTestId('reading-select-ask')).toBeVisible();
-	await page.getByTestId('reading-select-ask').click();
+	await expect(page.getByTestId('reading-focus-context')).toBeVisible();
+	await expect(page.getByTestId('reading-composer')).toBeFocused();
 	await page.getByTestId('reading-composer').fill('这一段讲了什么？只依据所选段落回答。');
 	await page.getByTestId('reading-send').click();
+	await page.getByTestId('mentor-activity-toggle').last().click();
 	await expect(page.getByTestId('mentor-citation')).toHaveCount(1);
 }
 
@@ -163,11 +164,11 @@ test('手机主线：菜单 → 阅读 → 提问 → 引用 → 练两题', asy
 
 	await page.locator('[data-paragraph-id="p2"]').focus();
 	await page.keyboard.press('Enter');
-	await expect(page.getByTestId('reading-select-ask')).toBeVisible();
-	await page.getByTestId('reading-select-ask').click();
+	await expect(page.getByTestId('reading-focus-context')).toBeVisible();
 	await expect(page.getByTestId('reading-composer')).toBeFocused();
 	await page.getByTestId('reading-composer').fill('这一段讲了什么？只依据所选段落回答。');
 	await page.getByTestId('reading-send').click();
+	await page.getByTestId('mentor-activity-toggle').last().click();
 	await expect(page.getByTestId('mentor-citation')).toHaveCount(1);
 	const citation = page.getByTestId('mentor-citation').first();
 	await citation.getByRole('button', { name: '展开' }).click();

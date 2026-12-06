@@ -1,5 +1,5 @@
-import { XIcon } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronDownIcon, XIcon } from 'lucide-react';
+import { useId, useState } from 'react';
 
 import { describeApiError } from '@/api/domain/learning';
 import { Button } from '@/components/ui/button';
@@ -25,6 +25,8 @@ export function MentorSourcesPanel({ sessionId, projectId, selectedResourceIds }
 	const resources = useLearningResourcesByProject(projectId);
 	const setResources = useSetMentorSessionResources();
 	const [error, setError] = useState<string | null>(null);
+	const [expanded, setExpanded] = useState(false);
+	const panelId = useId();
 
 	const all = resources.data ?? [];
 	const byId = new Map(all.map((resource) => [resource.id, resource]));
@@ -49,11 +51,24 @@ export function MentorSourcesPanel({ sessionId, projectId, selectedResourceIds }
 	};
 
 	return (
-		<div className="flex flex-col gap-2" data-testid="mentor-sources">
-			<div className="flex flex-wrap items-center gap-1.5">
-				<span className="text-xs text-text-tertiary">本轮资料</span>
+		<div className="flex min-w-0 flex-col gap-2" data-testid="mentor-sources">
+			<button
+				type="button"
+				className="inline-flex h-8 w-fit max-w-full items-center gap-2 rounded-full bg-muted/45 px-3 text-xs text-text-secondary transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+				aria-expanded={expanded}
+				aria-controls={panelId}
+				data-testid="mentor-sources-toggle"
+				onClick={() => setExpanded((value) => !value)}
+			>
+				<span className="truncate">本轮资料 · {selected.length} 份</span>
+				<ChevronDownIcon
+					className={`size-3 shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`}
+				/>
+			</button>
+			<div id={panelId} hidden={!expanded} className="flex min-w-0 flex-col gap-2">
+				<div className="flex flex-wrap items-center gap-1.5">
 				{selected.length === 0 ? (
-					<span className="text-xs text-text-tertiary">未选择（导师只能读项目数据）</span>
+					<span className="text-xs text-text-tertiary">还没有选择资料。</span>
 				) : (
 					selected.map((resource) => (
 						<span
@@ -122,6 +137,7 @@ export function MentorSourcesPanel({ sessionId, projectId, selectedResourceIds }
 					{error}
 				</span>
 			) : null}
+			</div>
 		</div>
 	);
 }

@@ -1,4 +1,4 @@
-import { DownloadIcon, MessageCircleIcon, SparklesIcon } from 'lucide-react';
+import { DownloadIcon, SparklesIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
@@ -59,9 +59,9 @@ export function ReadingPage() {
 	const sessionId = sessionParam ?? sessionOverride ?? sessions.data?.[0]?.id;
 	const sessionQuery = useMentorSession(sessionId);
 
-	const [selection, setSelection] = useState<{ paragraphId: string; text: string } | null>(null);
 	const [selectionHint, setSelectionHint] = useState<string | null>(null);
 	const [focus, setFocus] = useState<MentorFocus | null>(null);
+	const [focusSnippet, setFocusSnippet] = useState('');
 	const [highlightId, setHighlightId] = useState<string | null>(null);
 	const [citationError, setCitationError] = useState<string | null>(null);
 	const [practiceError, setPracticeError] = useState<string | null>(null);
@@ -132,9 +132,9 @@ export function ReadingPage() {
 	// Clearing the map here would wipe the very nodes B just mounted.
 	useEffect(() => {
 		restoreCompleteRef.current = false;
-		setSelection(null);
 		setSelectionHint(null);
 		setFocus(null);
+		setFocusSnippet('');
 		setHighlightId(null);
 		setMobileView('read');
 		setPendingReadTarget(null);
@@ -293,50 +293,68 @@ export function ReadingPage() {
 		});
 	}, [projectId, resourceId, textQuery.data, userId]);
 
-	// Selection must stay inside one paragraph; the text itself is display-only.
-	useEffect(() => {
-		const updateSelection = () => {
-			if (!paneRef.current) return;
-			const selected = window.getSelection();
-			if (!selected || selected.isCollapsed || selected.rangeCount === 0) {
-				setSelection(null);
-				return;
-			}
-			const anchorNode =
-				selected.anchorNode instanceof Element
-					? selected.anchorNode
-					: selected.anchorNode?.parentElement;
-			const focusNode =
-				selected.focusNode instanceof Element
-					? selected.focusNode
-					: selected.focusNode?.parentElement;
-			const anchor = anchorNode?.closest<HTMLElement>('[data-paragraph-id]');
-			const focusElement = focusNode?.closest<HTMLElement>('[data-paragraph-id]');
-			if (!anchor || !focusElement || !paneRef.current.contains(anchor)) return;
-			if (anchor.dataset.paragraphId !== focusElement.dataset.paragraphId) {
-				setSelection(null);
-				setSelectionHint('请只在单个段落内选择文字。');
-				return;
-			}
-			const text = selected.toString().trim();
-			if (!text) {
-				setSelection(null);
-				return;
-			}
-			setSelection({ paragraphId: anchor.dataset.paragraphId ?? '', text });
+	const readTextSelection = useCallback(
+		(): { paragraphId: string; text: string } | { error: string } | null => {
+		const pane = paneRef.current;
+		const selected = window.getSelection();
+		if (!pane || !selected || selected.isCollapsed || selected.rangeCount === 0) return null;
+		const anchorNode =
+			selected.anchorNode instanceof Element ? selected.anchorNode : selected.anchorNode?.parentElement;
+		const focusNode =
+			selected.focusNode instanceof Element ? selected.focusNode : selected.focusNode?.parentElement;
+		const anchor = anchorNode?.closest<HTMLElement>('[data-paragraph-id]');
+		const focusElement = focusNode?.closest<HTMLElement>('[data-paragraph-id]');
+		if (!anchor || !focusElement || !pane.contains(anchor)) return null;
+		if (anchor.dataset.paragraphId !== focusElement.dataset.paragraphId) {
+			return { error: '请只在单个段落内选择文字。' } as const;
+		}
+		const text = selected.toString().trim();
+		const paragraphId = anchor.dataset.paragraphId;
+		return text && paragraphId ? { paragraphId, text } : null;
+		},
+		[],
+	);
+
+	const attachFocusSnippet = useCallback(
+		(paragraphId: string, text: string) => {
+			setFocus({ resourceId, paragraphId });
+			setFocusSnippet(text);
 			setSelectionHint(null);
+			pendingComposerFocus.current = true;
+			setMobileView('mentor');
+		},
+		[resourceId],
+	);
+
+	// The selected quote is a display-only composer attachment. The server still
+	// resolves the paragraph and supplies the verified source evidence.
+	const enterMentorWithSelection = useCallback(() => {
+		const selected = readTextSelection();
+		if (!selected) return;
+		if ('error' in selected) {
+			setSelectionHint(selected.error);
+			return;
+		}
+		attachFocusSnippet(selected.paragraphId, selected.text);
+	}, [attachFocusSnippet, readTextSelection]);
+
+	useEffect(() => {
+		const updateSelectionHint = () => {
+			const selected = readTextSelection();
+			if (selected && 'error' in selected) setSelectionHint(selected.error);
+			else if (selected) setSelectionHint(null);
 		};
-		document.addEventListener('selectionchange', updateSelection);
-		return () => document.removeEventListener('selectionchange', updateSelection);
-	}, [textQuery.data]);
+		document.addEventListener('selectionchange', updateSelectionHint);
+		return () => document.removeEventListener('selectionchange', updateSelectionHint);
+	}, [readTextSelection, textQuery.data]);
 
 	const ensureSelected = async () => {
 		if (!sessionId) throw new Error('导师会话尚未准备好。');
 		const current = sessionQuery.data?.selectedResourceIds ?? [];
-		if (current.includes(resourceId)) return;
+		if (current[0] === resourceId) return;
 		await setResources.mutateAsync({
 			sessionId,
-			resourceIds: [...current, resourceId],
+			resourceIds: [resourceId, ...current.filter((id) => id !== resourceId)],
 		});
 	};
 
@@ -457,8 +475,7 @@ export function ReadingPage() {
 				event.preventDefault();
 				const text = event.currentTarget.textContent?.trim() ?? '';
 				if (!text) return;
-				setSelection({ paragraphId: paragraph.paragraphId, text });
-				setSelectionHint(null);
+				attachFocusSnippet(paragraph.paragraphId, text);
 			}}
 			className={
 				highlightId === paragraph.paragraphId
@@ -492,7 +509,7 @@ export function ReadingPage() {
 		return text.paragraphs.map(paragraphNode);
 		// paragraphNode is intentionally inline; dependencies cover all inputs.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [highlightId, text]);
+	}, [attachFocusSnippet, highlightId, text]);
 
 	if (resourceQuery.isLoading || (textQuery.isLoading && !notFound)) {
 		return (
@@ -611,20 +628,6 @@ export function ReadingPage() {
 								{selectionHint}
 							</p>
 						) : null}
-						{selection ? (
-							<Button
-								data-testid="reading-select-ask"
-								className="w-fit"
-								size="sm"
-								onClick={() => {
-									setFocus({ resourceId, paragraphId: selection.paragraphId });
-									setMobileView('mentor');
-									pendingComposerFocus.current = true;
-								}}
-							>
-								<MessageCircleIcon /> 就所选提问
-							</Button>
-						) : null}
 						{unreadable ? (
 							<Alert data-testid="reading-unreadable" variant="destructive">
 								<AlertTitle>无法提取原文</AlertTitle>
@@ -640,6 +643,7 @@ export function ReadingPage() {
 								ref={paneRef}
 								data-testid="reading-pane"
 								onScroll={handleScroll}
+								onPointerUp={enterMentorWithSelection}
 								className="min-h-[320px] flex-1 overflow-y-auto rounded-md border bg-background p-4 text-[17px] leading-8 text-[var(--reading-text)] sm:p-6"
 							>
 								<div className="mx-auto max-w-[68ch]">{content}</div>
@@ -657,7 +661,13 @@ export function ReadingPage() {
 							<ReadingMentorPanel
 								sessionId={sessionId}
 								projectId={projectId}
+								resourceTitle={resource.title}
 								focus={focus ?? undefined}
+								focusSnippet={focusSnippet}
+								onClearFocus={() => {
+									setFocus(null);
+									setFocusSnippet('');
+								}}
 								onBeforeSend={ensureSelected}
 								onCitationJump={(citation) => void handleCitationJump(citation)}
 								projectQuestionHref={

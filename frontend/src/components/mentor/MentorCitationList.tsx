@@ -1,5 +1,5 @@
-import { FileTextIcon, QuoteIcon } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronDownIcon, FileTextIcon, QuoteIcon } from 'lucide-react';
+import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
@@ -109,26 +109,62 @@ export function MentorCitationList({
 	citations,
 	projectId,
 	onJump,
+	showDisclosure = true,
 }: {
 	citations: MentorCitation[];
 	/** 引用只在这个项目里可核验；资料移出项目后不再展示原文。 */
 	projectId: string | undefined;
 	onJump?: (citation: MentorCitation) => void;
+	/** 导师工作区已在整轮依据外层统一折叠，内部只折叠单条原文。 */
+	showDisclosure?: boolean;
 }) {
+	const [expanded, setExpanded] = useState(false);
+	const listId = useId();
 	if (citations.length === 0) return null;
+	if (!showDisclosure) {
+		return (
+			<div className="flex min-w-0 flex-col gap-1.5" data-testid="mentor-citations">
+				{citations.map((citation) => (
+					<CitationSource
+						key={`${citation.resourceId}:${citation.paragraphId}`}
+						citation={citation}
+						projectId={projectId}
+						onJump={onJump}
+					/>
+				))}
+			</div>
+		);
+	}
 	return (
-		<div className="flex flex-col gap-1.5" data-testid="mentor-citations">
-			<p className="flex items-center gap-1 text-xs text-text-tertiary">
-				<FileTextIcon className="size-3" /> 本轮用到的原文（可展开核对）
-			</p>
-			{citations.map((citation) => (
-				<CitationSource
-					key={`${citation.resourceId}:${citation.paragraphId}`}
-					citation={citation}
-					projectId={projectId}
-					onJump={onJump}
+		<div className="flex min-w-0 flex-col gap-1.5" data-testid="mentor-citations">
+			<button
+				type="button"
+				className="flex w-full min-w-0 items-center gap-1 rounded px-1 py-1 text-left text-xs text-text-tertiary hover:bg-muted/50"
+				aria-expanded={expanded}
+				aria-controls={listId}
+				onClick={() => setExpanded((value) => !value)}
+			>
+				<FileTextIcon className="size-3 shrink-0" />
+				<span className="min-w-0 flex-1 truncate">
+					本轮用到的原文 · {citations.length} 条
+				</span>
+				<span className="shrink-0">{expanded ? '收起' : '展开核对'}</span>
+				<ChevronDownIcon
+					className={`size-3 shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`}
 				/>
-			))}
+			</button>
+			{expanded ? (
+				<div id={listId} className="flex min-w-0 flex-col gap-1.5">
+					{citations.map((citation) => (
+						<CitationSource
+							key={`${citation.resourceId}:${citation.paragraphId}`}
+							citation={citation}
+							projectId={projectId}
+							onJump={onJump}
+						/>
+					))}
+				</div>
+			) : null}
 		</div>
 	);
 }

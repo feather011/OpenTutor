@@ -2,7 +2,6 @@ import { RefreshCwIcon } from 'lucide-react';
 
 import { Markdown } from '@/components/markdown';
 import { MentorActivity } from '@/components/mentor/MentorActivity';
-import { MentorCitationList } from '@/components/mentor/MentorCitationList';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { MentorCitation, MentorMessage } from '@/domain/learning';
@@ -36,10 +35,10 @@ export function MentorMessageItem({
 }) {
 	return (
 		<div
-			className={`flex min-w-0 flex-col gap-1 rounded-lg border p-3 ${
+			className={`flex min-w-0 flex-col gap-3 rounded-2xl border px-4 py-4 md:px-6 md:py-5 ${
 				message.role === 'user'
-					? 'border-emerald-200 bg-emerald-50 dark:border-emerald-900/70 dark:bg-emerald-950/35'
-					: 'border-border bg-background'
+					? 'ml-auto w-fit max-w-[min(88%,48rem)] border-[#dbe7dd] bg-[#eaf2ec] dark:border-emerald-900/70 dark:bg-emerald-950/35'
+					: 'mr-auto w-full max-w-5xl border-border/70 bg-background shadow-sm'
 			}`}
 			data-testid="mentor-message"
 		>
@@ -66,11 +65,8 @@ export function MentorMessageItem({
 				prompt={prompt}
 				focusResourceName={focusResourceName}
 				onUseSelected={onUseSelected}
-			/>
-			<MentorCitationList
-				citations={message.citations ?? []}
 				projectId={projectId}
-				onJump={onCitationJump}
+				onCitationJump={onCitationJump}
 			/>
 			{message.role === 'assistant' && message.status === 'failed' && onRetry ? (
 				<Button

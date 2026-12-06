@@ -1,9 +1,11 @@
 import { ChevronDownIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 
+import { MentorCitationList } from '@/components/mentor/MentorCitationList';
 import { Badge } from '@/components/ui/badge';
 import type {
 	MentorAnswerScope,
+	MentorCitation,
 	MentorMessage,
 	MentorRetrieval,
 	MentorToolCall,
@@ -249,7 +251,7 @@ function CollapsedSummary({
 	if (failed) parts.push('本轮失败');
 	return (
 		<span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 [overflow-wrap:anywhere]">
-			<span className="font-medium text-text-secondary">本轮活动</span>
+			<span className="font-medium text-text-secondary">本轮依据</span>
 			{parts.map((part, index) => (
 				<span key={`${part}-${index}`} className={part.includes('失败') ? 'text-destructive' : ''}>
 					{index === 0 ? '' : '· '}
@@ -294,12 +296,16 @@ export function MentorActivity({
 	prompt,
 	focusResourceName,
 	onUseSelected,
+	projectId,
+	onCitationJump,
 }: {
 	message: MentorMessage;
 	prompt?: MentorMessage;
 	/** The reading page already knows the focused resource title. */
 	focusResourceName?: string;
 	onUseSelected?: () => void;
+	projectId: string | undefined;
+	onCitationJump?: (citation: MentorCitation) => void;
 }) {
 	const [open, setOpen] = useState(false);
 	const panelId = useId();
@@ -348,7 +354,7 @@ export function MentorActivity({
 				type="button"
 				aria-expanded={open}
 				aria-controls={panelId}
-				className="flex w-full min-w-0 items-center gap-1 rounded px-1 py-1 text-left text-xs text-text-tertiary hover:bg-muted/50"
+				className="flex w-full min-w-0 items-center gap-2 rounded-xl border border-border/70 bg-muted/25 px-3 py-3 text-left text-xs text-text-tertiary transition-colors hover:bg-muted/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 				data-testid="mentor-activity-toggle"
 				onClick={() => setOpen((value) => !value)}
 			>
@@ -369,7 +375,7 @@ export function MentorActivity({
 			{open ? (
 				<div
 					id={panelId}
-					className="flex min-w-0 flex-col gap-3 rounded-md border border-border/70 bg-muted/20 p-2 text-xs"
+					className="flex min-w-0 flex-col gap-4 rounded-xl border border-border/70 bg-background p-4 text-xs"
 					data-testid="mentor-activity-details"
 				>
 					<section className="flex min-w-0 flex-col gap-1">
@@ -473,6 +479,18 @@ export function MentorActivity({
 									<ToolActivity key={call.id} call={call} />
 								))}
 							</ul>
+						</section>
+					) : null}
+
+					{citations.length > 0 ? (
+						<section className="flex min-w-0 flex-col gap-2">
+							<h3 className="font-medium text-foreground">核对引用原文</h3>
+							<MentorCitationList
+								citations={citations}
+								projectId={projectId}
+								onJump={onCitationJump}
+								showDisclosure={false}
+							/>
 						</section>
 					) : null}
 

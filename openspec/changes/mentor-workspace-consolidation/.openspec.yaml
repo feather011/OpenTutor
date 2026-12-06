@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-12-04
+goal: Reduce mentor workspace clutter while preserving session, retrieval,
+  citation, and retry semantics

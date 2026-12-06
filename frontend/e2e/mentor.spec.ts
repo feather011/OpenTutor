@@ -92,6 +92,10 @@ function messageTextarea(page: Page) {
 	return page.getByLabel('导师消息');
 }
 
+async function chooseGeneralScope(page: Page): Promise<void> {
+	await page.getByLabel('回答方式').selectOption('general');
+}
+
 async function chooseModel(page: Page, name: string): Promise<void> {
 	await page.getByTestId('mentor-model-trigger').click();
 	await page.getByRole('button', { name: new RegExp(name) }).click();
@@ -195,6 +199,8 @@ test('导师完整工作流：凭据 → 会话 → 流式工具回复 → 刷�
 	expect(((await sessionsBefore.json()) as { items: unknown[] }).items).toHaveLength(0);
 
 	const question = `E2E 问题 ${stamp}`;
+	await expect(page.getByLabel('回答方式')).toHaveValue('project');
+	await chooseGeneralScope(page);
 	await messageTextarea(page).fill(question);
 	await page.getByRole('button', { name: '发送' }).click();
 	// 只有发送第一条消息后才创建会话。
@@ -207,7 +213,10 @@ test('导师完整工作流：凭据 → 会话 → 流式工具回复 → 刷�
 	);
 	expect(((await sessionsAfter.json()) as { items: unknown[] }).items).toHaveLength(1);
 	await expect(page.getByText('E2E 导师任务').first()).toBeVisible({ timeout: 15_000 });
-	await expect(page.getByText(/工具：list_tasks/)).toBeVisible();
+	const activity = page.getByTestId('mentor-activity-toggle').first();
+	await expect(activity).toContainText('工具 1 次');
+	await activity.click();
+	await expect(page.getByTestId('mentor-activity-details').first()).toContainText('查看任务');
 	await waitForSettled(page, sessionId as string);
 
 	const persisted = await messages(page, sessionId as string);
@@ -259,6 +268,7 @@ test('停止生成保留部分内容，失败消息可以重试且不重复用�
 	const sessionId = await createSession(page, projectId);
 
 	await page.goto(`/mentor?session=${sessionId}`);
+	await chooseGeneralScope(page);
 	await messageTextarea(page).fill('慢速回答一下');
 	await page.getByRole('button', { name: '发送' }).click();
 	await expect(page.getByText('正在慢慢思考…')).toBeVisible();
@@ -275,6 +285,7 @@ test('停止生成保留部分内容，失败消息可以重试且不重复用�
 	expect(interrupted.items.at(-1)?.status).toBe('interrupted');
 	expect(interrupted.items.at(-1)?.content).toContain('正在慢慢思考…');
 
+	await chooseGeneralScope(page);
 	await messageTextarea(page).fill('触发失败');
 	await page.getByRole('button', { name: '发送' }).click();
 	await expect(page.getByText('导师暂时无法回答，请稍后重试。')).toBeVisible({
@@ -361,6 +372,7 @@ test('对话界面切换账号级模型，删除 active 后回退', async ({ pag
 
 	await page.request.post(`/api/mentor/credentials/${primary}/activate`);
 	await page.goto(`/mentor?session=${sessionId}`);
+	await chooseGeneralScope(page);
 	const switcher = page.getByTestId('mentor-model-trigger');
 	await expect(switcher).toBeVisible();
 	await expect(switcher).toContainText('fake-model');
@@ -446,6 +458,7 @@ test('运行中切换账号级模型不中断当前回答，下一轮使用新�
 	await page.request.post(`/api/mentor/credentials/${primary}/activate`);
 
 	await page.goto(`/mentor?session=${sessionId}`);
+	await chooseGeneralScope(page);
 	await messageTextarea(page).fill('慢速回答一下');
 	await page.getByRole('button', { name: '发送' }).click();
 	await expect(page.getByText('正在慢慢思考…')).toBeVisible({ timeout: 10_000 });
@@ -476,6 +489,42 @@ test('运行中切换账号级模型不中断当前回答，下一轮使用新�
 	await expect(page.getByText('（模型：qwen-plus）').first()).toBeVisible({ timeout: 15_000 });
 	await waitForSettled(page, sessionId);
 	expect((await credentialsOf(page)).activeId).toBe(backup);
+});
+
+test('手机宽度下导师工作区不横向溢出，活动与输入区可用', async ({ page }) => {
+	const stamp = Date.now();
+	await page.setViewportSize({ width: 390, height: 844 });
+	await login(page, BOB);
+	const projectId = await createProject(page, `E2E 手机导师 ${stamp}`);
+	await saveCredential(page);
+	const sessionId = await createSession(page, projectId, `手机导师会话 ${stamp}`);
+	await sendViaApi(page, sessionId, `手机问题 ${stamp}`);
+
+	await page.goto(`/mentor?session=${sessionId}`);
+	await expect(page.getByTestId('mentor-current-project')).toContainText(`E2E 手机导师 ${stamp}`);
+	await expect(page.getByLabel('回答方式')).toBeVisible();
+	await expect(page.getByTestId('mentor-model-trigger')).toBeVisible();
+	await expect(messageTextarea(page)).toBeVisible();
+
+	const activity = page.getByTestId('mentor-activity-toggle').last();
+	await expect(activity).toContainText('工具 1 次');
+	await activity.click();
+	await expect(page.getByTestId('mentor-activity-details')).toBeVisible();
+	await expect(page.getByTestId('mentor-activity-details')).toContainText('查看任务');
+
+	const overflow = await page.evaluate(() => {
+		const doc = document.documentElement;
+		const activities = [...document.querySelectorAll('[data-testid="mentor-activity"]')];
+		return {
+			documentClientWidth: doc.clientWidth,
+			documentScrollWidth: doc.scrollWidth,
+			activityOverflow: activities.some(
+				(element) => element.scrollWidth > element.clientWidth + 1,
+			),
+		};
+	});
+	expect(overflow.documentScrollWidth).toBeLessThanOrEqual(overflow.documentClientWidth + 1);
+	expect(overflow.activityOverflow).toBe(false);
 });
 
 test('历史会话页可以删除会话，删除后接口也不再可见', async ({ page }) => {

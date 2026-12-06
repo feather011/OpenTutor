@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1040" viewBox="0 0 1440 1040">
+  <defs>
+    <style>
+      .bg{fill:#f3f5f2}.panel{fill:#fff;stroke:#dce4dd;stroke-width:1.5}.muted{fill:#68766d}.ink{fill:#1c2921}.green{fill:#286b52}.line{stroke:#e2e8e3;stroke-width:1.5}.tiny{font:13px 'Microsoft YaHei',sans-serif}.small{font:15px 'Microsoft YaHei',sans-serif}.body{font:17px 'Microsoft YaHei',sans-serif}.title{font:600 21px 'Microsoft YaHei',sans-serif}.label{font:600 14px 'Microsoft YaHei',sans-serif}.button{fill:#fff;stroke:#cfd9d1;stroke-width:1.4}.bubble{fill:#e7f5ec;stroke:#cce8d7;stroke-width:1.2}.whitebubble{fill:#fff;stroke:#e1e7e2;stroke-width:1.2}.chip{fill:#f5f8f5;stroke:#dce4dd;stroke-width:1.2}.dashed{fill:#fbfcfb;stroke:#cfd9d1;stroke-width:1.4;stroke-dasharray:5 4}
+    </style>
+  </defs>
+  <rect width="1440" height="1040" fill="#edf1ed"/>
+  <text x="40" y="44" class="title ink">导师工作区 · 信息层级草图</text>
+  <text x="40" y="70" class="small muted">回答正文优先；项目身份清楚；活动与原文统一收纳；资料范围说清实际行为</text>
+
+  <!-- desktop frame -->
+  <rect x="40" y="100" width="970" height="900" rx="18" class="bg"/>
+  <rect x="40" y="100" width="188" height="900" rx="18" fill="#f8faf8" stroke="#dce4dd"/>
+  <text x="64" y="138" class="title ink">OpenTutor</text>
+  <text x="64" y="190" class="small muted">日常</text>
+  <text x="68" y="232" class="body ink">⌂　今天</text>
+  <text x="68" y="278" class="body ink">▣　项目</text>
+  <text x="68" y="324" class="body ink">▤　资料</text>
+  <text x="68" y="370" class="body ink">▱　复习</text>
+  <line x1="60" y1="398" x2="208" y2="398" class="line"/>
+  <text x="68" y="440" class="body green">▢　学习导师</text>
+  <rect x="162" y="417" width="42" height="26" rx="13" class="button"/>
+  <text x="169" y="435" class="tiny muted">最近⌄</text>
+  <text x="68" y="486" class="body ink">⚙　设置</text>
+
+  <rect x="246" y="116" width="748" height="56" rx="12" class="panel"/>
+  <text x="268" y="151" class="title ink">代数学习</text>
+  <text x="381" y="151" class="small muted">· 函数极限复习</text>
+  <rect x="897" y="128" width="78" height="34" rx="17" class="button"/>
+  <text x="914" y="150" class="small ink">＋ 新会话</text>
+
+  <rect x="246" y="190" width="748" height="550" rx="14" class="panel"/>
+  <rect x="270" y="218" width="520" height="88" rx="14" class="bubble"/>
+  <text x="290" y="245" class="tiny green">你</text>
+  <text x="290" y="276" class="body ink">这章的核心概念是什么？</text>
+  <rect x="270" y="330" width="692" height="244" rx="14" class="whitebubble"/>
+  <text x="292" y="362" class="tiny muted">导师</text>
+  <text x="292" y="403" class="body ink">这章主要讨论函数在给定条件下的连续性，以及极限如何描述</text>
+  <text x="292" y="432" class="body ink">函数在某一点附近的变化。</text>
+  <text x="292" y="479" class="small ink">• 先检查函数在该点是否有定义。</text>
+  <text x="292" y="507" class="small ink">• 再比较左右极限是否一致。</text>
+  <text x="292" y="535" class="small ink">• 若极限等于函数值，则函数在该点连续。</text>
+  <rect x="292" y="592" width="650" height="48" rx="11" class="dashed"/>
+  <text x="310" y="622" class="small green">本轮依据　·　搜索项目资料　·　查阅 3 份资料　·　引用 2 处</text>
+  <text x="916" y="622" class="body muted">⌄</text>
+  <text x="310" y="675" class="tiny muted">展开后查看检索、证据、工具与引用；每条原文仍需单独展开</text>
+
+  <rect x="246" y="758" width="748" height="226" rx="14" class="panel"/>
+  <rect x="266" y="778" width="166" height="38" rx="10" class="button"/>
+  <text x="282" y="803" class="small ink">搜索项目资料　⌄</text>
+  <text x="446" y="802" class="tiny muted">本轮新问题检索当前项目可读资料</text>
+  <rect x="266" y="828" width="172" height="36" rx="18" class="chip"/>
+  <text x="282" y="852" class="small ink">本轮资料 · 2 份　⌄</text>
+  <rect x="842" y="828" width="130" height="36" rx="18" class="button"/>
+  <text x="862" y="852" class="small ink">deepseek-v4-flash　⌄</text>
+  <rect x="266" y="878" width="706" height="62" rx="12" fill="#fbfcfb" stroke="#dce4dd" stroke-width="1.5"/>
+  <text x="284" y="914" class="body muted">问导师一个关于当前项目的问题…</text>
+  <rect x="266" y="952" width="110" height="28" rx="14" class="button"/>
+  <text x="281" y="972" class="tiny ink">✧ 生成练习</text>
+  <rect x="887" y="948" width="85" height="34" rx="17" fill="#286b52"/>
+  <text x="908" y="971" class="small" fill="#fff">发送 ↑</text>
+
+  <!-- mobile -->
+  <text x="1060" y="128" class="title ink">手机</text>
+  <rect x="1050" y="148" width="350" height="836" rx="28" fill="#f3f5f2" stroke="#bfcac1" stroke-width="2"/>
+  <rect x="1068" y="170" width="314" height="64" rx="14" class="panel"/>
+  <text x="1086" y="197" class="label ink">代数学习 · 函数极限复习</text>
+  <text x="1086" y="219" class="tiny muted">项目名始终可见</text>
+  <rect x="1080" y="258" width="268" height="74" rx="14" class="bubble"/>
+  <text x="1096" y="281" class="tiny green">你</text>
+  <text x="1096" y="310" class="small ink">这章的核心概念是什么？</text>
+  <rect x="1080" y="350" width="286" height="214" rx="14" class="whitebubble"/>
+  <text x="1096" y="377" class="tiny muted">导师</text>
+  <text x="1096" y="409" class="small ink">这章主要讨论函数连续性，</text>
+  <text x="1096" y="435" class="small ink">以及极限如何描述局部变化。</text>
+  <text x="1096" y="477" class="tiny ink">• 检查函数是否有定义</text>
+  <text x="1096" y="503" class="tiny ink">• 比较左右极限</text>
+  <text x="1096" y="529" class="tiny ink">• 与函数值相等则连续</text>
+  <rect x="1092" y="580" width="260" height="62" rx="12" class="dashed"/>
+  <text x="1104" y="605" class="tiny green">本轮依据 · 项目资料 · 引用 2 处</text>
+  <text x="1325" y="605" class="small muted">⌄</text>
+  <text x="1104" y="628" class="tiny muted">默认收起，点开查看活动与来源</text>
+  <rect x="1074" y="676" width="302" height="284" rx="16" class="panel"/>
+  <rect x="1090" y="694" width="170" height="36" rx="10" class="button"/>
+  <text x="1102" y="718" class="tiny ink">搜索项目资料　⌄</text>
+  <rect x="1268" y="694" width="92" height="36" rx="18" class="button"/>
+  <text x="1280" y="718" class="tiny ink">模型　⌄</text>
+  <rect x="1090" y="744" width="170" height="32" rx="16" class="chip"/>
+  <text x="1103" y="765" class="tiny ink">本轮资料 · 2 份　⌄</text>
+  <rect x="1090" y="792" width="270" height="100" rx="12" fill="#fbfcfb" stroke="#dce4dd" stroke-width="1.4"/>
+  <text x="1104" y="820" class="small muted">输入问题…</text>
+  <rect x="1090" y="910" width="72" height="30" rx="15" class="button"/>
+  <text x="1101" y="930" class="tiny ink">练习</text>
+  <rect x="1280" y="906" width="80" height="34" rx="17" fill="#286b52"/>
+  <text x="1297" y="929" class="small" fill="#fff">发送</text>
+  <text x="1064" y="1014" class="tiny muted">低保真：先确认结构和交互，不是最终配色稿</text>
+</svg>
