@@ -11,7 +11,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiRequestError } from '@/api/domain/learning';
-import type { Assessment, LearningProject } from '@/domain/learning';
+import type { Assessment, KnowledgeNode, LearningProject } from '@/domain/learning';
 import { ProjectAssessmentsSection } from '@/pages/projects/project-sections';
 
 type QueryState = {
@@ -113,9 +113,9 @@ class ResizeObserverStub {
 	disconnect(): void {}
 }
 
-function renderSection() {
+function renderSection(initialPath = '/projects/p-1/assessments') {
 	return render(
-		<MemoryRouter>
+		<MemoryRouter initialEntries={[initialPath]}>
 			<ProjectAssessmentsSection project={PROJECT} />
 		</MemoryRouter>,
 	);
@@ -199,5 +199,29 @@ describe('项目评估页签', () => {
 
 		expect(screen.getByRole('dialog')).toBeTruthy();
 		expect(screen.getByLabelText('评估标题')).toBeTruthy();
+	});
+
+	it('从路径步骤进入时预选知识点', () => {
+		mocks.nodes = makeQuery({
+			data: [
+				{
+					id: 'n-1',
+					chapterId: 'c-1',
+					projectId: 'p-1',
+					title: '阅读第一段',
+					objective: '',
+					position: 0,
+					prerequisiteIds: [],
+					resourceIds: [],
+				} satisfies KnowledgeNode,
+			],
+		});
+		renderSection('/projects/p-1/assessments?nodeId=n-1&create=1');
+
+		expect(screen.getByRole('dialog')).toBeTruthy();
+		const checkbox = screen.getByRole('checkbox', {
+			name: '覆盖知识点「阅读第一段」',
+		});
+		expect(checkbox.getAttribute('aria-checked')).toBe('true');
 	});
 });

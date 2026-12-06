@@ -9,8 +9,8 @@ import {
 	TargetIcon,
 	Trash2Icon,
 } from 'lucide-react';
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { AssessmentFormDialog } from '@/components/assessment/AssessmentFormDialog';
@@ -747,6 +747,14 @@ export function ProjectAssessmentsSection({ project }: { project: LearningProjec
 	const { data: assessments = [] } = assessmentsQuery;
 	const { data: nodes = [] } = nodesQuery;
 	const deleteAssessment = useDeleteAssessment();
+	const [searchParams] = useSearchParams();
+	const prefillNodeId = searchParams.get('nodeId') ?? '';
+	const createRequested = searchParams.get('create') === '1';
+	const createOpened = useRef(false);
+	const defaultNodeIds = useMemo(
+		() => (prefillNodeId ? [prefillNodeId] : []),
+		[prefillNodeId],
+	);
 
 	const [formOpen, setFormOpen] = useState(false);
 	const [editingAssessment, setEditingAssessment] = useState<Assessment | null>(null);
@@ -759,6 +767,14 @@ export function ProjectAssessmentsSection({ project }: { project: LearningProjec
 		setEditingAssessment(null);
 		setFormOpen(true);
 	};
+
+	useEffect(() => {
+		if (createRequested && !createOpened.current) {
+			createOpened.current = true;
+			setEditingAssessment(null);
+			setFormOpen(true);
+		}
+	}, [createRequested]);
 
 	const openEdit = (assessment: Assessment) => {
 		setEditingAssessment(assessment);
@@ -921,6 +937,7 @@ export function ProjectAssessmentsSection({ project }: { project: LearningProjec
 				onOpenChange={setFormOpen}
 				projectId={project.id}
 				assessment={editingAssessment}
+				defaultNodeIds={defaultNodeIds}
 			/>
 
 			<ConfirmDialog

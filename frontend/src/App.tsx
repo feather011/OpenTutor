@@ -111,6 +111,13 @@ const router = createBrowserRouter([
 				}),
 			},
 			{
+				path: 'projects/:projectId/learning-path',
+				...lazyPage(async () => {
+					const { ProjectDetailPage } = await import('@/pages/projects/ProjectDetailPage');
+					return { Component: ProjectDetailPage };
+				}),
+			},
+			{
 				path: 'assessments/:assessmentId',
 				...lazyPage(async () => {
 					const { AssessmentPage } = await import('@/pages/assessment/AssessmentPage');

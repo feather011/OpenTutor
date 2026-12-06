@@ -36,6 +36,7 @@ import {
 } from '@/hooks/use-learning-data';
 import { formatDate } from '@/lib/format';
 import { projectStatusLabels, projectStatusVariants } from '@/lib/labels';
+import { LearningPathSection } from '@/pages/projects/LearningPathSection';
 import {
 	ProjectAssessmentsSection,
 	ProjectKnowledgeSection,
@@ -221,6 +222,7 @@ export function ProjectDetailPage() {
 					{activeTab === 'knowledge' && <ProjectKnowledgeSection project={project} />}
 					{activeTab === 'tasks' && <ProjectTasksSection project={project} />}
 					{activeTab === 'assessments' && <ProjectAssessmentsSection project={project} />}
+					{activeTab === 'learning-path' && <LearningPathSection project={project} />}
 				</div>
 			</div>
 

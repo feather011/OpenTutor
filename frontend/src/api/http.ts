@@ -51,6 +51,8 @@ export interface RequestOptions {
 	binaryBody?: Blob;
 	/** 二进制请求体的 Content-Type；缺省 `application/octet-stream`。 */
 	contentType?: string;
+	/** 少数二进制接口需要额外元数据头，例如文件的原始 MIME 类型。 */
+	extraHeaders?: Record<string, string>;
 	/**
 	 * 领域特有的错误归一化。
 	 *
@@ -114,6 +116,7 @@ export function buildHeaders(
 export async function requestJson(options: RequestOptions): Promise<unknown> {
 	const url = buildUrl(options.path, options.query);
 	const headers = buildHeaders(options);
+	Object.assign(headers, options.extraHeaders);
 	if (options.binaryBody !== undefined) {
 		headers['Content-Type'] = options.contentType ?? 'application/octet-stream';
 	}
