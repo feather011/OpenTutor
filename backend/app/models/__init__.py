@@ -22,6 +22,11 @@ from app.models.knowledge import (
     KnowledgeNodeResourceRow,
     KnowledgeNodeRow,
 )
+from app.models.learning_path import (
+    LearningPathArtifactRow,
+    LearningPathCandidateRow,
+    LearningPathDraftRow,
+)
 from app.models.learning_project import LearningProjectRow
 from app.models.mentor import (
     MentorCredentialRow,
@@ -52,6 +57,9 @@ __all__ = [
     "KnowledgeNodePrerequisiteRow",
     "KnowledgeNodeResourceRow",
     "KnowledgeNodeRow",
+    "LearningPathArtifactRow",
+    "LearningPathCandidateRow",
+    "LearningPathDraftRow",
     "LearningProjectRow",
     "MentorCredentialRow",
     "MentorExerciseDraftRow",

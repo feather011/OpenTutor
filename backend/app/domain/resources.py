@@ -239,8 +239,12 @@ class ResourceService:
         return self._to_resource(row, links.get(row.id, ()))
 
     async def create(self, user_id: str, draft: ResourceDraft) -> Resource:
-        """创建资源并建立项目关联（可为空）。"""
+        """创建资源并建立项目关联（可为空）。公开入口自行提交。"""
         return await self._create(user_id, draft)
+
+    async def create_without_commit(self, user_id: str, draft: ResourceDraft) -> Resource:
+        """在调用方事务中创建资源；调用方负责 commit/rollback，本方法只 flush。"""
+        return await self._create_without_commit(user_id, draft)
 
     async def import_file(
         self,
@@ -250,6 +254,22 @@ class ResourceService:
         content: bytes,
         project_id: str | None = None,
     ) -> Resource:
+        """导入文件并提交。公开入口保持原有事务边界。"""
+        resource = await self.import_file_without_commit(
+            user_id, filename=filename, content=content, project_id=project_id
+        )
+        await self._session.commit()
+        return resource
+
+    async def import_file_without_commit(
+        self,
+        user_id: str,
+        *,
+        filename: str,
+        content: bytes,
+        project_id: str | None = None,
+    ) -> Resource:
+        """导入候选文件字节但不提交；调用方拥有事务，本方法只 flush。"""
         name = _require_text(filename, "文件名", 255)
         if any(char in "/\\" or unicode_category(char) in {"Cc", "Cs"} for char in name):
             raise InvalidInput("文件名包含不支持的字符")
@@ -278,7 +298,7 @@ class ResourceService:
             source_name=name,
             project_ids=(project_id,) if project_id is not None else (),
         )
-        return await self._create(
+        return await self._create_without_commit(
             user_id,
             draft,
             file=ResourceFileRow(name=name, size_bytes=len(content), content=content),
@@ -302,8 +322,26 @@ class ResourceService:
         *,
         file: ResourceFileRow | None = None,
     ) -> Resource:
+        """公开创建路径：内部只 flush，随后由这里提交一次。"""
+        resource = await self._create_without_commit(user_id, draft, file=file)
+        await self._session.commit()
+        return resource
+
+    async def _create_without_commit(
+        self,
+        user_id: str,
+        draft: ResourceDraft,
+        *,
+        file: ResourceFileRow | None = None,
+    ) -> Resource:
+        """创建资源、文件、项目关联和活动，但不提交。
+
+        调用方必须使用同一个 Session 并在成功时 commit、失败时 rollback。
+        与 commit 的区别：flush 只把 SQL 发给数据库，事务仍未结束。
+        """
         title = _require_text(draft.title, "资源名称", TITLE_MAX_LENGTH)
         project_ids = _unique(draft.project_ids)
+        await self._lock_projects(user_id, project_ids)
         await self._assert_projects_owned(user_id, project_ids)
 
         now = utc_now()
@@ -339,7 +377,6 @@ class ResourceService:
             project_id=project_ids[0] if project_ids else None,
             related_id=row.id,
         )
-        await self._session.commit()
         return self._to_resource(row, project_ids)
 
     async def update(self, user_id: str, resource_id: str, patch: ResourcePatch) -> Resource:
@@ -397,6 +434,7 @@ class ResourceService:
 
         if patch.project_ids is not None:
             project_ids = _unique(patch.project_ids)
+            await self._lock_projects(user_id, (*current_links, *project_ids))
             await self._assert_projects_owned(user_id, project_ids)
             await self._replace_projects(row.id, project_ids)
 
@@ -466,6 +504,20 @@ class ResourceService:
         if row is None:
             raise ResourceNotFound("资源不存在")
         return row
+
+    async def _lock_projects(self, user_id: str, project_ids: Sequence[str]) -> None:
+        """以稳定顺序锁定项目，和项目删除/路径应用共享 project → resource 锁序。"""
+        for project_id in sorted(set(project_ids)):
+            found = await self._session.scalar(
+                select(LearningProjectRow.id)
+                .where(
+                    LearningProjectRow.id == project_id,
+                    LearningProjectRow.user_id == user_id,
+                )
+                .with_for_update()
+            )
+            if found is None:
+                raise ResourceNotFound("学习项目不存在")
 
     async def _assert_projects_owned(self, user_id: str, project_ids: Sequence[str]) -> None:
         """关联的项目必须全部属于当前用户，否则整体拒绝（404，不泄露项目是否存在）。"""

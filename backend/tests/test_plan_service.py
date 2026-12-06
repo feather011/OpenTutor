@@ -19,7 +19,7 @@ from app.domain.plan import PlanService
 
 
 class _DuplicateOnCommitSession:
-    """第一次 `scalar()` 返回任务，第二次返回 None（预检查未命中），提交时撞唯一约束。"""
+    """第一次 `scalar()` 返回任务，第二次返回 None（预检查未命中），flush 时撞唯一约束。"""
 
     def __init__(self) -> None:
         self._scalar_calls = 0
@@ -35,8 +35,11 @@ class _DuplicateOnCommitSession:
     def add(self, row: Any) -> None:
         self.added.append(row)
 
-    async def commit(self) -> None:
+    async def flush(self) -> None:
         raise IntegrityError("INSERT INTO plan_entries", {}, Exception("UNIQUE"))
+
+    async def commit(self) -> None:
+        return None
 
     async def rollback(self) -> None:
         self.rolled_back = True

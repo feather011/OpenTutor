@@ -63,6 +63,66 @@ class FakeMentorRuntime:
         self.validate_credential(credential_payload)
         if "触发无效输出" in user_content or "触发无效输出" in system_prompt:
             return "这不是 JSON"
+        path_marker = "路径证据（JSON）："
+        if path_marker in user_content:
+            try:
+                evidence = json.loads(user_content.rsplit(path_marker, 1)[1].strip())
+            except json.JSONDecodeError:
+                evidence = []
+            if not isinstance(evidence, list) or not evidence:
+                return '{"status":"insufficient","reason":"没有可用的路径证据"}'
+            first = evidence[0]
+            if not isinstance(first, dict):
+                return '{"status":"insufficient","reason":"路径证据格式无效"}'
+            if not all(isinstance(first.get(key), str) for key in ("kind", "id", "paragraphId")):
+                return '{"status":"insufficient","reason":"路径证据格式无效"}'
+            goal_line = next(
+                (
+                    line.removeprefix("学习目标：")
+                    for line in user_content.splitlines()
+                    if line.startswith("学习目标：")
+                ),
+                "学习目标",
+            )
+            steps = [
+                {
+                    "id": "step-1",
+                    "title": f"阅读资料：{goal_line[:80]}",
+                    "objective": "阅读选定证据，完成本步骤的学习目标。",
+                    "estimatedMinutes": 30,
+                    "plannedDate": None,
+                    "prerequisiteIds": [],
+                    "sources": [
+                        {
+                            "kind": first["kind"],
+                            "id": first["id"],
+                            "paragraphId": first["paragraphId"],
+                        }
+                    ],
+                }
+            ]
+            if "两步" in user_content and len(evidence) > 1 and isinstance(evidence[1], dict):
+                second = evidence[1]
+                if all(isinstance(second.get(key), str) for key in ("kind", "id", "paragraphId")):
+                    steps.append(
+                        {
+                            "id": "step-2",
+                            "title": "巩固与练习",
+                            "objective": "用第二段证据完成巩固练习。",
+                            "estimatedMinutes": 45,
+                            "plannedDate": None,
+                            "prerequisiteIds": ["step-1"],
+                            "sources": [
+                                {
+                                    "kind": second["kind"],
+                                    "id": second["id"],
+                                    "paragraphId": second["paragraphId"],
+                                }
+                            ],
+                        }
+                    )
+            return json.dumps({"status": "ok", "steps": steps}, ensure_ascii=False)
+
         marker = "原文段落（JSON）："
         if marker not in user_content:
             return '{"questions": []}'

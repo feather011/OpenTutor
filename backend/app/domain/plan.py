@@ -138,7 +138,23 @@ class PlanService:
     # ------------------------------------------------------------------ 写入
 
     async def schedule(self, user_id: str, task_id: str, planned_date: date) -> PlanEntry:
-        """把任务安排到某一天。"""
+        """把任务安排到某一天；公开入口保留唯一冲突转换和提交边界。"""
+        try:
+            entry = await self.schedule_without_commit(user_id, task_id, planned_date)
+            await self._session.commit()
+            return entry
+        except IntegrityError as error:
+            # 并发下两个请求同时通过存在性检查：唯一约束兜底。
+            await self._session.rollback()
+            raise Conflict("任务已经安排过了") from error
+
+    async def schedule_without_commit(
+        self, user_id: str, task_id: str, planned_date: date
+    ) -> PlanEntry:
+        """创建计划安排但不提交；调用方负责 commit/rollback。
+
+        本方法不捕获 IntegrityError，也不自行重试；外层事务决定回滚。
+        """
         task = await self._find_task(user_id, task_id)
         if task.status == "done":
             raise InvalidInput("已完成的任务不需要再安排")
@@ -161,12 +177,7 @@ class PlanService:
             updated_at=now,
         )
         self._session.add(row)
-        try:
-            await self._session.commit()
-        except IntegrityError as error:
-            # 并发下两个请求同时通过上面的存在性检查：唯一约束兜底。
-            await self._session.rollback()
-            raise Conflict("任务已经安排过了") from error
+        await self._session.flush()
         return await self._entry(user_id, row.id)
 
     async def move(self, user_id: str, entry_id: str, planned_date: date) -> PlanEntry:

@@ -164,7 +164,13 @@ class TaskService:
         return self._to_task(await self._find_row(user_id, task_id))
 
     async def create(self, user_id: str, draft: TaskDraft) -> Task:
-        """创建任务。项目必须是当前账号名下的项目。"""
+        """创建任务并在公开入口提交一次。"""
+        task = await self.create_without_commit(user_id, draft)
+        await self._session.commit()
+        return task
+
+    async def create_without_commit(self, user_id: str, draft: TaskDraft) -> Task:
+        """在调用方事务中创建任务；调用方负责 commit/rollback，本方法只 flush。"""
         title = _require_title(draft.title)
         await self._assert_project_owned(user_id, draft.project_id)
 
@@ -193,7 +199,7 @@ class TaskService:
             project_id=row.project_id,
             related_id=row.id,
         )
-        await self._session.commit()
+        await self._session.flush()
         return self._to_task(row)
 
     async def update(self, user_id: str, task_id: str, patch: TaskPatch) -> Task:

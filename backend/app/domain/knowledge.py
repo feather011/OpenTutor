@@ -193,7 +193,13 @@ class KnowledgeService:
         return self._to_chapter(row, node_ids.get(row.id, ()))
 
     async def create_chapter(self, user_id: str, draft: ChapterDraft) -> Chapter:
-        """创建章节。所属项目必须是当前账号名下的项目。"""
+        """创建章节，并在公开入口提交一次。"""
+        chapter = await self.create_chapter_without_commit(user_id, draft)
+        await self._session.commit()
+        return chapter
+
+    async def create_chapter_without_commit(self, user_id: str, draft: ChapterDraft) -> Chapter:
+        """创建章节但不提交；调用方拥有事务，本方法需要 ID 时会 flush。"""
         title = _require_title(draft.title, "章节名称")
         description = _optional_text(draft.description, "章节说明")
         await self._assert_project_owned(user_id, draft.project_id)
@@ -224,7 +230,7 @@ class KnowledgeService:
             project_id=row.project_id,
             related_id=row.id,
         )
-        await self._session.commit()
+        await self._session.flush()
         return self._to_chapter(row, ())
 
     async def update_chapter(self, user_id: str, chapter_id: str, patch: ChapterPatch) -> Chapter:
@@ -333,7 +339,18 @@ class KnowledgeService:
         return await self._to_node(row, project_id)
 
     async def create_node(self, user_id: str, draft: KnowledgeNodeDraft) -> KnowledgeNode:
-        """创建节点并写入两类关系。"""
+        """创建节点并提交；公开入口保持原事务边界。"""
+        node = await self.create_node_without_commit(user_id, draft)
+        await self._session.commit()
+        return node
+
+    async def create_node_without_commit(
+        self, user_id: str, draft: KnowledgeNodeDraft
+    ) -> KnowledgeNode:
+        """创建节点、资源关系、先修关系和活动，但不提交。
+
+        调用方必须使用同一个 Session 提交或回滚；内部 flush 只让依赖关系拿到 ID。
+        """
         title = _require_title(draft.title, "知识点名称")
         objective = _optional_text(draft.objective, "学习目标")
         chapter = await self._find_chapter(user_id, draft.chapter_id)
@@ -373,7 +390,6 @@ class KnowledgeService:
             project_id=chapter.project_id,
             related_id=row.id,
         )
-        await self._session.commit()
         return await self._to_node(row, chapter.project_id)
 
     async def update_node(

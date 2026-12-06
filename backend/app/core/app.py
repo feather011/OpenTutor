@@ -29,6 +29,7 @@ from app.api.assessments import create_assessments_router
 from app.api.auth import create_auth_router
 from app.api.health import router as health_router
 from app.api.knowledge import create_knowledge_router
+from app.api.learning_path import create_learning_path_router
 from app.api.mentor import create_mentor_router
 from app.api.plan import create_plan_router
 from app.api.practice import create_practice_router
@@ -45,6 +46,7 @@ from app.core.secret_box import secret_box_from_config
 from app.db.health import database_probes
 from app.db.session import DatabaseFactory, create_database
 from app.domain.auth import AuthService
+from app.domain.learning_path_generation_service import LearningPathGenerationService
 from app.domain.mentor import MentorRunRegistry, MentorService
 from app.domain.mentor_credentials import MentorCredentialService
 
@@ -89,6 +91,7 @@ def create_app(
         database = database_factory(resolved.database_url)
         app.state.database = database
         app.state.mentor_service = None
+        app.state.learning_path_generator = None
         sweep_task: asyncio.Task[None] | None = None
         try:
             if resolved.mentor_enabled:
@@ -124,6 +127,9 @@ def create_app(
                         database.session_factory, resolved, runtime, credentials, registry
                     )
                     app.state.mentor_service = service
+                    app.state.learning_path_generator = LearningPathGenerationService(
+                        database.session_factory, runtime, credentials
+                    )
                     await service.recover_stale_runs()
 
                     async def sweep() -> None:
@@ -144,6 +150,7 @@ def create_app(
                 except asyncio.CancelledError:
                     pass
             app.state.mentor_service = None
+            app.state.learning_path_generator = None
             try:
                 await database.dispose()
             finally:
@@ -230,6 +237,7 @@ def create_app(
     app.include_router(create_practice_router(resolver), prefix=resolved.api_prefix)
     app.include_router(create_tasks_router(resolver), prefix=resolved.api_prefix)
     app.include_router(create_knowledge_router(resolver), prefix=resolved.api_prefix)
+    app.include_router(create_learning_path_router(resolver), prefix=resolved.api_prefix)
     app.include_router(create_assessments_router(resolver), prefix=resolved.api_prefix)
     app.include_router(create_activities_router(resolver), prefix=resolved.api_prefix)
     app.include_router(create_plan_router(resolver), prefix=resolved.api_prefix)

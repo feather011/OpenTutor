@@ -252,6 +252,19 @@ printf 'dev-password\n' | uv run python -m app seed-account alice
 | `GET` | `/api/tasks/{id}` | 取单个任务 |
 | `PATCH` | `/api/tasks/{id}` | 更新任务；`dueDate: null` 清空截止日期，不提供表示不改；传 `projectId` 一律 422 |
 | `DELETE` | `/api/tasks/{id}` | 硬删除任务（204） |
+| `GET` | `/api/learning-path/drafts` | 列出学习路径草稿，支持 `?projectId=`；只返回当前账号的数据 |
+| `POST` | `/api/learning-path/drafts` | 创建草稿（201）；`projectId` 与 `goal` 必填，生成搜索建议但不创建资源/知识点/任务/计划 |
+| `GET` | `/api/learning-path/drafts/{id}` | 取单个草稿；跨账号 404 |
+| `GET` | `/api/learning-path/drafts/{id}/execution?today=` | 已应用路径的只读执行视图：步骤、当前任务/计划日期、资料可用性、节点级评估证据与练习记录、可解释建议；`today` 默认服务器日期，非法日期 422；使用只读快照事务 |
+| `PATCH` | `/api/learning-path/drafts/{id}` | 修改目标/时间范围/学习投入；`version` 必填，版本冲突 409 |
+| `PUT` | `/api/learning-path/drafts/{id}/sources` | 保存选中的项目资料与已验证候选；只接受可读项目资源和已验证候选，版本冲突 409 |
+| `POST` | `/api/learning-path/drafts/{id}/generate` | 用选中证据生成结构化步骤；只保存草稿，不创建资源/知识点/任务/计划/评估 |
+| `PUT` | `/api/learning-path/drafts/{id}/steps` | 编辑步骤字段/顺序/日期/先修；`version` 必填，来源 ID/段落 ID 只读并由服务端重核验 |
+| `POST` | `/api/learning-path/drafts/{id}/apply` | 绑定 `version` 原子应用；同版本重复/并发返回同一组 ID，跨账号 404，旧版本/过期步骤冲突 409 |
+| `POST` | `/api/learning-path/drafts/{id}/candidates/links` | 保存用户选中的公开链接为待验证候选；重复链接不重复创建 |
+| `POST` | `/api/learning-path/drafts/{id}/candidates/imports` | 取回并验证用户选择的公开 PDF/TXT/Markdown；固定到校验过的公网 IP，10 MB / 20 秒上限 |
+| `POST` | `/api/learning-path/drafts/{id}/candidates/files` | 以 `application/octet-stream` 上传 PDF/TXT/Markdown；文件名走 `filename` 查询参数，版本走 `version`，源 MIME 走 `X-File-Content-Type` |
+| `DELETE` | `/api/learning-path/drafts/{id}/candidates/{candidateId}?version=` | 删除草稿候选并递增草稿版本 |
 | `GET` | `/api/knowledge/chapters` | 列出章节，支持 `?projectId=` |
 | `POST` | `/api/knowledge/chapters` | 创建章节（201）；`projectId` 与 `title` 必填 |
 | `GET` | `/api/knowledge/chapters/{id}` | 取单个章节 |

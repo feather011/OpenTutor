@@ -28,6 +28,7 @@ __all__ = [
     "ResourceText",
     "ResourceTextService",
     "ResourceUnreadable",
+    "paragraphs_from_content",
 ]
 
 MAX_PARAGRAPH_CHARS = 2000
@@ -96,6 +97,23 @@ class ResourceText:
     paragraph_pages: tuple[int | None, ...] = ()
     page_count: int | None = None
     coverage: PdfCoverage | None = None
+
+
+def paragraphs_from_content(content: bytes, content_type: str) -> tuple[str, ...]:
+    """Extract paragraph text from already-validated draft content.
+
+    This is the draft-candidate counterpart of ``ResourceTextService.load``.
+    It performs the same deterministic paragraph split and PDF parsing without
+    creating a ``resources`` row or a ``resource_files`` row.
+    """
+    if "pdf" in content_type.lower() or content.startswith(b"%PDF-"):
+        return _load_pdf(content).paragraphs
+    try:
+        text = content.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ResourceUnreadable("not_utf8", "文本不是有效 UTF-8") from exc
+    paragraphs, _ = _split_paragraphs(text)
+    return tuple(paragraphs)
 
 
 def _split_paragraphs(text: str) -> tuple[list[str], bool]:

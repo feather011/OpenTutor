@@ -44,7 +44,7 @@ def test_migration_history_starts_from_the_baseline(
     """迁移历史从基线开始，业务表由后续版本新增。"""
     script = ScriptDirectory.from_config(make_alembic_config("sqlite+aiosqlite:///:memory:"))
     assert script.get_base() == "0001_baseline"
-    assert script.get_heads() == ["0027_session_archive"]
+    assert script.get_heads() == ["0033_learning_path_applied_state"]
 
 
 def test_upgrade_head_creates_the_opentutor_version_table(
@@ -57,7 +57,7 @@ def test_upgrade_head_creates_the_opentutor_version_table(
     assert VERSION_TABLE in tables
     # 不使用 Alembic 的默认版本表名，避免与 AgentScope Storage 混淆。
     assert "alembic_version" not in tables
-    assert _version_rows(path) == ["0027_session_archive"]
+    assert _version_rows(path) == ["0033_learning_path_applied_state"]
 
 
 def test_downgrade_base_returns_to_the_empty_state(
@@ -80,7 +80,7 @@ def test_migrations_are_repeatable(
 
     command.upgrade(config, "head")
     first = _version_rows(path)
-    assert first == ["0027_session_archive"]
+    assert first == ["0033_learning_path_applied_state"]
 
     command.upgrade(config, "head")
     assert _version_rows(path) == first
@@ -655,7 +655,13 @@ def test_downgrade_refuses_while_quick_practice_drafts_exist(
         )
         connection.commit()
 
-    # 0027 and 0026 can roll back, but 0025 refuses while quick-practice drafts exist.
+    # 0033–0026 can roll back, but 0025 refuses while quick-practice drafts exist.
+    command.downgrade(config, "-1")
+    command.downgrade(config, "-1")
+    command.downgrade(config, "-1")
+    command.downgrade(config, "-1")
+    command.downgrade(config, "-1")
+    command.downgrade(config, "-1")
     command.downgrade(config, "-1")
     command.downgrade(config, "-1")
     with pytest.raises(RuntimeError):
@@ -671,6 +677,120 @@ def test_downgrade_refuses_while_quick_practice_drafts_exist(
         )
 
 
+def test_upgrade_head_creates_the_learning_path_draft_table(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    path = tmp_path / "learning-path-draft.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+
+    with sqlite3.connect(path) as connection:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(learning_path_drafts)")}
+        indexes = {row[1] for row in connection.execute("PRAGMA index_list(learning_path_drafts)")}
+    assert {
+        "id",
+        "user_id",
+        "project_id",
+        "goal",
+        "timeframe",
+        "study_effort",
+        "query_suggestions",
+        "selected_resource_ids",
+        "selected_candidate_ids",
+        "steps",
+        "steps_stale",
+        "applied_version",
+        "applied_at",
+        "applied_result",
+        "status",
+        "version",
+        "created_at",
+        "updated_at",
+    } == columns
+    assert "ix_learning_path_drafts_user_project" in indexes
+    assert "ix_learning_path_drafts_user_updated" in indexes
+    assert "learning_path_artifacts" in _tables(path)
+
+    config = make_alembic_config(_database_url(path))
+    command.downgrade(config, "0032_learning_path_artifacts")
+    with sqlite3.connect(path) as connection:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(learning_path_drafts)")}
+    assert "applied_version" not in columns
+    command.downgrade(config, "0031_learning_path_steps_stale")
+    assert "learning_path_artifacts" not in _tables(path)
+    command.downgrade(config, "0030_learning_path_steps")
+    with sqlite3.connect(path) as connection:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(learning_path_drafts)")}
+    assert "steps_stale" not in columns
+    command.downgrade(config, "0029_learning_path_candidates")
+    with sqlite3.connect(path) as connection:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(learning_path_drafts)")}
+    assert "steps" not in columns
+    assert "selected_resource_ids" not in columns
+    command.downgrade(config, "0028_learning_path_drafts")
+    assert "learning_path_candidates" not in _tables(path)
+    assert "learning_path_drafts" in _tables(path)
+    command.downgrade(config, "0027_session_archive")
+    assert "learning_path_drafts" not in _tables(path)
+
+
+def test_learning_path_draft_downgrade_refuses_while_drafts_exist(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    path = tmp_path / "learning-path-draft-refused.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO learning_path_drafts "
+            "(id, user_id, project_id, goal, timeframe, study_effort, "
+            "query_suggestions, status, version, created_at, updated_at) "
+            "VALUES ('d-1', 'user-a', 'project-1', '目标', '', '', '[]', "
+            "'draft', 1, '2026-12-05', '2026-12-05')"
+        )
+        connection.commit()
+
+    with pytest.raises(RuntimeError, match="无法降级"):
+        command.downgrade(config, "0027_session_archive")
+
+    with sqlite3.connect(path) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM learning_path_drafts").fetchone()[0] == 1
+    assert "learning_path_drafts" in _tables(path)
+
+
+def test_learning_path_candidate_downgrade_refuses_while_candidates_exist(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    path = tmp_path / "learning-path-candidate-refused.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO learning_path_drafts "
+            "(id, user_id, project_id, goal, timeframe, study_effort, "
+            "query_suggestions, status, version, created_at, updated_at) "
+            "VALUES ('d-1', 'user-a', 'project-1', '目标', '', '', '[]', "
+            "'draft', 1, '2026-12-05', '2026-12-05')"
+        )
+        connection.execute(
+            "INSERT INTO learning_path_candidates "
+            "(id, draft_id, user_id, kind, title, size_bytes, fingerprint, status, content, created_at) "
+            "VALUES ('c-1', 'd-1', 'user-a', 'upload', 'lesson.md', 4, 'f-1', "
+            "'validated', X'66696C65', '2026-12-05')"
+        )
+        connection.commit()
+
+    with pytest.raises(RuntimeError, match="无法降级"):
+        command.downgrade(config, "0028_learning_path_drafts")
+
+    with sqlite3.connect(path) as connection:
+        assert connection.execute(
+            "SELECT content FROM learning_path_candidates WHERE id='c-1'"
+        ).fetchone() == (b"file",)
+    assert "learning_path_candidates" in _tables(path)
+
+
 def test_downgrading_the_new_migrations_in_order(
     tmp_path: Path, make_alembic_config: Callable[[str], Config]
 ) -> None:
@@ -678,6 +798,41 @@ def test_downgrading_the_new_migrations_in_order(
     path = tmp_path / "downgrade-resources.db"
     config = make_alembic_config(_database_url(path))
     command.upgrade(config, "head")
+
+    # 0033 -> 0032: drop applied result state, keep artifact table.
+    command.downgrade(config, "-1")
+    with sqlite3.connect(path) as connection:
+        draft_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(learning_path_drafts)")
+        }
+    assert "applied_version" not in draft_columns
+    assert "learning_path_artifacts" in _tables(path)
+    # 0032 -> 0031: drop artifact mappings, keep drafts.
+    command.downgrade(config, "-1")
+    assert "learning_path_artifacts" not in _tables(path)
+    # 0031 -> 0030: drop the stale marker, keep steps.
+    command.downgrade(config, "-1")
+    with sqlite3.connect(path) as connection:
+        draft_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(learning_path_drafts)")
+        }
+    assert "steps_stale" not in draft_columns
+    assert "steps" in draft_columns
+    # 0030 -> 0029: drop structured steps and selection.
+    command.downgrade(config, "-1")
+    with sqlite3.connect(path) as connection:
+        draft_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(learning_path_drafts)")
+        }
+    assert "steps" not in draft_columns
+    assert "selected_resource_ids" not in draft_columns
+    # 0029 -> 0028: drop candidates, restore no duplicate JSON state.
+    command.downgrade(config, "-1")
+    assert "learning_path_candidates" not in _tables(path)
+    assert "learning_path_drafts" in _tables(path)
+    # 0028 -> 0027: drop the draft table, keep mentor sessions.
+    command.downgrade(config, "-1")
+    assert "learning_path_drafts" not in _tables(path)
 
     # 0027 -> 0026: drop archive state, keep sessions.
     command.downgrade(config, "-1")
@@ -1031,3 +1186,76 @@ def test_reading_context_backfill_marks_inherited_ordinary_turns(
     assert flags["m5"] == 1
     assert flags["m7"] == 1
     assert flags["m9"] == 0
+
+
+def test_learning_path_step_downgrade_refuses_while_steps_exist(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    path = tmp_path / "learning-path-step-refused.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO learning_path_drafts "
+            "(id, user_id, project_id, goal, timeframe, study_effort, "
+            "query_suggestions, selected_resource_ids, selected_candidate_ids, "
+            "steps, status, version, created_at, updated_at) "
+            "VALUES ('d-1', 'user-a', 'project-1', '目标', '4 周', '', '[]', "
+            "'[]', '[]', '[{\"id\":\"step-1\"}]', 'draft', 2, "
+            "'2026-12-05', '2026-12-05')"
+        )
+        connection.commit()
+
+    with pytest.raises(RuntimeError, match="无法降级"):
+        command.downgrade(config, "0029_learning_path_candidates")
+
+    with sqlite3.connect(path) as connection:
+        assert connection.execute("SELECT steps FROM learning_path_drafts").fetchone()[0]
+    assert "steps" in {
+        row[1] for row in sqlite3.connect(path).execute("PRAGMA table_info(learning_path_drafts)")
+    }
+
+
+def test_learning_path_artifact_downgrade_refuses_while_mappings_exist(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    path = tmp_path / "learning-path-artifact-refused.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO learning_path_artifacts "
+            "(id, draft_id, user_id, step_id, entity_kind, entity_id, created_at) "
+            "VALUES ('a-1', 'd-1', 'user-a', 'step-1', 'task', 't-1', '2026-12-05')"
+        )
+        connection.commit()
+
+    with pytest.raises(RuntimeError, match="无法降级"):
+        command.downgrade(config, "0031_learning_path_steps_stale")
+    with sqlite3.connect(path) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM learning_path_artifacts").fetchone()[0] == 1
+
+
+def test_learning_path_applied_state_downgrade_refuses_while_applied(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    path = tmp_path / "learning-path-applied-refused.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO learning_path_drafts "
+            "(id, user_id, project_id, goal, timeframe, study_effort, "
+            "query_suggestions, selected_resource_ids, selected_candidate_ids, "
+            "steps, steps_stale, applied_version, status, version, created_at, updated_at) "
+            "VALUES ('d-1', 'user-a', 'project-1', '目标', '4 周', '', '[]', '[]', '[]', "
+            "'[]', 0, 2, 'applied', 2, '2026-12-05', '2026-12-05')"
+        )
+        connection.commit()
+
+    with pytest.raises(RuntimeError, match="无法降级"):
+        command.downgrade(config, "0032_learning_path_artifacts")
+    with sqlite3.connect(path) as connection:
+        assert connection.execute(
+            "SELECT applied_version FROM learning_path_drafts WHERE id='d-1'"
+        ).fetchone() == (2,)

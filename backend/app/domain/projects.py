@@ -35,6 +35,11 @@ from app.domain.project_relations import ProjectRelations, derive_project_relati
 from app.domain.question_bank import delete_question_bank_for_project
 from app.domain.tasks import delete_tasks_for_project
 from app.models.assessment import AssessmentRow
+from app.models.learning_path import (
+    LearningPathArtifactRow,
+    LearningPathCandidateRow,
+    LearningPathDraftRow,
+)
 from app.models.learning_project import LearningProjectRow
 from app.models.resource_project import ResourceProjectRow
 
@@ -301,6 +306,25 @@ class ProjectService:
         await delete_question_bank_for_project(self._session, project_id)
         # 评估挂在项目下：题目、作答与知识点关联一并显式删除。
         await delete_assessments_for_project(self._session, project_id)
+        # 学习路径草稿、候选与 artifact 只属于项目；SQLite 不启用外键级联。
+        draft_ids = select(LearningPathDraftRow.id).where(
+            LearningPathDraftRow.project_id == project_id
+        )
+        await self._session.execute(
+            delete(LearningPathArtifactRow).where(LearningPathArtifactRow.draft_id.in_(draft_ids))
+        )
+        await self._session.execute(
+            delete(LearningPathCandidateRow).where(
+                LearningPathCandidateRow.draft_id.in_(
+                    select(LearningPathDraftRow.id).where(
+                        LearningPathDraftRow.project_id == project_id
+                    )
+                )
+            )
+        )
+        await self._session.execute(
+            delete(LearningPathDraftRow).where(LearningPathDraftRow.project_id == project_id)
+        )
         # 删除事件在删行之前写入：项目名快照要带上，历史活动在项目消失后仍可读。
         await record_activity(
             self._session,
