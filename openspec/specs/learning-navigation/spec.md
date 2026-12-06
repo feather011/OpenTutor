@@ -1,10 +1,9 @@
-# Spec Delta
+# learning-navigation Specification
 
 ## Purpose
-
 Defines the learner-facing navigation shell: four daily destinations, a small management group, owner pages that keep history and configuration close to their subject, preserved legacy links, and a mobile menu that is always reachable.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Daily navigation exposes four primary destinations
 
@@ -60,7 +59,7 @@ Mentor history SHALL be reachable from the mentor workspace. Theme and model con
 
 ### Requirement: The mentor page is conversation-only
 
-The mentor page SHALL show the conversation directly, without a page header, a card header or a sidebar session list. Existing sessions SHALL be opened from 设置 → 历史会话 or the existing session URL. The composer SHALL host the project selector (new conversation), answer scope and the current model.
+The mentor page SHALL show the conversation directly, without a page header, a card header or a sidebar session list. Existing sessions SHALL be opened from 设置 → 历史会话 or the existing session URL. The composer SHALL host the project selector (new conversation), the current session's project name, answer scope and the current model.
 
 #### Scenario: No session list on the mentor page
 - **WHEN** the learner opens a mentor conversation
@@ -73,6 +72,10 @@ The mentor page SHALL show the conversation directly, without a page header, a c
 #### Scenario: Old session link
 - **WHEN** the learner opens a `/mentor?session=...` link
 - **THEN** that conversation opens directly
+
+#### Scenario: Identify the current project
+- **WHEN** the learner views an existing mentor conversation
+- **THEN** the composer shows the project name bound to that session
 
 ### Requirement: Recent sessions are a lightweight shortcut
 

@@ -105,7 +105,7 @@
 - [x] 11.1 更新 `docs/architecture/backend-foundation.md`（mentor 表、API、SSE、单 worker、心跳恢复、凭据）与 `GLOSSARY.md`；验证：审阅
 - [x] 11.2 更新 `.env.example` 与 backend README（`OT_MENTOR_*`、启用步骤、单 Provider/单 worker 限制）；验证：按文档可启动
 - [x] 11.3 更新前端 API README、E2E README、`docs/engineering/testing.md`；验证：命令与测试数量一致
-- [ ] 11.4 完整验收：静态检查、单测、集成、E2E、浏览器走查；验证：记录实际命令与结果 —— 自动化检查已完成，浏览器人工走查与验收待用户执行
+- [x] 11.4 完整验收：静态检查、单测、集成、E2E、浏览器走查；验证：历史自动化及真实 Provider 浏览器记录，加上 2026-12-03 用户授权收口；本轮相关范围回归与静态检查通过，详见 `.scratch/mentor-session/verification-log.md` 与 `.scratch/streamline-learning-experience/verification-log.md`。
 - [x] 11.5 项目级 code review 并修复实质问题；验证：记录写入 `.scratch/mentor-session/`
 
 ## Workflow follow-up

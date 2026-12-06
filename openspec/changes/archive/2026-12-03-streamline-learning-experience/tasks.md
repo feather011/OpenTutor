@@ -38,7 +38,7 @@
 ## 4. Increment B — reading workspace
 
 - [x] 4.1 Promote 读原文 to the resource detail's primary action for files, keep the single/multiple project picker, and keep the mentor entry secondary; verify single-project, multi-project and unlinked resources in browser tests.
-- [x] 4.2 Make 就所选提问 switch the mobile view to the mentor and focus the composer; verify at 390 px that the composer is focused and the selection chip is visible.
+- [x] 4.2 Make selecting text attach it to the mentor composer, switch the mobile view to the mentor, and focus the composer without a second click; keep server-side paragraph verification.
 - [x] 4.3 Make a verified citation switch back to the reading view and scroll only after that view is visible, so the target actually enters the viewport; verify same-resource, cross-resource and cached B → A → B cases without a refresh.
 - [x] 4.4 Add the no-selection project question entry and keep the existing selection hint; verify the link carries the project and opens project scope.
 - [x] 4.5 Add the 练两题 control to the reading page for `.txt/.md/.markdown` only, with generating, success, failure and retry states; ignore a late response when the learner has moved to another reading resource; add a delayed-response browser regression.
@@ -46,6 +46,8 @@
 - [x] 4.7 Add global import project selection: one step can choose one or more existing projects or save unlinked; project-scoped import keeps the current project without asking again; verify both paths in resource import tests.
 
 - [x] 4.8 Make citations collapsed by default (source + page/paragraph only), verify on expand, hide the whole body on collapse, and show verification failures inside the card; update reading/mainline E2E and citation unit tests.
+- [x] 4.9 Make the entire source list collapsible by default while preserving each citation card's own expand/collapse behavior.
+- [x] 4.10 Identify the open resource in the reading mentor panel and add it to the front of the session selection before any question is sent, including non-focused questions.
 
 ## 5. Increment C — quick practice backend
 
@@ -81,6 +83,9 @@
 - [x] 7.1 Apply the reading-led visual tokens (light/dark contrast, reading width, Chinese body fallback, paragraph spacing) and keep semantic theme variables; verify light/dark screenshots at 1440 px and 390 px.
 - [x] 7.2 Shorten learner-facing copy to 读原文 / 练两题 / 稍后复习 and move diagnostics behind real failures; verify long titles and long citations do not displace the primary action.
 - [x] 7.3 Verify keyboard reachability of the mobile menu, reading selection, citation jump, practice start and result actions; record the checks.
+- [x] 7.4 Distinguish learner and mentor message bubbles, format enumerations as separate Markdown list items, and wrap long text within the bubble.
+- [x] 7.5 Run targeted frontend checks for role colors, list formatting/wrapping and whole-section citation collapse in both mentor surfaces; verified 2026-12-03 (49 targeted tests, typecheck, ESLint).
+- [x] 7.6 Remove routine all-real-data footers across pages while preserving actionable source warnings, and show the bound project name in the mentor composer.
 
 ## 8. Integration and acceptance
 
@@ -90,7 +95,7 @@
 - [x] 8.4 Run the existing reading, mentor, question-bank and assessment E2E suites; run the new mainline spec with `--repeat-each=2`.
 - [x] 8.5 Run full backend tests, Ruff/format/mypy, frontend Vitest (`--maxWorkers=2`), typecheck, lint, build and `openspec validate streamline-learning-experience --strict`; record commands and results.
 - [x] 8.6 Start backend/frontend, prepare one new note and one text PDF, verify both URLs, account and fixture data, and record the verification in `.scratch/streamline-learning-experience/`.
-- [ ] 8.7 Human acceptance of the core path, mobile menu, reading transitions, practice result and review recovery; record the actual result and leave this task open until the user accepts.
+- [x] 8.7 Human acceptance of the core path, mobile menu, reading transitions, practice result and review recovery; user accepted closeout on 2026-12-03 after reviewing the workflow and latest UI changes.
 
 ## Workflow follow-up
 

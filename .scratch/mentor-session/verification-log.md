@@ -201,7 +201,7 @@ value，11 个选项值全部相同；切换后 select 回落到第一项，提�
 - 前端全量 **603 passed / 37 files**；typecheck / lint / build 通过。后端本阶段未改动。
 - OpenSpec：新增 `mentor-chat-experience`，`validate --strict` 通过。
 
-## 6. 未验证事项
+## 6. 未验证事项（开发阶段快照；最终收口见文末）
 
 - 真实 Provider 只验证了 DeepSeek；DashScope 等其他 Provider 未实测。
 - 真实模型的回答质量、时延与 token 成本未做系统评估。
@@ -210,3 +210,21 @@ value，11 个选项值全部相同；切换后 select 回落到第一项，提�
 - PostgreSQL 未验证（只有 SQLite）。
 - 多 Worker 未验证，MVP 明确限定单 Worker。
 - 浏览器人工验收：真实 Provider 会话已在浏览器走查，最终验收仍待用户确认。
+
+## 验收收口（2026-12-03）
+
+- 该变更遗留的 11.4 由后续完整导师工作区、资料范围、引用和归档/删除交付覆盖；保留本记录中的自动化检查与真实 Provider 浏览器走查作为历史证据。
+- 本次对最新导师范围回修执行 `uv run pytest tests/test_mentor_scope_api.py -q`（退出码 0）、Ruff check/format、`mypy app`；前端导师消息、引用折叠、来源提示及工作区定向测试 **4 文件 / 49 tests passed**，typecheck 与 ESLint 通过。
+- 用户于 2026-12-03 明确要求收口前两项；11.4 标记完成。没有把未重跑的全量测试记成本轮结果。
+- 当前工作区仍有未提交的产品代码与验收文档改动。
+
+## 导师本轮活动模块（2026-12-03）
+
+- 新增 `MentorActivity`，由 `MentorMessageItem` 同时用于导师工作区与阅读页；默认折叠，原生按钮提供 `aria-expanded` / `aria-controls`，无活动时不渲染。
+- 折叠摘要按持久化字段显示范围、检索资料/段落、部分覆盖、不可读/失效资料、工具调用数、引用数与本轮失败；展开后分列候选范围、实际检索、传给模型的证据、回答引用、工具调用与失败原因。
+- 选段回答从相邻用户消息读取资料/段落，并从引用读取资源名与页码；不展示其他未选资料内容。工具名称、状态、输入/结果均转为友好文本，原始 JSON 不渲染。
+- 复核回修：普通对话没有预检索时不再声称「没有资料检索」，改为说明资料读取见工具调用和引用，并把预先传入的证据与工具返回的引用分开；工具摘要只显示白名单字段，无法识别时显示「已记录参数 / 已返回结果」；「改用已选资料并重新发送」移入展开区；工具失败提示改为中性的「请结合下方引用核对回答」。
+- 浏览器验收：Fake Runtime 下 Playwright `mentor.spec.ts` 11/11 通过；真实页面在 1280×900 与 390×844 下检查 Activity 折叠/展开、项目资料预检索、普通对话工具读取与工具调用显示，文档及 Activity 均无横向溢出。
+- 后端只新增可选 `retrieval.evidenceParagraphs`，记录实际作为证据传给模型的段落数；旧消息缺省显示「未记录」，不推断。
+- 实际执行：活动相关定向 Vitest 3 文件 43 项通过；加入 API/domain 后 5 文件 279 项通过；后端 mentor 相关 45 项通过；`npm run typecheck`、`npm run lint`、Ruff、mypy 通过；`openspec validate --all --strict` 36/36。
+- 前端全量 Vitest：997 项中 996 通过；唯一失败为 `src/pages/plan/PlanPage.test.tsx:463` 的 `source-notice` 断言，与本改动无关，属工作区既有未提交改动范围。

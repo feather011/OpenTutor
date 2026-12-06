@@ -38,13 +38,21 @@ Import started inside a project SHALL associate the new resource with that proje
 - **WHEN** the learner imports globally and chooses no project
 - **THEN** the resource is saved to the library and the detail explains how to link it later
 
-### Requirement: Selection asks in the mentor and returns to the same paragraph
+### Requirement: Selected text enters the mentor composer directly
 
-On a narrow viewport, asking about a selected paragraph SHALL switch to the mentor view and focus the composer. A verified citation jump SHALL switch back to the reading view before scrolling to and highlighting the cited paragraph.
+Selecting text within one paragraph SHALL attach the selected text to the mentor composer as context, switch to the mentor view on a narrow viewport, and focus the composer without requiring a second button click. The selected text is a display-only preview; the server SHALL continue to resolve and verify the source paragraph. A verified citation jump SHALL switch back to the reading view before scrolling to and highlighting the cited paragraph.
 
-#### Scenario: Ask from mobile reading view
-- **WHEN** the learner selects a paragraph on a 390 px viewport and activates 就所选提问
-- **THEN** the mentor view is shown and the composer receives focus
+#### Scenario: Select text with the mouse
+- **WHEN** the learner selects text within one paragraph
+- **THEN** the mentor composer shows the selected text as a context attachment and receives focus
+
+#### Scenario: Select text on mobile
+- **WHEN** the learner selects text within one paragraph on a 390 px viewport
+- **THEN** the mentor view opens, the selected text appears as context, and the composer receives focus
+
+#### Scenario: Remove selected context
+- **WHEN** the learner removes the selected-text attachment
+- **THEN** the next question is sent without paragraph focus
 
 #### Scenario: Citation return on mobile
 - **WHEN** a citation verifies successfully while the mentor view is shown
@@ -62,17 +70,35 @@ On a narrow viewport, asking about a selected paragraph SHALL switch to the ment
 
 Assistant messages SHALL render Markdown (bold, lists, code and formulas) on both the mentor workspace and the reading page through the shared message component.
 
+Enumerated content SHALL render each item on its own line, and long message text SHALL wrap within the message bubble.
+
 #### Scenario: Markdown answer
 - **WHEN** an assistant answer contains bold, a list or a code block
 - **THEN** it is rendered as formatted content rather than raw markers
 
+#### Scenario: Enumerated answer
+- **WHEN** an assistant answer lists multiple items
+- **THEN** each item is a separate Markdown list item and long lines wrap inside the message bubble
+
+### Requirement: Mentor message roles are visually distinct
+
+User messages SHALL use a pale green bubble and mentor messages SHALL use a neutral white surface in light mode, with corresponding readable theme colors in dark mode.
+
+#### Scenario: Distinguish speakers
+- **WHEN** user and mentor messages appear in the same conversation
+- **THEN** their bubble backgrounds make the two roles immediately distinguishable
+
 ### Requirement: Citations stay collapsed until expanded
 
-A citation SHALL show only its source name and page or paragraph by default. Expanding it SHALL verify the current segment and show the quoted original text; collapsing it SHALL hide the whole body again. Verification failures SHALL be explained inside the citation card.
+The citation section SHALL be collapsed by default and SHALL let the learner collapse or expand the whole source list. Each citation SHALL also show only its source name and page or paragraph by default. Expanding an individual citation SHALL verify the current segment and show the quoted original text; collapsing it SHALL hide the whole body again. Verification failures SHALL be explained inside the citation card.
 
 #### Scenario: Default citation
 - **WHEN** an answer contains citations
-- **THEN** each citation shows only the source name and page or paragraph
+- **THEN** the source list is collapsed and its toggle shows the citation count
+
+#### Scenario: Expand and collapse the source list
+- **WHEN** the learner opens and then closes the source-list toggle
+- **THEN** all citation cards appear on open and are hidden on close
 
 #### Scenario: Expand and collapse
 - **WHEN** the learner expands a citation and then collapses it
@@ -101,6 +127,18 @@ When no paragraph is selected, the reading page SHALL explain how to ask about a
 #### Scenario: No selection
 - **WHEN** the learner opens the reading page without selecting text
 - **THEN** the mentor panel explains paragraph selection and offers the project question entry
+
+### Requirement: The reading mentor can read the open resource
+
+The reading mentor panel SHALL identify the resource currently open. Before sending any question from that panel, it SHALL add that resource to the session's selected resources and place it first, whether or not the learner selected a paragraph.
+
+#### Scenario: Ask about the open resource without selecting text
+- **WHEN** the learner asks a question from the reading page without selecting a paragraph
+- **THEN** the open resource is selected for the session before the mentor request, and the panel identifies it as readable for the question
+
+#### Scenario: Ask about a selected paragraph
+- **WHEN** the learner asks about a selected paragraph
+- **THEN** the open resource is selected before the focused question is sent
 
 ### Requirement: Reading offers practice only where generation is supported
 
