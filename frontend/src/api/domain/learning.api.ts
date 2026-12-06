@@ -79,6 +79,8 @@ import type {
 	MentorMessage,
 	MentorMessagePage,
 	MentorMessageStatus,
+	MentorSuggestionBlock,
+	MentorSuggestionItem,
 	MentorRetrieval,
 	MentorModelCard,
 	MentorProviderField,
@@ -1838,6 +1840,43 @@ function parseMentorToolCall(raw: unknown): MentorToolCall {
 	};
 }
 
+function parseMentorSuggestionBlock(raw: unknown): MentorSuggestionBlock | undefined {
+	if (raw === null || raw === undefined) return undefined;
+	if (!isRecord(raw) || !Array.isArray(raw.items)) {
+		throw invalidResponse('导师建议块格式无效');
+	}
+	const status = requireString(raw.status, 'status');
+	if (status !== 'ok' && status !== 'empty' && status !== 'failed') {
+		throw invalidResponse(`导师建议块 status 非法：${status}`);
+	}
+	const dateBasis = requireString(raw.dateBasis, 'dateBasis');
+	if (dateBasis !== 'client' && dateBasis !== 'server') {
+		throw invalidResponse(`导师建议块 dateBasis 非法：${dateBasis}`);
+	}
+	return {
+		asOf: requireString(raw.asOf, 'asOf'),
+		dateBasis,
+		status,
+		items: raw.items.map((item) => {
+			if (!isRecord(item)) throw invalidResponse('导师建议项格式无效');
+			const targetType = requireString(item.targetType, 'targetType');
+			if (!['review', 'task', 'knowledge_node'].includes(targetType)) {
+				throw invalidResponse(`导师建议目标非法：${targetType}`);
+			}
+			return {
+				code: requireString(item.code, 'code'),
+				targetType: targetType as MentorSuggestionItem['targetType'],
+				targetId: requireString(item.targetId, 'targetId'),
+				title: requireString(item.title, 'title'),
+				reason: requireString(item.reason, 'reason'),
+				facts: isRecord(item.facts) ? item.facts : {},
+			};
+		}),
+		truncated: raw.truncated === true,
+		emptyReason: typeof raw.emptyReason === 'string' ? raw.emptyReason : undefined,
+	};
+}
+
 function parseMentorMessage(raw: unknown): MentorMessage {
 	if (!isRecord(raw)) {
 		throw invalidResponse('导师消息应当是对象');
@@ -1869,6 +1908,7 @@ function parseMentorMessage(raw: unknown): MentorMessage {
 			typeof raw.answerFocusResourceId === 'string' ? raw.answerFocusResourceId : undefined,
 		answerFocusParagraphId:
 			typeof raw.answerFocusParagraphId === 'string' ? raw.answerFocusParagraphId : undefined,
+		suggestions: parseMentorSuggestionBlock(raw.suggestions),
 		retrieval: parseMentorRetrieval(raw.retrieval),
 		createdAt: requireString(raw.createdAt, 'createdAt'),
 		completedAt: typeof raw.completedAt === 'string' ? raw.completedAt : undefined,
@@ -2073,6 +2113,11 @@ function parseMentorEvent(event: string, data: unknown): MentorStreamEvent {
 				messageId: requireString(data.messageId, 'messageId'),
 				createdAt: requireString(data.createdAt, 'createdAt'),
 			};
+		case 'suggestions':
+			return {
+				type: 'suggestions',
+				suggestions: parseMentorSuggestionBlock(data) as MentorSuggestionBlock,
+			};
 		case 'text_delta':
 			return {
 				type: 'text_delta',
@@ -2260,6 +2305,14 @@ async function* readMentorStream(response: Response): AsyncGenerator<MentorStrea
 	}
 }
 
+function localTimeZone(): string | undefined {
+	try {
+		return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 export async function* streamMentorMessage(
 	sessionId: string,
 	content: string,
@@ -2277,6 +2330,7 @@ export async function* streamMentorMessage(
 			content,
 			clientMessageId: options.clientMessageId,
 			answerScope: options.answerScope ?? 'general',
+			clientTimezone: localTimeZone(),
 			...(options.focus ? { focus: options.focus } : {}),
 		},
 		signal: options.signal,
@@ -2292,6 +2346,7 @@ export async function* retryMentorMessage(
 	const response = await requestEventStream({
 		method: 'POST',
 		path: `/mentor/sessions/${encodeURIComponent(sessionId)}/messages/${encodeURIComponent(messageId)}/retry`,
+		body: { clientTimezone: localTimeZone() },
 		signal: options.signal,
 	});
 	yield* readMentorStream(response);

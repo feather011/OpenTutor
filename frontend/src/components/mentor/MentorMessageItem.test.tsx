@@ -384,3 +384,72 @@ describe('MentorMessageItem', () => {
 		expect(screen.getByText('原文一')).toBeTruthy();
 	});
 });
+
+describe('mentor suggestion block', () => {
+	it('renders server-owned suggestions separately from model text', () => {
+		renderItem(
+			assistantMessage({
+				content: '我已经帮你完成了任务。',
+				suggestions: {
+					asOf: '2026-12-07',
+					dateBasis: 'client',
+					status: 'ok',
+					items: [
+						{
+							code: 'task_due',
+							targetType: 'task',
+							targetId: 't-1',
+							title: '今天复习特征值',
+							reason: '任务截止日期 2026-12-07，今天到期；当前状态 todo。',
+							facts: {},
+						},
+					],
+					truncated: false,
+				},
+			}),
+		);
+
+		const block = screen.getByTestId('mentor-suggestions');
+		expect(block.textContent).toContain('下一步建议');
+		expect(block.textContent).toContain('今天复习特征值');
+		expect(block.textContent).toContain('今天到期');
+		expect(screen.getByTestId('mentor-message').textContent).toContain('我已经帮你完成了任务。');
+	});
+
+	it('shows empty and failure states without inventing candidates', () => {
+		renderItem(
+			assistantMessage({
+				suggestions: {
+					asOf: '2026-12-07',
+					dateBasis: 'server',
+					status: 'empty',
+					items: [],
+					truncated: false,
+					emptyReason: '当前项目没有可执行的建议。',
+				},
+			}),
+		);
+		expect(screen.getByTestId('mentor-suggestions').textContent).toContain(
+			'当前项目没有可执行的建议。',
+		);
+		expect(screen.getByTestId('mentor-suggestions').textContent).toContain('服务器日期');
+		cleanup();
+
+		renderItem(
+			assistantMessage({
+				suggestions: {
+					asOf: '2026-12-07',
+					dateBasis: 'client',
+					status: 'failed',
+					items: [],
+					truncated: false,
+					emptyReason: '建议读取失败，请稍后重试。',
+				},
+			}),
+		);
+		expect(screen.getByTestId('mentor-suggestions').textContent).toContain(
+			'建议读取失败，请稍后重试。',
+		);
+		expect(screen.queryByText('今天复习特征值')).toBeNull();
+	});
+});

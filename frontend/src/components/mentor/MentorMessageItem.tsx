@@ -4,13 +4,52 @@ import { Markdown } from '@/components/markdown';
 import { MentorActivity } from '@/components/mentor/MentorActivity';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import type { MentorCitation, MentorMessage } from '@/domain/learning';
+import type { MentorCitation, MentorMessage, MentorSuggestionBlock } from '@/domain/learning';
 
 function messageBadge(status: MentorMessage['status']) {
 	if (status === 'failed') return <Badge variant="destructive">失败</Badge>;
 	if (status === 'interrupted') return <Badge variant="secondary">已中断</Badge>;
 	if (status === 'streaming') return <Badge variant="secondary">生成中</Badge>;
 	return null;
+}
+
+function SuggestionBlock({ block }: { block: MentorSuggestionBlock }) {
+	const label = block.dateBasis === 'server' ? '（服务器日期）' : '';
+	return (
+		<section
+			className="rounded-xl border border-border/70 bg-muted/30 p-3"
+			data-testid="mentor-suggestions"
+		>
+			<div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-text-tertiary">
+				<span className="font-medium text-foreground">下一步建议</span>
+				<span>
+					{block.asOf}
+					{label}
+				</span>
+			</div>
+			{block.status === 'failed' ? (
+				<p className="text-sm text-destructive">
+					{block.emptyReason ?? '建议读取失败，请稍后重试。'}
+				</p>
+			) : block.items.length === 0 ? (
+				<p className="text-sm text-muted-foreground">
+					{block.emptyReason ?? '当前没有可执行的下一步建议。'}
+				</p>
+			) : (
+				<ol className="space-y-2 text-sm">
+					{block.items.map((item) => (
+						<li key={`${item.code}-${item.targetId}`}>
+							<span className="font-medium">{item.title}</span>
+							<span className="text-muted-foreground">：{item.reason}</span>
+						</li>
+					))}
+				</ol>
+			)}
+			{block.truncated ? (
+				<p className="mt-2 text-xs text-muted-foreground">还有更多候选未显示。</p>
+			) : null}
+		</section>
+	);
 }
 
 /** One mentor message, shared by the full workspace and the reading panel. */
@@ -60,6 +99,9 @@ export function MentorMessageItem({
 					{message.content}
 				</p>
 			)}
+			{message.role === 'assistant' && message.suggestions ? (
+				<SuggestionBlock block={message.suggestions} />
+			) : null}
 			<MentorActivity
 				message={message}
 				prompt={prompt}

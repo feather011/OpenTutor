@@ -528,6 +528,7 @@ export interface ChatMessage {
 	answerFocusResourceId?: string;
 	answerFocusParagraphId?: string;
 	retrieval?: MentorRetrieval;
+	suggestions?: MentorSuggestionBlock;
 }
 
 /**
@@ -687,6 +688,24 @@ export interface MentorToolCall {
 	durationMs: number;
 }
 
+export interface MentorSuggestionItem {
+	code: string;
+	targetType: 'review' | 'task' | 'knowledge_node';
+	targetId: string;
+	title: string;
+	reason: string;
+	facts: Record<string, unknown>;
+}
+
+export interface MentorSuggestionBlock {
+	asOf: string;
+	dateBasis: 'client' | 'server';
+	status: 'ok' | 'empty' | 'failed';
+	items: MentorSuggestionItem[];
+	truncated: boolean;
+	emptyReason?: string;
+}
+
 /** 一条真实的导师消息。 */
 export interface MentorMessage {
 	id: string;
@@ -703,6 +722,8 @@ export interface MentorMessage {
 	/** 用户消息：选段提问的资料/段落。 */
 	answerFocusResourceId?: string;
 	answerFocusParagraphId?: string;
+	/** 助手消息：服务端建议块，独立于模型正文。 */
+	suggestions?: MentorSuggestionBlock;
 	/** 助手消息：检索覆盖情况。 */
 	retrieval?: MentorRetrieval;
 	createdAt: string;
@@ -726,6 +747,7 @@ export type MentorStreamEvent =
 			messageId: string;
 			createdAt: string;
 	  }
+	| { type: 'suggestions'; suggestions: MentorSuggestionBlock }
 	| { type: 'text_delta'; messageId: string; delta: string }
 	| {
 			type: 'tool_start';

@@ -55,6 +55,44 @@ function newClientMessageId(): string {
 		: `client-${nextLocalMessageId()}`;
 }
 
+const STUDY_SUGGESTION_ACTIONS = [
+	'学什么',
+	'学习什么',
+	'该学',
+	'复习什么',
+	'复习哪',
+	'学习安排',
+	'学习计划',
+	'今天做什么',
+	'今天干什么',
+	'今天学什么',
+	'接下来学什么',
+	'下一步学什么',
+];
+const PROOF_MARKERS = ['证明', '推导', '下一行', '上式', '这一步', '这段证明', '下一项'];
+const COMPOSITE_MARKERS = ['解释', '什么是', '为什么', '怎么', '如何', '区别', '举例', '总结', '原文', '这段', '第'];
+
+function isPureStudySuggestion(content: string): boolean {
+	const text = content.toLocaleLowerCase();
+	if (!STUDY_SUGGESTION_ACTIONS.some((action) => text.includes(action))) return false;
+	if (PROOF_MARKERS.some((marker) => text.includes(marker))) return false;
+	if (COMPOSITE_MARKERS.some((marker) => text.includes(marker))) return false;
+	const clauses = text
+		.replaceAll('然后', '，')
+		.replaceAll('再', '，')
+		.replaceAll('并且', '，')
+		.split('，')
+		.map((part) => part.trim())
+		.filter(Boolean);
+	if (clauses.length > 1) {
+		const suggestionClauses = clauses.filter((part) =>
+			STUDY_SUGGESTION_ACTIONS.some((action) => part.includes(action)),
+		);
+		if (clauses.some((part) => !suggestionClauses.includes(part))) return false;
+	}
+	return true;
+}
+
 export function MentorWorkspacePage() {
 	const [searchParams, setSearchParams] = useSearchParams();
 	const sessionId = searchParams.get('session') ?? undefined;
@@ -131,6 +169,20 @@ export function MentorWorkspacePage() {
 						createdAt: event.createdAt,
 					},
 				});
+				return;
+			}
+			if (event.type === 'suggestions') {
+				setTransient((current) =>
+					current && current.sessionId === sessionId
+						? {
+								...current,
+								message: {
+									...current.message,
+									suggestions: event.suggestions,
+								},
+							}
+						: current,
+				);
 				return;
 			}
 			if (event.type === 'text_delta') {
@@ -406,7 +458,10 @@ export function MentorWorkspacePage() {
 	}, [projectFilter]);
 
 	const selectedResourceIds = session.data?.selectedResourceIds ?? [];
-	const scopeReady = answerScope !== 'selected' || selectedResourceIds.length > 0;
+	const scopeReady =
+		answerScope !== 'selected' ||
+		selectedResourceIds.length > 0 ||
+		isPureStudySuggestion(draft);
 
 	const pendingFirstMessage = useRef<{
 		sessionId: string;
@@ -776,7 +831,9 @@ export function MentorWorkspacePage() {
 							</div>
 							<div className="flex flex-wrap items-center gap-2 text-xs">
 								{answerScope === 'selected' && selectedResourceIds.length === 0 ? (
-									<span className="text-destructive">还没有选择资料</span>
+									<span className="text-destructive">
+										还没有选择资料；空选择仅支持「今天做什么/接下来学什么」等学习建议。
+									</span>
 								) : null}
 								{answerScope === 'general' ? (
 									<span className="min-w-0 text-text-tertiary">不预先搜索正文；导师仍可按需读取项目学习数据和本轮已选原文。</span>

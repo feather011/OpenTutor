@@ -377,11 +377,18 @@ describe('会话与消息', () => {
 		fireEvent.change(screen.getByLabelText('回答方式'), { target: { value: 'selected' } });
 		fireEvent.change(screen.getByLabelText('导师消息'), { target: { value: '讲讲资料' } });
 
-		expect(screen.getByText('还没有选择资料')).toBeTruthy();
+		expect(screen.getByText(/空选择仅支持/)).toBeTruthy();
 		expect(
 			(screen.getByRole('button', { name: '发送' }) as HTMLButtonElement).disabled,
 		).toBe(true);
 		expect(mocks.stream.send).not.toHaveBeenCalled();
+
+		fireEvent.change(screen.getByLabelText('导师消息'), {
+			target: { value: '今天做什么' },
+		});
+		expect(
+			(screen.getByRole('button', { name: '发送' }) as HTMLButtonElement).disabled,
+		).toBe(false);
 	});
 
 	it('部分覆盖时提示并允许手动改用已选资料', () => {
