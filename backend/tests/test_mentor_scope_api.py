@@ -354,6 +354,7 @@ def test_no_evidence_answer_is_deterministic_and_uncited(
     assert assistant["citations"] == []
     assert "没有找到" in assistant["content"]
     assert assistant["retrieval"]["searchedResources"] >= 1
+    assert assistant["retrieval"]["evidenceParagraphs"] == 0
 
 
 def test_history_excludes_answers_from_outside_the_current_scope(
@@ -977,6 +978,33 @@ def test_overview_question_gets_bounded_evidence_without_keyword_overlap(
     assert answer["citations"]
     assert "没有找到" not in answer["content"]
     assert answer["retrieval"]["searchedResources"] == 1
+    assert answer["retrieval"]["evidenceParagraphs"] >= 1
+
+    _ask(scope_client, session, "这资料是关于什么的", "project")
+    answer = _assistant(_messages(scope_client, session))
+    assert answer["status"] == "complete"
+    assert answer["citations"]
+    assert "没有找到" not in answer["content"]
+
+
+def test_greeting_in_resource_scope_does_not_claim_a_failed_search(
+    scope_client: TestClient,
+) -> None:
+    _save_credential(scope_client)
+    project = scope_client.post("/api/projects", json={"name": "问候"}, headers=HEADERS_A).json()[
+        "id"
+    ]
+    resource = _import(scope_client, project, "a.md", "甲资料的正文。")
+    session = scope_client.post(
+        "/api/mentor/sessions", json={"projectId": project}, headers=HEADERS_A
+    ).json()["id"]
+    _select(scope_client, session, [resource])
+
+    _ask(scope_client, session, "你好", "selected")
+    answer = _assistant(_messages(scope_client, session))
+    assert answer["status"] == "complete"
+    assert "你好" in answer["content"]
+    assert "没有找到" not in answer["content"]
 
 
 def test_indirect_restatement_of_removed_source_is_not_replayed(

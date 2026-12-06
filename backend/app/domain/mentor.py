@@ -157,6 +157,32 @@ def _history_scope_allowed(
     )
 
 
+_SMALL_TALK = {
+    "你好",
+    "您好",
+    "hi",
+    "hello",
+    "嗨",
+    "在吗",
+    "在么",
+    "早上好",
+    "晚上好",
+}
+
+
+def _is_small_talk(question: str) -> bool:
+    normalized = question.strip().strip("！!。.？? ").casefold()
+    return normalized in _SMALL_TALK
+
+
+def _small_talk_text(scope: str) -> str:
+    where = "已选资料" if scope == "selected" else "项目资料"
+    return (
+        f"你好。当前回答范围是「{where}」，我会依据范围内的原文回答。"
+        "可以直接问资料里的内容，或说「总结这些资料」先看概览。"
+    )
+
+
 def _no_evidence_text(scope: str, retrieval: dict[str, Any] | None) -> str:
     """Deterministic answer when the search found nothing to cite.
 
@@ -1646,7 +1672,11 @@ class MentorService:
             )
             if request.answer_scope != "general" and not request.evidence:
                 # No evidence: answer deterministically instead of asking the model.
-                message = _no_evidence_text(request.answer_scope, request.retrieval)
+                message = (
+                    _small_talk_text(request.answer_scope)
+                    if _is_small_talk(request.user_content)
+                    else _no_evidence_text(request.answer_scope, request.retrieval)
+                )
                 handle.content = message
                 handle.queue.put_nowait(
                     MentorEvent(
