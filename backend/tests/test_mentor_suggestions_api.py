@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import base64
 from collections.abc import AsyncIterator, Iterator
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi import FastAPI
@@ -14,6 +15,7 @@ from fastapi.testclient import TestClient
 from app.core.app import create_app
 from app.core.config import Settings
 from app.domain.mentor_events import MentorEvent, MentorTurnRequest
+from app.domain.mentor_suggestions import MentorSuggestionService
 from app.mentor.fake_runtime import FakeMentorRuntime
 
 HEADERS_A = {"X-User-ID": "user-a"}
@@ -191,13 +193,41 @@ def test_pure_project_suggestion_works_without_resources_and_persists(
     assert body.index("event: message_start") < body.index("event: suggestions")
     assert body.index("event: suggestions") < body.index("event: text_delta")
     assert body.index("event: text_delta") < body.index("event: message_end")
-    assert "根据项目当前记录" in body
+    assert "我已根据项目当前记录整理了下一步建议" in body
     assert len(runtime.requests) == before_calls
     assistant = _assistant(client, session)
+    assert "今天复习特征值" not in assistant["content"]
+    assert "任务截止日期" not in assistant["content"]
     assert _codes(assistant["suggestions"]) == ["task_due"]
     assert assistant["suggestions"]["status"] == "ok"
     assert assistant["suggestions"]["dateBasis"] == "client"
     assert assistant["suggestions"]["items"][0]["reason"].startswith("任务截止日期")
+
+
+def test_suggestion_read_failure_keeps_client_date_context(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _credential(client)
+    project_id = _project(client)
+    _task(client, project_id, "今天复习特征值")
+    session = _session(client, project_id)
+
+    async def _fail(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("suggestion read failed")
+
+    monkeypatch.setattr(MentorSuggestionService, "suggest", _fail)
+
+    _send(client, session, "今天做什么", "project", timezone="Asia/Shanghai")
+    assistant = _assistant(client, session)
+    block = assistant["suggestions"]
+    assert block["status"] == "failed"
+    assert block["dateBasis"] == "client"
+    assert (
+        block["asOf"] == datetime.now(UTC).astimezone(ZoneInfo("Asia/Shanghai")).date().isoformat()
+    )
+    assert block["items"] == []
+    assert "这次没能读取项目记录" in assistant["content"]
+    assert "建议读取失败" not in assistant["content"]
 
 
 def test_ordinary_no_evidence_keeps_existing_behavior(

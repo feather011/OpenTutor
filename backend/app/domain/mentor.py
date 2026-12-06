@@ -150,12 +150,16 @@ def _local_context(timezone_name: str | None) -> tuple[date, Literal["client", "
 
 
 def _suggestion_payload(
-    result: MentorSuggestionResult | None, *, failed: bool = False
+    result: MentorSuggestionResult | None,
+    *,
+    as_of: date,
+    date_basis: Literal["client", "server"],
+    failed: bool = False,
 ) -> dict[str, Any]:
     if failed or result is None:
         return {
-            "asOf": date.today().isoformat(),
-            "dateBasis": "server",
+            "asOf": as_of.isoformat(),
+            "dateBasis": date_basis,
             "status": "failed",
             "items": [],
             "truncated": False,
@@ -191,6 +195,13 @@ def _suggestion_text(block: dict[str, Any]) -> str:
     for index, item in enumerate(items, start=1):
         lines.append(f"{index}. {item['title']}：{item['reason']}")
     return "\n".join(lines)
+
+
+def _suggestion_intro_text(block: dict[str, Any]) -> str:
+    """Short assistant prose; candidates belong to the server block only."""
+    if block.get("status") == "failed":
+        return "这次没能读取项目记录，建议块中已说明，请稍后重试。"
+    return "我已根据项目当前记录整理了下一步建议，详见下方建议块。"
 
 
 def _suggestion_context(block: dict[str, Any] | None) -> str:
@@ -763,16 +774,18 @@ class MentorService:
                             timezone_name=client_timezone,
                             limit=3,
                         )
-                        suggestion_block = _suggestion_payload(suggestion_result)
+                        suggestion_block = _suggestion_payload(
+                            suggestion_result,
+                            as_of=local_today,
+                            date_basis=date_basis,
+                        )
                     except Exception:
-                        suggestion_block = {
-                            "asOf": local_today.isoformat(),
-                            "dateBasis": date_basis,
-                            "status": "failed",
-                            "items": [],
-                            "truncated": False,
-                            "emptyReason": "建议读取失败，请稍后重试。",
-                        }
+                        suggestion_block = _suggestion_payload(
+                            None,
+                            as_of=local_today,
+                            date_basis=date_basis,
+                            failed=True,
+                        )
                 suggestion_only = bool(
                     suggestion_kind == "pure"
                     and focus_segment is None
@@ -1041,16 +1054,18 @@ class MentorService:
                             timezone_name=client_timezone,
                             limit=3,
                         )
-                        suggestion_block = _suggestion_payload(suggestion_result)
+                        suggestion_block = _suggestion_payload(
+                            suggestion_result,
+                            as_of=local_today,
+                            date_basis=date_basis,
+                        )
                     except Exception:
-                        suggestion_block = {
-                            "asOf": local_today.isoformat(),
-                            "dateBasis": date_basis,
-                            "status": "failed",
-                            "items": [],
-                            "truncated": False,
-                            "emptyReason": "建议读取失败，请稍后重试。",
-                        }
+                        suggestion_block = _suggestion_payload(
+                            None,
+                            as_of=local_today,
+                            date_basis=date_basis,
+                            failed=True,
+                        )
                 suggestion_only = bool(
                     suggestion_kind == "pure"
                     and focus_segment is None
@@ -1896,7 +1911,7 @@ class MentorService:
             if handle.suggestions is not None:
                 handle.queue.put_nowait(MentorEvent("suggestions", handle.suggestions))
             if handle.suggestion_only:
-                message = _suggestion_text(handle.suggestions or {})
+                message = _suggestion_intro_text(handle.suggestions or {})
                 handle.content = message
                 handle.queue.put_nowait(
                     MentorEvent(

@@ -61,3 +61,25 @@ OT_E2E_BASE_URL=http://127.0.0.1:5181 npx playwright test e2e/mentor-suggestions
 - 时区测试覆盖合法/非法 IANA 时区与服务器日期回退；未在真实跨午夜时钟下等待验证，跨午夜逻辑为单元/集成覆盖。
 - SQLite only；未验证 PostgreSQL 全量或并发。
 - 自动化验收不等于人工审美/产品验收。
+
+## 复核回修（2026-12-07）
+
+复核提出两处问题，已修复：
+
+1. 纯建议正文重复枚举候选。`_suggestion_intro_text` 只输出简短引导，候选仅由服务端建议块展示；`_suggestion_text` 仅用于模型上下文的只读块。
+2. 建议读取失败时日期口径被改写。`_suggestion_payload` 现在必须接收本次请求已计算的 `as_of/date_basis`，失败块保留客户端时区日期；新增跨时区失败测试，断言 `dateBasis=client` 且 `asOf` 为 Asia/Shanghai 当日。
+
+验证命令与结果：
+
+```bash
+cd backend
+uv run ruff format app/domain/mentor.py tests/test_mentor_suggestions_api.py
+uv run ruff check app tests              # All checks passed
+uv run ruff format --check app tests     # 166 files already formatted
+uv run pytest tests/test_mentor_suggestions.py tests/test_mentor_suggestions_api.py -q
+# 16 passed
+uv run pytest tests -q                   # 840 collected, exit 0, 无失败/错误
+uv run mypy app                          # 106 source files, no issues
+```
+
+本轮未改前端，未重跑前端与 E2E；前次结果保持原验证范围。
