@@ -47,6 +47,7 @@ __all__ = [
     "BankAttemptView",
     "BankItemView",
     "QuestionBankService",
+    "ReviewDueItem",
     "ReviewView",
     "delete_question_bank_for_project",
     "delete_question_bank_links_for_nodes",
@@ -75,6 +76,18 @@ class ReviewView:
     last_correct: bool | None
     created_at: datetime
     updated_at: datetime
+
+
+@dataclass(frozen=True)
+class ReviewDueItem:
+    """A project review row with its real attempt history for cycle checks."""
+
+    id: str
+    bank_item_id: str
+    prompt: str
+    planned_date: date
+    attempt_dates: tuple[datetime, ...]
+    last_correct: bool | None
 
 
 @dataclass(frozen=True)
@@ -727,6 +740,78 @@ class QuestionBankService:
         if item is None:
             raise ResourceNotFound("题库条目不存在")
         return await self._review_view(row, item)
+
+    async def reviews_for_suggestions(
+        self, user_id: str, project_id: str, on_or_before: date
+    ) -> list[ReviewDueItem]:
+        """Return project review rows and attempt timestamps up to a date.
+
+        The caller applies the shared review-cycle rule and only then limits
+        results, so completed cycles cannot consume a suggestion slot.
+        """
+        rows = list(
+            (
+                await self._session.scalars(
+                    select(ReviewItemRow)
+                    .where(
+                        ReviewItemRow.user_id == user_id,
+                        ReviewItemRow.project_id == project_id,
+                        ReviewItemRow.planned_date <= on_or_before,
+                    )
+                    .order_by(ReviewItemRow.planned_date, ReviewItemRow.id)
+                )
+            ).all()
+        )
+        if not rows:
+            return []
+        item_ids = list(dict.fromkeys(row.bank_item_id for row in rows))
+        items = {
+            item.id: item
+            for item in (
+                await self._session.scalars(
+                    select(QuestionBankItemRow).where(
+                        QuestionBankItemRow.id.in_(item_ids),
+                        QuestionBankItemRow.user_id == user_id,
+                        QuestionBankItemRow.project_id == project_id,
+                    )
+                )
+            ).all()
+        }
+        attempts = (
+            await self._session.scalars(
+                select(QuestionBankAttemptRow)
+                .where(
+                    QuestionBankAttemptRow.bank_item_id.in_(item_ids),
+                    QuestionBankAttemptRow.user_id == user_id,
+                )
+                .order_by(
+                    QuestionBankAttemptRow.answered_at,
+                    QuestionBankAttemptRow.id,
+                )
+            )
+        ).all()
+        by_item: dict[str, list[QuestionBankAttemptRow]] = {}
+        for attempt in attempts:
+            by_item.setdefault(attempt.bank_item_id, []).append(attempt)
+        result: list[ReviewDueItem] = []
+        for row in rows:
+            item = items.get(row.bank_item_id)
+            if item is None:
+                continue
+            item_attempts = by_item.get(item.id, [])
+            result.append(
+                ReviewDueItem(
+                    id=row.id,
+                    bank_item_id=item.id,
+                    prompt=item.prompt,
+                    planned_date=row.planned_date,
+                    attempt_dates=tuple(
+                        ensure_utc(attempt.answered_at) for attempt in item_attempts
+                    ),
+                    last_correct=item_attempts[-1].is_correct if item_attempts else None,
+                )
+            )
+        return result
 
     async def reviews_in_range(
         self, user_id: str, from_date: date, to_date: date

@@ -106,6 +106,8 @@ class MentorMessageRow(Base):
     )
     #: User turn: resource ids whose text was actually present in this turn's history.
     answer_context_resource_ids: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    #: Assistant turn: server-owned next-step suggestions, independent of model text.
+    suggestions: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     #: Assistant turn: retrieval coverage for a resource-answering turn.
     retrieval: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     client_message_id: Mapped[str | None] = mapped_column(String(100), nullable=True)

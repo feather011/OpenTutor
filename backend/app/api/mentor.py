@@ -33,10 +33,13 @@ from app.schemas.mentor import (
     MentorMessageResponse,
     MentorModelCardResponse,
     MentorModelsResponse,
+    MentorRetryRequest,
     MentorSessionCreateRequest,
     MentorSessionListResponse,
     MentorSessionResourcesRequest,
     MentorSessionResponse,
+    MentorSuggestionBlockResponse,
+    MentorSuggestionItemResponse,
     ToolCallResponse,
 )
 
@@ -115,6 +118,28 @@ def _message(value: MentorMessage) -> MentorMessageResponse:
         answer_resource_ids=list(value.answer_resource_ids),
         answer_focus_resource_id=value.answer_focus_resource_id,
         answer_focus_paragraph_id=value.answer_focus_paragraph_id,
+        suggestions=(
+            MentorSuggestionBlockResponse(
+                as_of=value.suggestions["asOf"],
+                date_basis=value.suggestions["dateBasis"],
+                status=value.suggestions["status"],
+                items=[
+                    MentorSuggestionItemResponse(
+                        code=item["code"],
+                        target_type=item["targetType"],
+                        target_id=item["targetId"],
+                        title=item["title"],
+                        reason=item["reason"],
+                        facts=item.get("facts", {}),
+                    )
+                    for item in value.suggestions.get("items", [])
+                ],
+                truncated=bool(value.suggestions.get("truncated", False)),
+                empty_reason=value.suggestions.get("emptyReason"),
+            )
+            if value.suggestions is not None
+            else None
+        ),
         retrieval=value.retrieval,
         created_at=value.created_at,
         completed_at=value.completed_at,
@@ -329,6 +354,7 @@ def create_mentor_router(identity_resolver: IdentityResolver) -> APIRouter:
             answer_scope=payload.answer_scope,
             focus_resource_id=payload.focus.resource_id if payload.focus else None,
             focus_paragraph_id=payload.focus.paragraph_id if payload.focus else None,
+            client_timezone=payload.client_timezone,
         )
         return StreamingResponse(
             _service(request).stream_run(handle),
@@ -342,8 +368,14 @@ def create_mentor_router(identity_resolver: IdentityResolver) -> APIRouter:
         message_id: str,
         request: Request,
         user_id: UserIdDep,
+        payload: MentorRetryRequest | None = None,
     ) -> StreamingResponse:
-        handle = await _service(request).retry_message(user_id, session_id, message_id)
+        handle = await _service(request).retry_message(
+            user_id,
+            session_id,
+            message_id,
+            client_timezone=payload.client_timezone if payload else None,
+        )
         return StreamingResponse(
             _service(request).stream_run(handle),
             media_type="text/event-stream",

@@ -13,6 +13,7 @@ __all__ = ["MentorEvent", "MentorEventType", "MentorTurnRequest", "ToolCallRecor
 
 MentorEventType = Literal[
     "message_start",
+    "suggestions",
     "text_delta",
     "tool_start",
     "tool_end",

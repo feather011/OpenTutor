@@ -301,8 +301,8 @@ printf 'dev-password\n' | uv run python -m app seed-account alice
 | `POST` | `/api/mentor/sessions` | 创建项目绑定会话（201） |
 | `GET` | `/api/mentor/sessions/{id}` | 会话摘要与项目可用性 |
 | `GET` | `/api/mentor/sessions/{id}/messages` | 消息分页 |
-| `POST` | `/api/mentor/sessions/{id}/messages` | 发送消息，返回 `text/event-stream`；`answerScope` 为 `general` / `project` / `selected`；可选 `focus {resourceId,paragraphId}` 只使用服务端核验的该段作为证据；并发 409 |
-| `POST` | `/api/mentor/sessions/{id}/messages/{messageId}/retry` | 重试失败助手消息 |
+| `POST` | `/api/mentor/sessions/{id}/messages` | 发送消息，返回 `text/event-stream`；`answerScope` 为 `general` / `project` / `selected`；可选 `focus {resourceId,paragraphId}` 只使用服务端核验的该段作为证据；可选 IANA `clientTimezone` 用于学习建议的本地日期；建议意图会推送 `suggestions` 块并持久化；并发 409 |
+| `POST` | `/api/mentor/sessions/{id}/messages/{messageId}/retry` | 重试失败助手消息；可选 body `{clientTimezone?}`，缺省回退服务器日期；新助手消息重新生成建议块 |
 | `POST` | `/api/mentor/sessions/{id}/interrupt` | 停止生成（202） |
 | `POST` | `/api/mentor/sessions/{id}/exercise-drafts` | 由选中资料生成两道单选题草稿（201）；只存草稿，不建评估 |
 | `GET` | `/api/mentor/exercise-drafts/{id}` | 读取自己的练习草稿（跨账号 404） |

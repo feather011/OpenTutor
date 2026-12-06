@@ -13,8 +13,9 @@ import logging
 import uuid
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
-from typing import Any
+from datetime import UTC, date, datetime, timedelta
+from typing import Any, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
@@ -43,6 +44,7 @@ from app.domain.mentor_exercises import (
     exercise_title,
     validate_exercise_output,
 )
+from app.domain.mentor_suggestions import MentorSuggestionResult, MentorSuggestionService
 from app.domain.mentor_tools import build_mentor_tools
 from app.domain.projects import ProjectService
 from app.domain.resource_search import ResourceSearchService, SearchOutcome
@@ -79,6 +81,126 @@ _CONFIRM_POLL_SECONDS = 0.2
 _ANSWER_SCOPES = {"general", "project", "selected"}
 #: Reading-page quick practice accepts text notes first; PDFs keep reading only.
 _QUICK_PRACTICE_SUFFIXES = (".txt", ".md", ".markdown")
+
+
+_SUGGESTION_ACTIONS = (
+    "学什么",
+    "学习什么",
+    "该学",
+    "复习什么",
+    "复习哪",
+    "学习安排",
+    "学习计划",
+    "今天做什么",
+    "今天干什么",
+    "今天学什么",
+    "接下来学什么",
+    "下一步学什么",
+)
+_PROOF_MARKERS = ("证明", "推导", "下一行", "上式", "这一步", "这段证明", "下一项")
+_COMPOSITE_MARKERS = (
+    "解释",
+    "什么是",
+    "为什么",
+    "怎么",
+    "如何",
+    "区别",
+    "举例",
+    "总结",
+    "原文",
+    "这段",
+    "第",
+)
+
+
+def _suggestion_kind(content: str) -> Literal["pure", "composite"] | None:
+    normalized = content.casefold()
+    if not any(action in normalized for action in _SUGGESTION_ACTIONS):
+        return None
+    if any(marker in normalized for marker in _PROOF_MARKERS):
+        return None
+    clauses = [
+        part.strip(" ，。；;、")
+        for part in normalized.replace("然后", "，")
+        .replace("再", "，")
+        .replace("并且", "，")
+        .split("，")
+    ]
+    clauses = [part for part in clauses if part]
+    if len(clauses) > 1:
+        suggestion_clauses = [
+            part for part in clauses if any(action in part for action in _SUGGESTION_ACTIONS)
+        ]
+        other_clauses = [part for part in clauses if part not in suggestion_clauses]
+        if other_clauses:
+            return "composite"
+    if any(marker in normalized for marker in _COMPOSITE_MARKERS):
+        return "composite"
+    return "pure"
+
+
+def _local_context(timezone_name: str | None) -> tuple[date, Literal["client", "server"]]:
+    if timezone_name is None or timezone_name.strip() == "":
+        return date.today(), "server"
+    try:
+        zone = ZoneInfo(timezone_name)
+    except (ZoneInfoNotFoundError, ValueError) as error:
+        raise InvalidInput("clientTimezone 不合法") from error
+    return datetime.now(UTC).astimezone(zone).date(), "client"
+
+
+def _suggestion_payload(
+    result: MentorSuggestionResult | None, *, failed: bool = False
+) -> dict[str, Any]:
+    if failed or result is None:
+        return {
+            "asOf": date.today().isoformat(),
+            "dateBasis": "server",
+            "status": "failed",
+            "items": [],
+            "truncated": False,
+            "emptyReason": "建议读取失败，请稍后重试。",
+        }
+    return {
+        "asOf": result.as_of.isoformat(),
+        "dateBasis": result.date_basis,
+        "status": "ok" if result.items else "empty",
+        "items": [
+            {
+                "code": item.code,
+                "targetType": item.target_type,
+                "targetId": item.target_id,
+                "title": item.title,
+                "reason": item.reason,
+                "facts": item.facts,
+            }
+            for item in result.items
+        ],
+        "truncated": result.truncated,
+        "emptyReason": result.empty_reason,
+    }
+
+
+def _suggestion_text(block: dict[str, Any]) -> str:
+    if block.get("status") == "failed":
+        return str(block.get("emptyReason") or "建议读取失败，请稍后重试。")
+    items = block.get("items") or []
+    if not items:
+        return str(block.get("emptyReason") or "当前没有可执行的下一步建议。")
+    lines = ["根据项目当前记录，建议接下来："]
+    for index, item in enumerate(items, start=1):
+        lines.append(f"{index}. {item['title']}：{item['reason']}")
+    return "\n".join(lines)
+
+
+def _suggestion_context(block: dict[str, Any] | None) -> str:
+    if block is None:
+        return ""
+    return (
+        "\n\n服务端建议块（只读，不得新增、删除或重排）：\n"
+        + _suggestion_text(block)
+        + "\n请只解释或引导用户查看建议块，不要另列候选，也不要声称已执行任何操作。"
+    )
 
 
 def _evidence_payload(outcome: SearchOutcome | None) -> tuple[dict[str, Any], ...]:
@@ -267,6 +389,7 @@ class MentorMessage:
     answer_focus_resource_id: str | None = None
     answer_focus_paragraph_id: str | None = None
     retrieval: dict[str, Any] | None = None
+    suggestions: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -309,6 +432,8 @@ class MentorRunHandle:
     terminal: bool = False
     last_flush_at: float = 0.0
     flushed_chars: int = 0
+    suggestions: dict[str, Any] | None = None
+    suggestion_only: bool = False
 
 
 class MentorRunRegistry:
@@ -556,6 +681,7 @@ class MentorService:
         answer_scope: str = "general",
         focus_resource_id: str | None = None,
         focus_paragraph_id: str | None = None,
+        client_timezone: str | None = None,
     ) -> MentorRunHandle:
         content = content.strip()
         if not content:
@@ -584,6 +710,10 @@ class MentorService:
                 context = await build_base_context(self._session_factory, user_id, row.project_id)
                 if not context.project_available:
                     raise _project_unavailable()
+                local_today, date_basis = _local_context(client_timezone)
+                suggestion_kind = (
+                    None if focus_resource_id is not None else _suggestion_kind(content)
+                )
                 if client_message_id:
                     existing = await self._find_client_message(
                         session, session_id, client_message_id
@@ -594,7 +724,11 @@ class MentorService:
                 outcome: SearchOutcome | None = None
                 if answer_scope == "selected":
                     selected_snapshot = list(row.selected_resource_ids or ())
-                    if not selected_snapshot and focus_resource_id is None:
+                    if (
+                        not selected_snapshot
+                        and focus_resource_id is None
+                        and suggestion_kind != "pure"
+                    ):
                         raise InvalidInput(
                             "已选资料为空：请先选择资料，或改用「项目资料」。",
                             code="mentor_scope_empty",
@@ -618,6 +752,33 @@ class MentorService:
                             tuple(selected_snapshot) if selected_snapshot is not None else None
                         ),
                     )
+                suggestion_block: dict[str, Any] | None = None
+                if suggestion_kind is not None:
+                    try:
+                        suggestion_result = await MentorSuggestionService(session).suggest(
+                            user_id,
+                            row.project_id,
+                            as_of=local_today,
+                            date_basis=date_basis,
+                            timezone_name=client_timezone,
+                            limit=3,
+                        )
+                        suggestion_block = _suggestion_payload(suggestion_result)
+                    except Exception:
+                        suggestion_block = {
+                            "asOf": local_today.isoformat(),
+                            "dateBasis": date_basis,
+                            "status": "failed",
+                            "items": [],
+                            "truncated": False,
+                            "emptyReason": "建议读取失败，请稍后重试。",
+                        }
+                suggestion_only = bool(
+                    suggestion_kind == "pure"
+                    and focus_segment is None
+                    and answer_scope != "general"
+                    and (outcome is None or not outcome.hits)
+                )
                 history = await self._history_before(
                     user_id,
                     session_id,
@@ -670,6 +831,7 @@ class MentorService:
                         if focus_segment is not None
                         else (_retrieval_payload(outcome) if outcome is not None else None)
                     ),
+                    suggestions=suggestion_block,
                     created_at=now + timedelta(microseconds=1),
                 )
             )
@@ -699,6 +861,8 @@ class MentorService:
                 user_message_id=user_message_id,
                 content="",
                 last_flush_at=asyncio.get_running_loop().time(),
+                suggestions=suggestion_block,
+                suggestion_only=suggestion_only,
             )
             try:
                 tools = (
@@ -730,7 +894,11 @@ class MentorService:
                 user_message_id=user_message_id,
                 user_content=content,
                 history=history.messages,
-                system_prompt=context.prompt,
+                system_prompt=(
+                    context.prompt
+                    if suggestion_only
+                    else context.prompt + _suggestion_context(suggestion_block)
+                ),
                 credential=credential.credential,
                 model=credential.model,
                 parameters=credential.parameters,
@@ -756,7 +924,12 @@ class MentorService:
             return handle
 
     async def retry_message(
-        self, user_id: str, session_id: str, message_id: str
+        self,
+        user_id: str,
+        session_id: str,
+        message_id: str,
+        *,
+        client_timezone: str | None = None,
     ) -> MentorRunHandle:
         await self.recover_stale_runs()
         async with self._session_factory() as session:
@@ -809,6 +982,12 @@ class MentorService:
                 context = await build_base_context(self._session_factory, user_id, row.project_id)
                 if not context.project_available:
                     raise _project_unavailable()
+                local_today, date_basis = _local_context(client_timezone)
+                suggestion_kind = (
+                    None
+                    if user_message.answer_focus_resource_id is not None
+                    else _suggestion_kind(user_message.content)
+                )
                 # Retry repeats the scope recorded when the question was sent,
                 # not whatever the composer shows now. Stored IDs are rechecked
                 # against current project links inside the search.
@@ -816,6 +995,16 @@ class MentorService:
                 snapshot = (
                     tuple(user_message.answer_resource_ids or ()) if scope == "selected" else None
                 )
+                if (
+                    scope == "selected"
+                    and not snapshot
+                    and user_message.answer_focus_resource_id is None
+                    and suggestion_kind != "pure"
+                ):
+                    raise InvalidInput(
+                        "已选资料为空：请先选择资料，或改用「项目资料」。",
+                        code="mentor_scope_empty",
+                    )
                 focus_resource_id = user_message.answer_focus_resource_id
                 focus_paragraph_id = user_message.answer_focus_paragraph_id
                 if (focus_resource_id is None) != (focus_paragraph_id is None):
@@ -840,6 +1029,33 @@ class MentorService:
                     )
                     if scope != "general" and focus_segment is None
                     else None
+                )
+                suggestion_block: dict[str, Any] | None = None
+                if suggestion_kind is not None:
+                    try:
+                        suggestion_result = await MentorSuggestionService(session).suggest(
+                            user_id,
+                            row.project_id,
+                            as_of=local_today,
+                            date_basis=date_basis,
+                            timezone_name=client_timezone,
+                            limit=3,
+                        )
+                        suggestion_block = _suggestion_payload(suggestion_result)
+                    except Exception:
+                        suggestion_block = {
+                            "asOf": local_today.isoformat(),
+                            "dateBasis": date_basis,
+                            "status": "failed",
+                            "items": [],
+                            "truncated": False,
+                            "emptyReason": "建议读取失败，请稍后重试。",
+                        }
+                suggestion_only = bool(
+                    suggestion_kind == "pure"
+                    and focus_segment is None
+                    and scope != "general"
+                    and (outcome is None or not outcome.hits)
                 )
                 history = await self._history_before(
                     user_id,
@@ -875,6 +1091,7 @@ class MentorService:
                         if focus_segment is not None
                         else (_retrieval_payload(outcome) if outcome is not None else None)
                     ),
+                    suggestions=suggestion_block,
                     created_at=now + timedelta(microseconds=1),
                 )
             )
@@ -893,6 +1110,8 @@ class MentorService:
                 user_message_id=user_message.id,
                 content="",
                 last_flush_at=asyncio.get_running_loop().time(),
+                suggestions=suggestion_block,
+                suggestion_only=suggestion_only,
             )
             try:
                 tools = (
@@ -924,7 +1143,11 @@ class MentorService:
                 user_message_id=user_message.id,
                 user_content=user_message.content,
                 history=history.messages,
-                system_prompt=context.prompt,
+                system_prompt=(
+                    context.prompt
+                    if suggestion_only
+                    else context.prompt + _suggestion_context(suggestion_block)
+                ),
                 credential=credential.credential,
                 model=credential.model,
                 parameters=credential.parameters,
@@ -1670,6 +1893,29 @@ class MentorService:
                     },
                 )
             )
+            if handle.suggestions is not None:
+                handle.queue.put_nowait(MentorEvent("suggestions", handle.suggestions))
+            if handle.suggestion_only:
+                message = _suggestion_text(handle.suggestions or {})
+                handle.content = message
+                handle.queue.put_nowait(
+                    MentorEvent(
+                        "text_delta",
+                        {"messageId": handle.assistant_id, "delta": message},
+                    )
+                )
+                await self._finalize(handle, status="complete")
+                handle.queue.put_nowait(
+                    MentorEvent(
+                        "message_end",
+                        {
+                            "messageId": handle.assistant_id,
+                            "status": "complete",
+                            "completedAt": utc_now().isoformat(),
+                        },
+                    )
+                )
+                return
             if request.answer_scope != "general" and not request.evidence:
                 # No evidence: answer deterministically instead of asking the model.
                 message = (
@@ -2218,6 +2464,7 @@ class MentorService:
             answer_focus_resource_id=row.answer_focus_resource_id,
             answer_focus_paragraph_id=row.answer_focus_paragraph_id,
             retrieval=row.retrieval,
+            suggestions=row.suggestions,
             created_at=ensure_utc(row.created_at),
             completed_at=ensure_utc(row.completed_at) if row.completed_at else None,
         )

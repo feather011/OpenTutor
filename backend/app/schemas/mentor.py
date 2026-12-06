@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import Field, PlainSerializer
@@ -27,10 +27,13 @@ __all__ = [
     "MentorMessageResponse",
     "MentorModelCardResponse",
     "MentorModelsResponse",
+    "MentorRetryRequest",
     "MentorSessionCreateRequest",
     "MentorSessionListResponse",
     "MentorSessionResourcesRequest",
     "MentorSessionResponse",
+    "MentorSuggestionBlockResponse",
+    "MentorSuggestionItemResponse",
     "ToolCallResponse",
 ]
 
@@ -151,6 +154,24 @@ class MentorExerciseDraftResponse(Schema):
     updated_at: IsoDatetime
 
 
+class MentorSuggestionItemResponse(Schema):
+    code: str
+    target_type: Literal["review", "task", "knowledge_node"]
+    target_id: str
+    title: str
+    reason: str
+    facts: dict[str, Any] = Field(default_factory=dict)
+
+
+class MentorSuggestionBlockResponse(Schema):
+    as_of: date
+    date_basis: Literal["client", "server"]
+    status: Literal["ok", "empty", "failed"]
+    items: list[MentorSuggestionItemResponse] = Field(default_factory=list)
+    truncated: bool = False
+    empty_reason: str | None = None
+
+
 class MentorMessageResponse(Schema):
     id: str
     role: MessageRoleName
@@ -166,6 +187,8 @@ class MentorMessageResponse(Schema):
     #: User turn: focused reading paragraph, when this was a selection question.
     answer_focus_resource_id: str | None = None
     answer_focus_paragraph_id: str | None = None
+    #: Assistant turn: server-owned next-step suggestions.
+    suggestions: MentorSuggestionBlockResponse | None = None
     #: Assistant turn: how much of that scope was searched.
     retrieval: dict[str, Any] | None = None
     created_at: IsoDatetime
@@ -191,8 +214,14 @@ class MentorMessageCreateRequest(Schema):
     client_message_id: str | None = Field(default=None, max_length=100)
     #: general | project | selected. The server resolves account and project.
     answer_scope: Literal["general", "project", "selected"] = "general"
+    #: IANA timezone for local-date suggestions; server derives the date.
+    client_timezone: str | None = Field(default=None, max_length=100)
     #: Reading selection: server re-reads this paragraph and uses only it as evidence.
     focus: MentorFocusRequest | None = None
+
+
+class MentorRetryRequest(Schema):
+    client_timezone: str | None = Field(default=None, max_length=100)
 
 
 class CredentialSaveRequest(Schema):

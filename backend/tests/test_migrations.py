@@ -44,7 +44,7 @@ def test_migration_history_starts_from_the_baseline(
     """迁移历史从基线开始，业务表由后续版本新增。"""
     script = ScriptDirectory.from_config(make_alembic_config("sqlite+aiosqlite:///:memory:"))
     assert script.get_base() == "0001_baseline"
-    assert script.get_heads() == ["0033_learning_path_applied_state"]
+    assert script.get_heads() == ["0034_mentor_suggestions"]
 
 
 def test_upgrade_head_creates_the_opentutor_version_table(
@@ -57,7 +57,7 @@ def test_upgrade_head_creates_the_opentutor_version_table(
     assert VERSION_TABLE in tables
     # 不使用 Alembic 的默认版本表名，避免与 AgentScope Storage 混淆。
     assert "alembic_version" not in tables
-    assert _version_rows(path) == ["0033_learning_path_applied_state"]
+    assert _version_rows(path) == ["0034_mentor_suggestions"]
 
 
 def test_downgrade_base_returns_to_the_empty_state(
@@ -80,7 +80,7 @@ def test_migrations_are_repeatable(
 
     command.upgrade(config, "head")
     first = _version_rows(path)
-    assert first == ["0033_learning_path_applied_state"]
+    assert first == ["0034_mentor_suggestions"]
 
     command.upgrade(config, "head")
     assert _version_rows(path) == first
@@ -655,7 +655,8 @@ def test_downgrade_refuses_while_quick_practice_drafts_exist(
         )
         connection.commit()
 
-    # 0033–0026 can roll back, but 0025 refuses while quick-practice drafts exist.
+    # 0034–0026 can roll back, but 0025 refuses while quick-practice drafts exist.
+    command.downgrade(config, "-1")
     command.downgrade(config, "-1")
     command.downgrade(config, "-1")
     command.downgrade(config, "-1")
@@ -799,6 +800,13 @@ def test_downgrading_the_new_migrations_in_order(
     config = make_alembic_config(_database_url(path))
     command.upgrade(config, "head")
 
+    # 0034 -> 0033: drop the assistant suggestions column.
+    command.downgrade(config, "-1")
+    with sqlite3.connect(path) as connection:
+        message_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(mentor_messages)")
+        }
+    assert "suggestions" not in message_columns
     # 0033 -> 0032: drop applied result state, keep artifact table.
     command.downgrade(config, "-1")
     with sqlite3.connect(path) as connection:
@@ -1259,3 +1267,33 @@ def test_learning_path_applied_state_downgrade_refuses_while_applied(
         assert connection.execute(
             "SELECT applied_version FROM learning_path_drafts WHERE id='d-1'"
         ).fetchone() == (2,)
+
+
+def test_mentor_suggestions_downgrade_refuses_while_stored(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    path = tmp_path / "mentor-suggestions-refused.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO mentor_sessions "
+            "(id, user_id, project_id, project_name, title, selected_resource_ids, created_at, updated_at) "
+            "VALUES ('s-1', 'user-a', 'project-1', '项目', '会话', '[]', '2026-12-07', '2026-12-07')"
+        )
+        connection.execute(
+            "INSERT INTO mentor_messages "
+            "(id, session_id, user_id, role, content, status, suggestions, created_at) "
+            "VALUES ('m-1', 's-1', 'user-a', 'assistant', '', 'complete', '{\"items\":[]}', '2026-12-07')"
+        )
+        connection.commit()
+
+    with pytest.raises(RuntimeError, match="无法降级"):
+        command.downgrade(config, "0033_learning_path_applied_state")
+    with sqlite3.connect(path) as connection:
+        assert (
+            connection.execute("SELECT suggestions FROM mentor_messages WHERE id='m-1'").fetchone()[
+                0
+            ]
+            is not None
+        )
