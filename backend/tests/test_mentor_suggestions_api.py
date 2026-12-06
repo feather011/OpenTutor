@@ -217,14 +217,13 @@ def test_suggestion_read_failure_keeps_client_date_context(
 
     monkeypatch.setattr(MentorSuggestionService, "suggest", _fail)
 
+    expected_as_of = datetime.now(UTC).astimezone(ZoneInfo("Asia/Shanghai")).date().isoformat()
     _send(client, session, "今天做什么", "project", timezone="Asia/Shanghai")
     assistant = _assistant(client, session)
     block = assistant["suggestions"]
     assert block["status"] == "failed"
     assert block["dateBasis"] == "client"
-    assert (
-        block["asOf"] == datetime.now(UTC).astimezone(ZoneInfo("Asia/Shanghai")).date().isoformat()
-    )
+    assert block["asOf"] == expected_as_of
     assert block["items"] == []
     assert "这次没能读取项目记录" in assistant["content"]
     assert "建议读取失败" not in assistant["content"]
