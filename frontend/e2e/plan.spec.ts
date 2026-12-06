@@ -154,9 +154,9 @@ test('计划完整工作流：安排 → 移动 → 完成 → 重开 → 编辑
 	});
 	const taskB = await createTask(page, otherProjectId, titleB, { estimatedMinutes: 30 });
 
-	// 日视图默认落在今天，并如实标注数据来源。
+	// 日视图默认落在今天；真实数据不重复显示来源页脚。
 	await page.goto(`/plan?date=${today}`);
-	await expect(page.getByTestId('source-notice')).toContainText('真实数据');
+	await expect(page.getByTestId('source-notice')).toHaveCount(0);
 	await expect(page.getByTestId('plan-day-empty')).toBeVisible();
 
 	// 安排任务 A：默认安排到当前视图的日期。
@@ -323,8 +323,10 @@ test('摘要只统计已到日期，跨账号看不到他人安排', async ({ pa
 	await expect(page.getByTestId('plan-stat-due')).toContainText('完成率 50%');
 	await expect(page.getByTestId('plan-stat-completed')).toContainText('1');
 	await expect(page.getByTestId('plan-stat-minutes')).toContainText('75 分钟');
-	// 日视图只查当天，所以"未来安排"是 0；切到周视图才包含明天的安排。
+	// 日视图只查当天，所以"未来安排"是 0；周视图从所选日期所在周开始，包含明天。
 	await expect(page.getByTestId('plan-stat-future')).toContainText('0');
+	// 从明天进入周视图：无论今天是星期几，明天都落在该周内。
+	await page.goto(`/plan?date=${tomorrow}`);
 	await page.getByTestId('plan-view-week').click();
 	await expect(page.getByTestId('plan-stat-future')).toContainText('1');
 
@@ -332,7 +334,7 @@ test('摘要只统计已到日期，跨账号看不到他人安排', async ({ pa
 	await logout(page);
 	await login(page, DEMO);
 	await page.goto(`/plan?date=${today}`);
-	await expect(page.getByTestId('source-notice')).toContainText('真实数据');
+	await expect(page.getByTestId('source-notice')).toHaveCount(0);
 	await expect(page.getByText(dueTitle)).toHaveCount(0);
 
 	const demoPlan = await fetchPlan(page, today, tomorrow, today);

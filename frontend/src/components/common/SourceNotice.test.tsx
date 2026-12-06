@@ -59,7 +59,7 @@ describe('SourceNotice', () => {
 		expect(screen.queryByText('真实数据')).toBeNull();
 	});
 
-	it('api 模式：全部领域都有后端接口时标「真实数据」，且不出现「演示数据」字样', async () => {
+	it('api 模式：全部领域都有后端接口时不重复显示来源页脚', async () => {
 		const { SourceNotice } = await loadNotice({ mode: 'api' });
 		render(
 			<SourceNotice
@@ -68,23 +68,21 @@ describe('SourceNotice', () => {
 			/>,
 		);
 
-		expect(screen.getByText('真实数据')).toBeTruthy();
-		expect(screen.getByText('数据来自 OpenTutor 后端，是真实记录。')).toBeTruthy();
+		expect(screen.queryByTestId('source-notice')).toBeNull();
 		expect(screen.queryByText('演示数据')).toBeNull();
 		expect(screen.queryByText(MOCK_DESCRIPTION)).toBeNull();
 	});
 
-	it('api 模式：说明文案可以覆盖', async () => {
+	it('api 模式：真实数据时不显示常态来源文案', async () => {
 		const { SourceNotice } = await loadNotice({ mode: 'api' });
 		render(
 			<SourceNotice
 				domains={[{ domain: 'projects', name: '项目' }]}
 				mockDescription={MOCK_DESCRIPTION}
-				apiDescription="自定义说明"
 			/>,
 		);
 
-		expect(screen.getByText('自定义说明')).toBeTruthy();
+		expect(screen.queryByTestId('source-notice')).toBeNull();
 	});
 
 	it('api 模式：尚无后端接口的领域标「尚未接入后端」，不被说成「真实数据」', async () => {

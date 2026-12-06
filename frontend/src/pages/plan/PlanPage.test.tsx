@@ -456,13 +456,13 @@ describe('来源标注', () => {
 		expect(screen.getByTestId('source-notice').textContent).toContain('演示数据');
 	});
 
-	it('真实后端时标成真实记录', () => {
+	it('真实后端时不再重复显示来源页脚', () => {
 		mocks.availability = 'api';
 		renderPage();
 
-		const notice = screen.getByTestId('source-notice');
-		expect(notice.textContent).toContain('真实记录');
-		expect(notice.textContent).not.toContain('演示数据');
+		// 真实数据是常态；来源页脚只在演示/不可用/混合状态出现，避免每页重复占位。
+		expect(screen.queryByTestId('source-notice')).toBeNull();
+		expect(screen.queryByText('演示数据')).toBeNull();
 	});
 });
 

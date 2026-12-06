@@ -1,9 +1,10 @@
 /**
- * 页面底部的**来源标注块**。
+ * 演示数据或数据不可用时的页面说明。
  *
  * 界面上的来源标注由**数据的实际可用性**决定，不是硬编码，也不是只看路由模式：
  *
  * - 演示数据必须说清楚是演示数据；
+ * - 正常的真实数据不重复显示来源页脚；
  * - 真实后端的数据**不得**被标成「演示数据」；
  * - **尚无后端接口**的领域必须说「尚未接入后端」，**不得**被标成「真实数据」；
  * - 混合模式下同一页面允许不同领域显示不同来源。
@@ -38,12 +39,7 @@ export type SourceNoticeProps = {
 	domains: ReadonlyArray<SourceNoticeDomain>;
 	/** 全部为演示数据时**逐字**展示的原文案。 */
 	mockDescription: string;
-	/** 全部为真实数据时的说明；缺省用一句通用文案。 */
-	apiDescription?: string;
 };
-
-/** 全部为真实数据时的默认说明。 */
-const DEFAULT_API_DESCRIPTION = '数据来自 OpenTutor 后端，是真实记录。';
 
 /** 全部尚未接入后端时的说明。 */
 const NOT_IMPLEMENTED_DESCRIPTION = '该领域尚未接入真实后端，当前无法提供数据。';
@@ -93,7 +89,7 @@ function useAvailabilitiesByDomain(): Record<DataDomain, DomainAvailability> {
  * 按展示状态分情形：
  *
  * - 全部为演示数据：徽标「演示数据」+ 逐字的 `mockDescription`；
- * - 全部为真实数据：徽标「真实数据」+ `apiDescription`（**不出现**「演示数据」字样）；
+ * - 全部为真实数据：不渲染常态来源页脚；
  * - 全部尚未接入后端：徽标「尚未接入后端」+「该领域尚未接入真实后端……」；
  * - 全部加载失败：徽标「未能载入」+「数据加载失败，请重试。」；
  * - 混合：徽标「部分演示数据」/「部分数据不可用」+ 逐领域说明。
@@ -106,7 +102,6 @@ function useAvailabilitiesByDomain(): Record<DataDomain, DomainAvailability> {
 export function SourceNotice({
 	domains,
 	mockDescription,
-	apiDescription = DEFAULT_API_DESCRIPTION,
 }: SourceNoticeProps) {
 	const availabilities = useAvailabilitiesByDomain();
 
@@ -121,6 +116,10 @@ export function SourceNotice({
 	}
 
 	const { kind, badgeLabel, domainSummary } = summarizeDomainStates(entries);
+	// 正常的真实数据不需要在每个页面重复占一个页脚位置；异常和演示状态仍保留说明。
+	if (kind === 'all-api') {
+		return null;
+	}
 
 	const hasNotImplemented = entries.some((entry) => entry.state === 'not-implemented');
 	const hasError = entries.some((entry) => entry.state === 'error');
@@ -129,9 +128,6 @@ export function SourceNotice({
 	switch (kind) {
 		case 'all-mock':
 			description = mockDescription;
-			break;
-		case 'all-api':
-			description = apiDescription;
 			break;
 		case 'all-not-implemented':
 			description = NOT_IMPLEMENTED_DESCRIPTION;

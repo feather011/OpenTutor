@@ -116,7 +116,8 @@ test('任务完整工作流：创建 → 进行中 → 完成 → 刷新 → 重
 	await page.goto(`/tasks?project=${projectId}`);
 	await expect(page.getByText(title).first()).toBeVisible();
 	await expect(page.getByTestId('task-list-count')).toContainText('共 1 项任务');
-	await expect(page.getByTestId('source-notice')).toContainText('真实数据');
+	// 真实数据是常态，来源页脚只在演示/不可用/混合状态出现。
+	await expect(page.getByTestId('source-notice')).toHaveCount(0);
 
 	// 状态流转：待开始 → 进行中（服务端记录，不是本地状态）。
 	await page.getByRole('button', { name: `修改「${title}」的状态` }).click();
