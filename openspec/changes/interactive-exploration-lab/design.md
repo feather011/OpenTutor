@@ -17,8 +17,11 @@
   `0023` means `0026`.
   **Handoff (2026-12-02):** `streamline-learning-experience` takes `0025_quick_practice` and
   `0026_context_resource_ids`; `mentor-session-archive-delete` takes `0027_session_archive`. This
-  design's migrations now move to `0029_provider_credentials` and `0030_exploration_lab`. Every
-  `0022` below means `0029`; every `0023` means `0030`.
+  design's migrations now move to `0030_provider_credentials` and `0031_exploration_lab`. Every
+  `0022` below means `0030`; every `0023` means `0031`.
+  **Superseded (2026-12-05):** this Lab change was cancelled on 2026-12-03. `0030` and `0031` are
+  now used by `guided-learning-path`; no Lab migration numbers remain reserved. The historical
+  numbers in this design are not an implementation commitment.
 - Main specs: only `frontend-foundation`, `frontend-shell`, `study-plan`. The former `learning-lab`
   placeholder in `product-workspace-foundation` has been removed; that change keeps only a
   `SUPERSESSION.md` handoff. No `learning-lab` main spec will be created.

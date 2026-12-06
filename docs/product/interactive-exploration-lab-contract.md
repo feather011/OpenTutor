@@ -1,5 +1,7 @@
 # OpenTutor — Interactive Exploration Lab 产品契约
 
+> **状态：已取消（2026-12-03）。** 本文与关联 OpenSpec、DSL 合约和 Runtime 仅保留为历史设计记录，不代表当前产品承诺；除非另行明确重启，不再实施。
+
 ## 产品定位
 
 Interactive Exploration Lab 是一个 AI 驱动的学习探索空间。用户从一个问题、现象或主题出发，

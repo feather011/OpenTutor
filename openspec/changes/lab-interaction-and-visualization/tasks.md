@@ -1,5 +1,7 @@
 # Tasks
 
+> **Cancelled on 2026-12-03 by product decision.** The remaining v2 runtime and UI tasks are intentionally not pursued. This change and its frozen contract are retained as historical design records, not active product scope. Reopen only through a new explicit product decision.
+
 ## 0. Design round
 
 - [x] 0.1 Inventory implemented vs design-only Lab capabilities and record the gaps.

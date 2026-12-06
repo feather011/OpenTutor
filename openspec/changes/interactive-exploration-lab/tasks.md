@@ -1,5 +1,7 @@
 # Tasks
 
+> **Cancelled on 2026-12-03 by product decision.** The remaining implementation tasks are intentionally not pursued. This change and its frozen contract are retained as historical design records; checked runtime groundwork is not a delivered Lab product. Reopen only through a new explicit product decision.
+
 > Design accepted and the Phase 1 contract frozen. Implementation proceeds in independently
 > verifiable increments; only increment 2A is authorized so far. No migration, API, AgentScope
 > change or Mentor behavior change is part of increment 2A.
