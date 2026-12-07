@@ -241,9 +241,14 @@ printf 'dev-password\n' | uv run python -m app seed-account alice
 | `DELETE` | `/api/projects/{id}` | 删除项目、它的资源关联、任务、知识结构与评估（204）；资源本身保留 |
 | `GET` | `/api/resources` | 列出资源，支持 `?projectId=` `?category=` `?type=` `?q=` |
 | `POST` | `/api/resources` | 创建资源（201），只有 `title` 必填 |
-| `GET` | `/api/resources/{id}` | 取单个资源 |
-| `GET` | `/api/resources/{id}/text?projectId=` | 按顺序取全文段落；TXT/Markdown 无页号，文本 PDF 带物理页号与提取覆盖信息 |
-| `GET` | `/api/resources/{id}/segments/{paragraphId}?projectId=` | 取一个可核验的文本/PDF 段落（引用展开）；PDF 同时返回物理页号；校验账号与项目，不可读返回 422 |
+| `POST` | `/api/resources/web/previews` | 安全抓取并提取一个公开网页，创建短生命周期预览候选；不创建资源/项目关联/活动 |
+| `GET` | `/api/resources/web/previews` | 列出本人未过期 pending 预览候选（`?projectId=` 可选），不含完整正文 |
+| `GET` | `/api/resources/web/previews/{candidateId}` | 重新打开候选，返回即将保存的完整提取前缀、截断/覆盖与有效期；过期/取消返回 410 |
+| `DELETE` | `/api/resources/web/previews/{candidateId}` | 取消 pending 预览（幂等）；confirmed 返回 409 |
+| `POST` | `/api/resources/web/previews/{candidateId}/confirm` | 确认候选并原子创建网页资源、不可变快照、项目关联与活动；首次 201，重放 200，资源已删除 410 |
+| `GET` | `/api/resources/{id}` | 取单个资源；网页资源带 `webSnapshot` 元数据，不返回快照正文 |
+| `GET` | `/api/resources/{id}/text?projectId=` | 按顺序取全文段落；TXT/Markdown 无页号，文本 PDF 带物理页号，网页快照带 `webCoverage` |
+| `GET` | `/api/resources/{id}/segments/{paragraphId}?projectId=` | 取一个可核验的文本/PDF/网页快照段落（引用展开）；PDF 同时返回物理页号；校验账号与项目，不可读返回 422 |
 | `POST` | `/api/resources/{id}/quick-practice` | 由当前资料生成两道单选题并直接创建可作答评估（201；同一 `clientRequestId` 重放 200；草稿不暴露给导师审题接口） |
 | `PATCH` | `/api/resources/{id}` | 更新资源；`projectIds` 提供即全量替换关联 |
 | `DELETE` | `/api/resources/{id}` | 硬删除资源及其项目关联（204） |
@@ -320,6 +325,11 @@ printf 'dev-password\n' | uv run python -m app seed-account alice
 
 跨用户访问一律按 **404** 处理（不返回 403）。错误响应固定为
 `{"code", "message"}`（+ 可选 `details`）。
+
+网页资源不保存 `resource_files` 原文件：正文来自通过确认保存的不可变快照，
+`webSnapshot` 只暴露来源 URL、抓取时间、charset、extractor、字符/字节数与截断信息。
+再次导入同一 URL 会创建新的资源；旧快照和旧引用保持不变。网页快照暂不支持
+`quick-practice`，返回 `practice_unsupported_format`。
 
 任务的排序规则由服务端决定：未完成在前 → 截止日期升序（无截止日期的排在后面）
 → 创建时间倒序。状态只有 `todo` / `in-progress` / `done`；切到 `done` 写

@@ -463,3 +463,125 @@ npm run typecheck / npm run lint / npm run build # 通过
 ```
 
 5.1–5.4 已勾选；第 5 组完成。第 6 组导入界面与展示未开始；Playwright 属于第 7 组。
+
+## 第 6 组实施：网页导入界面（2026-12-07）
+
+- 新增 Web Preview API 客户端与严格解析：create/list/detail/confirm/cancel，覆盖 candidateId、状态、URL、摘录、完整正文、计数、coverage、有效期、resourceId。
+- 新增 `WebResourceImportButton`：
+  - URL、项目选择（项目内默认当前项目，资料库可留空）、加载/失败提示。
+  - 预览标题/域名/摘录/段落数/字符数/有效期/截断。
+  - “查看完整提取内容”加载详情纯文本；“保存为资料”“重新获取”“取消预览”。
+  - 打开时加载未过期 pending 列表，关闭/刷新后可继续查看/取消；容量满显示同一列表和处理提示。
+  - 确认成功后提供“开始阅读”（有项目时）、“打开原网页”（`noopener noreferrer`）和资料入口。
+- 阅读页与资料详情显示“网页快照”、来源域名、获取时间与安全外链；网页快照隐藏下载和练习入口。
+- 组件测试覆盖预览、完整正文、确认成功、关闭恢复、取消、容量满和失败；详情测试覆盖快照徽标、获取时间、外链 rel 与阅读入口。
+- `learning.test.ts` 导出清单与 Workbench mock 同步更新。
+
+验证：
+
+```bash
+cd frontend
+node scripts/run-tests.mjs run --maxWorkers=2
+# 65 files / 1032 tests passed
+npm run typecheck / npm run lint / npm run build   # 通过
+```
+
+6.1、6.2、6.4 已勾选；6.3 的 390px/桌面浏览器验收留给第 7 组 Playwright。
+
+## 第 7 组实施：全链路回归与文档（2026-12-07）
+
+### 7.1 全量/静态
+
+```bash
+cd backend
+uv run pytest tests -o addopts= -q
+# 897 passed, 1 skipped in 702.75s
+uv run ruff check app tests
+uv run ruff format --check app tests
+uv run mypy app
+
+cd frontend
+node scripts/run-tests.mjs run --maxWorkers=2
+# 65 files / 1032 tests passed
+npm run typecheck / npm run lint / npm run build
+```
+
+### 7.2 Playwright（隔离 8021/5181）
+
+```bash
+cd frontend
+OT_E2E_BASE_URL=http://127.0.0.1:5181 npx playwright test e2e/web-import.spec.ts
+# 3 passed
+OT_E2E_BASE_URL=http://127.0.0.1:5181 npx playwright test e2e/web-import.spec.ts --repeat-each=2
+# 6 passed
+OT_E2E_BASE_URL=http://127.0.0.1:5181 npx playwright test e2e/mentor.spec.ts e2e/mentor-suggestions.spec.ts e2e/web-import.spec.ts
+# 19 passed
+OT_E2E_BASE_URL=http://127.0.0.1:5181 npx playwright test e2e/immersive-reading.spec.ts
+# 9 passed
+```
+
+隔离后端通过 `tests/e2e_web_server.py` 只替换底层连接工厂：URL/DNS/重定向/peer 策略和真实路由仍执行；DNS 定向到公开测试地址，字节连接返回受控 HTML。截图保留在：
+
+- `.scratch/web-immersive-reading/e2e-web-preview.png`
+- `.scratch/web-immersive-reading/e2e-web-reading.png`
+- `.scratch/web-immersive-reading/e2e-web-capacity.png`
+- `.scratch/web-immersive-reading/e2e-web-390.png`
+
+trace 保留在 `frontend/test-results/web-import-*/trace.zip`。
+
+### 7.3 安全/生命周期
+
+- 后端全量包含 SSRF、私网、逐跳重定向、DNS、peer mismatch、超时、gzip 膨胀、charset/JS shell/实体拒绝、截断和提取准入测试。
+- 两连接容量/确认、确认-取消交错、项目删除未提交、过期跨锁等待、资源删除/项目解除关联重放均有 SQLite 测试。
+- fake 连接成功只证明业务集成，不证明生产公网 SSRF 链；真实公网冒烟未执行（本机 fake-IP DNS）。
+- PostgreSQL 未运行：本机无可用实例，网页快照行锁结论保留未验证。
+
+### 7.4 文档与清理
+
+- 更新后端 README 的网页预览/确认端点与快照语义、前端 API README 的网页导入客户端、`docs/PROGRESS.md` 与阶段 3 路线图。
+- 停止隔离后端 8021 与前端 5181；清理隔离数据库后，候选/快照/quota/资源/项目/导师会话/凭据/活动计数均为 0。
+- `openspec validate --all --strict` 通过（40/40）。
+
+## 第 6/7 组复核回修（2026-12-08）
+
+1. **项目选择与预览一致**：切换项目会清空当前预览；预览卡显示“保存后会关联到：<项目/资料库>”；重新打开候选时项目选择同步为候选所属项目；关闭对话框重置为入口默认项目。测试覆盖 A → B 切换后的清空、保存归属和重新获取。
+2. **容量满展示账号级候选**：未完成列表改为账号下全部 pending 候选，而不按当前项目过滤；候选项显示所属项目或“仅保存到资料库”。测试覆盖其他项目与未关联候选占满容量时仍可见。
+3. **引用回跳真实点击**：E2E 展开引用后点击 `citation-jump`，断言 `reading-highlight` 的 `data-paragraph-id=p1` 且在视口内；关闭预览后刷新页面再打开，候选仍从服务端恢复。
+4. **布尔字段严格解析**：`webSnapshot.truncated`、preview/coverage `truncated`、`webCoverage.truncated`、全文 `truncated` 缺失或非布尔值均抛 `invalid_response`；补预览、资源快照、全文覆盖和 webCoverage 的异常响应测试。
+
+验证：
+
+```bash
+cd frontend
+node scripts/run-tests.mjs run src/components/resource/WebResourceImportButton.test.tsx --maxWorkers=2
+# 6 passed
+node scripts/run-tests.mjs run src/api/domain/learning.api.test.ts --maxWorkers=2
+# 137 passed
+node scripts/run-tests.mjs run --maxWorkers=2
+# 65 files / 1036 tests passed
+npm run typecheck / npm run lint / npm run build   # 通过
+
+OT_E2E_BASE_URL=http://127.0.0.1:5181 npx playwright test e2e/web-import.spec.ts --repeat-each=2
+# 6 passed
+OT_E2E_BASE_URL=http://127.0.0.1:5181 npx playwright test e2e/mentor.spec.ts \
+  e2e/mentor-suggestions.spec.ts e2e/web-import.spec.ts e2e/immersive-reading.spec.ts
+# 28 passed
+OT_E2E_BASE_URL=http://127.0.0.1:5181 npx playwright test e2e/web-import.spec.ts --trace=on
+# 3 passed，trace 已更新
+```
+
+截图已更新：`e2e-web-preview.png`、`e2e-web-reading.png`、`e2e-web-capacity.png`、`e2e-web-390.png`；trace 位于 `frontend/test-results/web-import-*/trace.zip`。
+
+本轮仍未归档、未提交；PostgreSQL、真实公网抓取和真实模型表述质量仍未验证。
+
+## 归档（2026-12-08）
+
+```bash
+openspec archive web-immersive-reading --yes
+# archived as 2026-12-08-web-immersive-reading
+# +18 added, ~1 modified across web-resource-import/resource-reading/mentor-project-resource-search
+openspec validate --all --strict
+# 40 passed, 0 failed（37 主规格 + 3 进行中变更）
+```
+
+隔离服务 8021/5181 已停止；隔离数据库清空后候选、快照、quota、资源、项目、导师会话、凭据、活动均为 0。

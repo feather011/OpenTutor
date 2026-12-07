@@ -321,3 +321,20 @@ npm run test:watch    # 监听模式
 > 工作目录运行 Vitest。原因是 Node 的 ESM 缓存按 URL 区分大小写，工作目录的
 > 盘符大小写与 Vite 的规范形式不一致时，Vitest 会被加载成两个模块实例，
 > 表现为 "Vitest failed to find the runner"。
+
+## 网页快照导入
+
+网页预览只在 `resources` 领域解析为真实 API 时可用；mock/hybrid 未选中
+`resources` 时会显式抛 `web_import_unavailable`，不伪造演示网页数据。
+
+| 导出 | 后端路径 | 说明 |
+| --- | --- | --- |
+| `createWebPreview({url, projectId?})` | `POST /resources/web/previews` | 抓取、提取并创建候选；不建正式资源 |
+| `listWebPreviews(projectId?)` | `GET /resources/web/previews` | 本人未过期 pending 列表，不含正文 |
+| `getWebPreview(candidateId)` | `GET /resources/web/previews/{id}` | 重新打开并读取即将保存的完整前缀 |
+| `confirmWebPreview(candidateId)` | `POST .../confirm` | 原子创建网页资源与快照；重放返回同一资源 |
+| `cancelWebPreview(candidateId)` | `DELETE .../{id}` | 显式取消；关闭对话框不会取消候选 |
+
+响应解析是严格的：候选状态、URL、摘录、计数、coverage、有效期和资源
+`webSnapshot` 缺字段或类型错误时抛 `invalid_response`。页面通过
+`@/api/domain/learning` 的公共出口调用，不直接引用 `learning.api.ts`。
