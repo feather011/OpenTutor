@@ -13,7 +13,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field, PlainSerializer
 
@@ -29,6 +29,11 @@ __all__ = [
     "ResourceSegmentResponse",
     "ResourceTextResponse",
     "ResourceUpdateRequest",
+    "WebCoverageResponse",
+    "WebPreviewCreateRequest",
+    "WebPreviewItemResponse",
+    "WebPreviewListResponse",
+    "WebSnapshotResponse",
 ]
 
 IsoDatetime = Annotated[
@@ -76,17 +81,30 @@ class PdfCoverageResponse(Schema):
     truncation_reason: str | None = None
 
 
+class WebCoverageResponse(Schema):
+    html_bytes: int
+    text_chars: int
+    paragraph_count: int
+    character_limit: int
+    paragraph_limit: int
+    truncated: bool
+    truncation_reason: str | None = None
+
+
 class ResourceTextResponse(Schema):
     """Whole readable text in source order, with optional PDF page metadata."""
 
     resource_id: str
     resource_title: str
     source_name: str
-    kind: Literal["text", "pdf"]
+    kind: Literal["text", "pdf", "web"]
     paragraphs: list[ResourceParagraphResponse]
     page_count: int | None = None
     truncated: bool
     coverage: PdfCoverageResponse | None = None
+    web_coverage: WebCoverageResponse | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class ResourceCreateRequest(Schema):
@@ -132,6 +150,21 @@ class ResourceFileSchema(Schema):
     size_bytes: int
 
 
+class WebSnapshotResponse(Schema):
+    """Provenance of a confirmed webpage snapshot; never the full text."""
+
+    requested_url: str
+    resolved_url: str
+    fetched_at: IsoDatetime
+    content_type: str
+    charset: str
+    extractor_version: str
+    text_chars: int
+    text_bytes: int
+    truncated: bool
+    truncation_reason: str | None = None
+
+
 class ResourceResponse(Schema):
     """资源的响应体。"""
 
@@ -150,3 +183,41 @@ class ResourceResponse(Schema):
     summary_basis: SummaryBasisName
     keywords: list[str]
     file: ResourceFileSchema | None = Field(default=None, exclude_if=lambda value: value is None)
+    web_snapshot: WebSnapshotResponse | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+
+class WebPreviewCreateRequest(Schema):
+    """Request one webpage preview; no formal resource is created."""
+
+    url: str = Field(min_length=1, max_length=2048)
+    project_id: str | None = Field(default=None, min_length=1, max_length=36)
+
+
+class WebPreviewItemResponse(Schema):
+    """Candidate metadata; `text` appears only when reopening one preview."""
+
+    candidate_id: str
+    status: str
+    project_id: str | None = None
+    title: str
+    source_name: str
+    requested_url: str
+    resolved_url: str
+    excerpt: str
+    text: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    text_bytes: int
+    text_chars: int
+    paragraph_count: int
+    truncated: bool
+    truncation_reason: str | None = None
+    coverage: dict[str, Any]
+    fetched_at: IsoDatetime
+    expires_at: IsoDatetime
+    created_at: IsoDatetime
+    resource_id: str | None = None
+
+
+class WebPreviewListResponse(Schema):
+    items: list[WebPreviewItemResponse]

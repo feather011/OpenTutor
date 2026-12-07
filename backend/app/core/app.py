@@ -49,6 +49,7 @@ from app.domain.auth import AuthService
 from app.domain.learning_path_generation_service import LearningPathGenerationService
 from app.domain.mentor import MentorRunRegistry, MentorService
 from app.domain.mentor_credentials import MentorCredentialService
+from app.domain.public_connection import ConnectionFactory, open_public_connection
 
 __all__ = ["create_app"]
 
@@ -71,6 +72,7 @@ def create_app(
     database_factory: DatabaseFactory = create_database,
     identity_resolver: IdentityResolver | None = None,
     mentor_runtime: object | None = None,
+    web_connection_factory: ConnectionFactory = open_public_connection,
 ) -> FastAPI:
     """构造根应用。
 
@@ -233,7 +235,10 @@ def create_app(
         ),
         prefix=resolved.api_prefix,
     )
-    app.include_router(create_resources_router(resolver), prefix=resolved.api_prefix)
+    app.include_router(
+        create_resources_router(resolver, web_connection_factory=web_connection_factory),
+        prefix=resolved.api_prefix,
+    )
     app.include_router(create_practice_router(resolver), prefix=resolved.api_prefix)
     app.include_router(create_tasks_router(resolver), prefix=resolved.api_prefix)
     app.include_router(create_knowledge_router(resolver), prefix=resolved.api_prefix)

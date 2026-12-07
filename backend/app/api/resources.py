@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import InvalidInput
 from app.core.identity import IdentityResolver
 from app.db.session import get_session
+from app.domain.public_connection import ConnectionFactory, open_public_connection
 from app.domain.resource_text import ResourceTextService
 from app.domain.resources import (
     MAX_RESOURCE_FILE_BYTES,
@@ -33,6 +34,7 @@ from app.domain.resources import (
     ResourcePatch,
     ResourceService,
 )
+from app.domain.web_import import WebImportService, WebPreview
 from app.schemas.resources import (
     PdfCoverageResponse,
     ResourceCreateRequest,
@@ -43,6 +45,11 @@ from app.schemas.resources import (
     ResourceSegmentResponse,
     ResourceTextResponse,
     ResourceUpdateRequest,
+    WebCoverageResponse,
+    WebPreviewCreateRequest,
+    WebPreviewItemResponse,
+    WebPreviewListResponse,
+    WebSnapshotResponse,
 )
 
 __all__ = ["create_resources_router"]
@@ -79,10 +86,54 @@ def _to_response(resource: Resource) -> ResourceResponse:
         file=ResourceFileSchema(name=resource.file.name, size_bytes=resource.file.size_bytes)
         if resource.file
         else None,
+        web_snapshot=(
+            WebSnapshotResponse(
+                requested_url=resource.web_snapshot.requested_url,
+                resolved_url=resource.web_snapshot.resolved_url,
+                fetched_at=resource.web_snapshot.fetched_at,
+                content_type=resource.web_snapshot.content_type,
+                charset=resource.web_snapshot.charset,
+                extractor_version=resource.web_snapshot.extractor_version,
+                text_chars=resource.web_snapshot.text_chars,
+                text_bytes=resource.web_snapshot.text_bytes,
+                truncated=resource.web_snapshot.truncated,
+                truncation_reason=resource.web_snapshot.truncation_reason,
+            )
+            if resource.web_snapshot is not None
+            else None
+        ),
     )
 
 
-def create_resources_router(identity_resolver: IdentityResolver) -> APIRouter:
+def _web_preview(value: WebPreview) -> WebPreviewItemResponse:
+    return WebPreviewItemResponse(
+        candidate_id=value.id,
+        status=value.status,
+        project_id=value.project_id,
+        title=value.title,
+        source_name=value.source_name,
+        requested_url=value.requested_url,
+        resolved_url=value.resolved_url,
+        excerpt=value.excerpt,
+        text=value.text,
+        text_bytes=value.text_bytes,
+        text_chars=value.text_chars,
+        paragraph_count=value.paragraph_count,
+        truncated=value.truncated,
+        truncation_reason=value.truncation_reason,
+        coverage=value.coverage,
+        fetched_at=value.fetched_at,
+        expires_at=value.expires_at,
+        created_at=value.created_at,
+        resource_id=value.resource_id,
+    )
+
+
+def create_resources_router(
+    identity_resolver: IdentityResolver,
+    *,
+    web_connection_factory: ConnectionFactory = open_public_connection,
+) -> APIRouter:
     """按注入的身份解析器构造资源路由。"""
     router = APIRouter(prefix="/resources", tags=["resources"])
     UserIdDep = Annotated[str, Depends(identity_resolver)]
@@ -173,6 +224,72 @@ def create_resources_router(identity_resolver: IdentityResolver) -> APIRouter:
         )
         return _to_response(resource)
 
+    @router.post(
+        "/web/previews",
+        response_model=WebPreviewItemResponse,
+        status_code=status.HTTP_201_CREATED,
+    )
+    async def create_web_preview(
+        payload: WebPreviewCreateRequest,
+        session: SessionDep,
+        user_id: UserIdDep,
+    ) -> WebPreviewItemResponse:
+        """Fetch and extract one public page without creating a resource."""
+        value = await WebImportService(session, connection_factory=web_connection_factory).preview(
+            user_id, payload.url, project_id=payload.project_id
+        )
+        return _web_preview(value)
+
+    @router.get("/web/previews", response_model=WebPreviewListResponse)
+    async def list_web_previews(
+        session: SessionDep,
+        user_id: UserIdDep,
+        project_id: Annotated[str | None, Query(alias="projectId", min_length=1)] = None,
+    ) -> WebPreviewListResponse:
+        values = await WebImportService(
+            session, connection_factory=web_connection_factory
+        ).list_previews(user_id, project_id=project_id)
+        return WebPreviewListResponse(items=[_web_preview(value) for value in values])
+
+    @router.get("/web/previews/{candidate_id}", response_model=WebPreviewItemResponse)
+    async def get_web_preview(
+        candidate_id: str,
+        session: SessionDep,
+        user_id: UserIdDep,
+    ) -> WebPreviewItemResponse:
+        value = await WebImportService(
+            session, connection_factory=web_connection_factory
+        ).get_preview(user_id, candidate_id)
+        return _web_preview(value)
+
+    @router.delete("/web/previews/{candidate_id}", status_code=status.HTTP_204_NO_CONTENT)
+    async def cancel_web_preview(
+        candidate_id: str,
+        session: SessionDep,
+        user_id: UserIdDep,
+    ) -> None:
+        await WebImportService(session, connection_factory=web_connection_factory).cancel_preview(
+            user_id, candidate_id
+        )
+
+    @router.post(
+        "/web/previews/{candidate_id}/confirm",
+        response_model=ResourceResponse,
+        status_code=status.HTTP_201_CREATED,
+    )
+    async def confirm_web_preview(
+        candidate_id: str,
+        response: Response,
+        session: SessionDep,
+        user_id: UserIdDep,
+    ) -> ResourceResponse:
+        result = await WebImportService(
+            session, connection_factory=web_connection_factory
+        ).confirm_candidate(user_id, candidate_id)
+        if not result.created:
+            response.status_code = status.HTTP_200_OK
+        return _to_response(result.resource)
+
     @router.get("/{resource_id}/file")
     async def download_resource_file(
         resource_id: str,
@@ -261,6 +378,19 @@ def create_resources_router(identity_resolver: IdentityResolver) -> APIRouter:
                     truncation_reason=coverage.truncation_reason,
                 )
                 if coverage is not None
+                else None
+            ),
+            web_coverage=(
+                WebCoverageResponse(
+                    html_bytes=text.web_coverage.html_bytes,
+                    text_chars=text.web_coverage.text_chars,
+                    paragraph_count=text.web_coverage.paragraph_count,
+                    character_limit=text.web_coverage.character_limit,
+                    paragraph_limit=text.web_coverage.paragraph_limit,
+                    truncated=text.web_coverage.truncated,
+                    truncation_reason=text.web_coverage.truncation_reason,
+                )
+                if text.web_coverage is not None
                 else None
             ),
         )
