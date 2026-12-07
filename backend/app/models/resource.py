@@ -13,11 +13,15 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, LargeBinary, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+
+if TYPE_CHECKING:
+    from app.models.web_import import ResourceWebSnapshotRow
 
 __all__ = ["RESOURCE_SUMMARY_BASES", "RESOURCE_TYPES", "ResourceFileRow", "ResourceRow"]
 
@@ -62,6 +66,9 @@ class ResourceRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     file: Mapped[ResourceFileRow | None] = relationship(lazy="raise", cascade="all, delete-orphan")
+    snapshot: Mapped[ResourceWebSnapshotRow | None] = relationship(
+        lazy="raise", uselist=False, cascade="all, delete-orphan"
+    )
 
 
 class ResourceFileRow(Base):

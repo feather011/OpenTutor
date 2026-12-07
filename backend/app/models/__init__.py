@@ -46,6 +46,11 @@ from app.models.resource_project import ResourceProjectRow
 from app.models.session import SessionRow
 from app.models.task import TaskRow
 from app.models.user import UserRow
+from app.models.web_import import (
+    ResourceWebSnapshotRow,
+    WebImportCandidateRow,
+    WebPreviewQuotaRow,
+)
 
 __all__ = [
     "ActivityRow",
@@ -72,8 +77,11 @@ __all__ = [
     "ResourceFileRow",
     "ResourceProjectRow",
     "ResourceRow",
+    "ResourceWebSnapshotRow",
     "ReviewItemRow",
     "SessionRow",
     "TaskRow",
     "UserRow",
+    "WebImportCandidateRow",
+    "WebPreviewQuotaRow",
 ]

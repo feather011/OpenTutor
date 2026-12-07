@@ -41,8 +41,11 @@ __all__ = [
     "RESOURCE_TYPES",
     "Resource",
     "ResourceDraft",
+    "ResourceFile",
+    "ResourceFileInfo",
     "ResourcePatch",
     "ResourceService",
+    "ResourceWebSnapshotInfo",
 ]
 
 TITLE_MAX_LENGTH = 200
@@ -67,6 +70,22 @@ class ResourceFile:
 
 
 @dataclass(frozen=True)
+class ResourceWebSnapshotInfo:
+    """Provenance metadata for a confirmed web snapshot; never its full text."""
+
+    requested_url: str
+    resolved_url: str
+    fetched_at: datetime
+    content_type: str
+    charset: str
+    extractor_version: str
+    text_chars: int
+    text_bytes: int
+    truncated: bool
+    truncation_reason: str | None
+
+
+@dataclass(frozen=True)
 class Resource:
     """一个学习资源及其派生出的项目关联。"""
 
@@ -87,6 +106,7 @@ class Resource:
     created_at: datetime
     updated_at: datetime
     file: ResourceFileInfo | None = None
+    web_snapshot: ResourceWebSnapshotInfo | None = None
 
 
 @dataclass(frozen=True)
@@ -205,7 +225,7 @@ class ResourceService:
         """列出当前用户的资源，可按项目、分类、类型与文本过滤。"""
         statement = (
             select(ResourceRow)
-            .options(selectinload(ResourceRow.file))
+            .options(selectinload(ResourceRow.file), selectinload(ResourceRow.snapshot))
             .where(ResourceRow.user_id == user_id)
         )
 
@@ -364,6 +384,7 @@ class ResourceService:
             created_at=now,
             updated_at=now,
             file=file,
+            snapshot=None,
         )
         self._session.add(row)
         await self._session.flush()
@@ -497,7 +518,7 @@ class ResourceService:
     async def _find_row(self, user_id: str, resource_id: str) -> ResourceRow:
         result = await self._session.execute(
             select(ResourceRow)
-            .options(selectinload(ResourceRow.file))
+            .options(selectinload(ResourceRow.file), selectinload(ResourceRow.snapshot))
             .where(ResourceRow.id == resource_id, ResourceRow.user_id == user_id)
         )
         row = result.scalar_one_or_none()
@@ -556,6 +577,26 @@ class ResourceService:
     @staticmethod
     def _to_resource(row: ResourceRow, project_ids: Sequence[str]) -> Resource:
         keywords = row.keywords if isinstance(row.keywords, list) else []
+        snapshot = row.snapshot
+        snapshot_info: ResourceWebSnapshotInfo | None = None
+        if snapshot is not None:
+            coverage = snapshot.coverage if isinstance(snapshot.coverage, dict) else {}
+            text_chars = coverage.get("textChars")
+            truncation_reason = coverage.get("truncationReason")
+            snapshot_info = ResourceWebSnapshotInfo(
+                requested_url=snapshot.requested_url,
+                resolved_url=snapshot.resolved_url,
+                fetched_at=snapshot.fetched_at,
+                content_type=snapshot.content_type,
+                charset=snapshot.charset,
+                extractor_version=snapshot.extractor_version,
+                text_chars=text_chars if isinstance(text_chars, int) else 0,
+                text_bytes=snapshot.text_bytes,
+                truncated=bool(coverage.get("truncated")),
+                truncation_reason=(
+                    truncation_reason if isinstance(truncation_reason, str) else None
+                ),
+            )
         return Resource(
             id=row.id,
             user_id=row.user_id,
@@ -574,4 +615,5 @@ class ResourceService:
             created_at=row.created_at,
             updated_at=row.updated_at,
             file=ResourceFileInfo(row.file.name, row.file.size_bytes) if row.file else None,
+            web_snapshot=snapshot_info,
         )

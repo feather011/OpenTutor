@@ -44,7 +44,7 @@ def test_migration_history_starts_from_the_baseline(
     """迁移历史从基线开始，业务表由后续版本新增。"""
     script = ScriptDirectory.from_config(make_alembic_config("sqlite+aiosqlite:///:memory:"))
     assert script.get_base() == "0001_baseline"
-    assert script.get_heads() == ["0034_mentor_suggestions"]
+    assert script.get_heads() == ["0035_web_import"]
 
 
 def test_upgrade_head_creates_the_opentutor_version_table(
@@ -57,7 +57,7 @@ def test_upgrade_head_creates_the_opentutor_version_table(
     assert VERSION_TABLE in tables
     # 不使用 Alembic 的默认版本表名，避免与 AgentScope Storage 混淆。
     assert "alembic_version" not in tables
-    assert _version_rows(path) == ["0034_mentor_suggestions"]
+    assert _version_rows(path) == ["0035_web_import"]
 
 
 def test_downgrade_base_returns_to_the_empty_state(
@@ -80,7 +80,7 @@ def test_migrations_are_repeatable(
 
     command.upgrade(config, "head")
     first = _version_rows(path)
-    assert first == ["0034_mentor_suggestions"]
+    assert first == ["0035_web_import"]
 
     command.upgrade(config, "head")
     assert _version_rows(path) == first
@@ -665,6 +665,7 @@ def test_downgrade_refuses_while_quick_practice_drafts_exist(
     command.downgrade(config, "-1")
     command.downgrade(config, "-1")
     command.downgrade(config, "-1")
+    command.downgrade(config, "-1")
     with pytest.raises(RuntimeError):
         command.downgrade(config, "-1")
 
@@ -800,6 +801,12 @@ def test_downgrading_the_new_migrations_in_order(
     config = make_alembic_config(_database_url(path))
     command.upgrade(config, "head")
 
+    # 0035 -> 0034: drop web import tables.
+    command.downgrade(config, "-1")
+    tables = _tables(path)
+    assert "web_import_candidates" not in tables
+    assert "resource_web_snapshots" not in tables
+    assert "web_preview_quotas" not in tables
     # 0034 -> 0033: drop the assistant suggestions column.
     command.downgrade(config, "-1")
     with sqlite3.connect(path) as connection:
@@ -1297,3 +1304,186 @@ def test_mentor_suggestions_downgrade_refuses_while_stored(
             ]
             is not None
         )
+
+
+def test_upgrade_head_creates_web_import_tables(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    path = tmp_path / "web-import-tables.db"
+    command.upgrade(make_alembic_config(_database_url(path)), "head")
+
+    tables = _tables(path)
+    assert {
+        "web_import_candidates",
+        "resource_web_snapshots",
+        "web_preview_quotas",
+    } <= tables
+
+    with sqlite3.connect(path) as connection:
+        candidate_columns = {
+            row[1]
+            for row in connection.execute("PRAGMA table_info(web_import_candidates)").fetchall()
+        }
+        snapshot_columns = {
+            row[1]
+            for row in connection.execute("PRAGMA table_info(resource_web_snapshots)").fetchall()
+        }
+        candidate_indexes = {
+            row[1]
+            for row in connection.execute("PRAGMA index_list(web_import_candidates)").fetchall()
+        }
+
+    assert {
+        "id",
+        "user_id",
+        "project_id",
+        "requested_url",
+        "resolved_url",
+        "title",
+        "source_name",
+        "content_type",
+        "charset",
+        "text",
+        "excerpt",
+        "text_bytes",
+        "html_sha256",
+        "text_sha256",
+        "extractor_version",
+        "coverage",
+        "status",
+        "confirmed_resource_id",
+        "confirm_started_at",
+        "fetched_at",
+        "expires_at",
+        "created_at",
+    } == candidate_columns
+    assert {
+        "resource_id",
+        "requested_url",
+        "resolved_url",
+        "content_type",
+        "charset",
+        "text",
+        "text_bytes",
+        "html_sha256",
+        "text_sha256",
+        "extractor_version",
+        "coverage",
+        "fetched_at",
+        "created_at",
+    } == snapshot_columns
+    assert "ix_web_import_candidates_user_status" in candidate_indexes
+    assert "ix_web_import_candidates_user_expires" in candidate_indexes
+
+
+def _insert_web_candidate(path: Path, status: str) -> None:
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO web_import_candidates "
+            "(id, user_id, requested_url, resolved_url, title, source_name, content_type, "
+            "charset, text, excerpt, text_bytes, html_sha256, text_sha256, extractor_version, "
+            "coverage, status, fetched_at, expires_at, created_at) "
+            "VALUES (?, 'user-a', 'https://example.org/a', 'https://example.org/a', "
+            "'文章', 'example.org', 'text/html', 'utf-8', '正文', '正文', 6, "
+            "'h', 't', 'trafilatura-2.4.0', '{}', ?, "
+            "'2026-12-07', '2026-12-07', '2026-12-07')",
+            (f"c-{status}", status),
+        )
+        connection.commit()
+
+
+def _insert_web_snapshot(path: Path) -> None:
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO resource_web_snapshots "
+            "(resource_id, requested_url, resolved_url, content_type, charset, text, text_bytes, "
+            "html_sha256, text_sha256, extractor_version, coverage, fetched_at, created_at) "
+            "VALUES ('r-1', 'https://example.org/a', 'https://example.org/a', 'text/html', "
+            "'utf-8', '正文', 6, 'h', 't', 'trafilatura-2.4.0', '{}', "
+            "'2026-12-07', '2026-12-07')"
+        )
+        connection.commit()
+
+
+def _assert_web_import_tables_intact(path: Path, *, candidate: bool, snapshot: bool) -> None:
+    tables = _tables(path)
+    assert "web_import_candidates" in tables
+    assert "resource_web_snapshots" in tables
+    assert "web_preview_quotas" in tables
+    with sqlite3.connect(path) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM web_import_candidates").fetchone()[0] == (
+            1 if candidate else 0
+        )
+        assert connection.execute("SELECT COUNT(*) FROM resource_web_snapshots").fetchone()[0] == (
+            1 if snapshot else 0
+        )
+
+
+@pytest.mark.parametrize("status", ["pending", "confirming", "confirmed"])
+def test_web_import_downgrade_refuses_each_unfinished_candidate_status(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config], status: str
+) -> None:
+    path = tmp_path / f"web-import-{status}.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+    _insert_web_candidate(path, status)
+
+    with pytest.raises(RuntimeError, match="无法降级"):
+        command.downgrade(config, "0034_mentor_suggestions")
+
+    _assert_web_import_tables_intact(path, candidate=True, snapshot=False)
+    with sqlite3.connect(path) as connection:
+        assert connection.execute(
+            "SELECT status FROM web_import_candidates WHERE id=?", (f"c-{status}",)
+        ).fetchone() == (status,)
+
+
+def test_web_import_downgrade_refuses_a_snapshot_without_candidates(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    path = tmp_path / "web-import-snapshot.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+    _insert_web_snapshot(path)
+
+    with pytest.raises(RuntimeError, match="无法降级"):
+        command.downgrade(config, "0034_mentor_suggestions")
+
+    _assert_web_import_tables_intact(path, candidate=False, snapshot=True)
+    with sqlite3.connect(path) as connection:
+        assert (
+            connection.execute(
+                "SELECT text FROM resource_web_snapshots WHERE resource_id='r-1'"
+            ).fetchone()[0]
+            == "正文"
+        )
+
+
+def test_web_import_downgrade_allows_cancelled_candidates_only(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    path = tmp_path / "web-import-cancelled.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+    _insert_web_candidate(path, "cancelled")
+
+    command.downgrade(config, "0034_mentor_suggestions")
+
+    assert _version_rows(path) == ["0034_mentor_suggestions"]
+    tables = _tables(path)
+    assert "web_import_candidates" not in tables
+    assert "resource_web_snapshots" not in tables
+    assert "web_preview_quotas" not in tables
+
+
+def test_web_import_downgrade_allows_no_data(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    path = tmp_path / "web-import-empty.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+
+    command.downgrade(config, "0034_mentor_suggestions")
+
+    assert _version_rows(path) == ["0034_mentor_suggestions"]
+    assert "web_import_candidates" not in _tables(path)
