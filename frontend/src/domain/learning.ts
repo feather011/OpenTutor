@@ -224,6 +224,21 @@ export interface Resource {
 	summaryBasis: ResourceSummaryBasis;
 	keywords: string[];
 	file?: { name: string; sizeBytes: number };
+	/** Confirmed webpage snapshot provenance; no original file is stored. */
+	webSnapshot?: ResourceWebSnapshot;
+}
+
+export interface ResourceWebSnapshot {
+	requestedUrl: string;
+	resolvedUrl: string;
+	fetchedAt: string;
+	contentType: string;
+	charset: string;
+	extractorVersion: string;
+	textChars: number;
+	textBytes: number;
+	truncated: boolean;
+	truncationReason?: string;
 }
 
 /** 创建资源的输入。只有 `title` 必填，其余取中性默认值。 */
@@ -660,16 +675,27 @@ export interface ResourceTextCoverage {
 	truncationReason?: string;
 }
 
+export interface ResourceWebCoverage {
+	htmlBytes: number;
+	textChars: number;
+	paragraphCount: number;
+	characterLimit: number;
+	paragraphLimit: number;
+	truncated: boolean;
+	truncationReason?: string;
+}
+
 /** Whole readable original, in source order. */
 export interface ResourceText {
 	resourceId: string;
 	resourceTitle: string;
 	sourceName: string;
-	kind: 'text' | 'pdf';
+	kind: 'text' | 'pdf' | 'web';
 	paragraphs: ResourceTextParagraph[];
 	pageCount?: number;
 	truncated: boolean;
 	coverage?: ResourceTextCoverage;
+	webCoverage?: ResourceWebCoverage;
 }
 
 /** A verified reading selection sent with a mentor question. */

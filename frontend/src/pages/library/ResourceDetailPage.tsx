@@ -276,7 +276,7 @@ export function ResourceDetailPage() {
 			description={resource.sourceName}
 			actions={
 				<span className="flex flex-wrap items-center gap-2">
-					{resource.file ? (
+					{resource.file || resource.webSnapshot ? (
 						<Button
 							data-testid="reading-open"
 							disabled={resource.projectIds.length === 0}

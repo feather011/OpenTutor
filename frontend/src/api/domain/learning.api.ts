@@ -686,6 +686,9 @@ function parseResource(raw: unknown): Resource {
 		summaryBasis: summaryBasis as ResourceSummaryBasis,
 		keywords: requireStringArray(raw.keywords, 'keywords'),
 		...(raw.file == null ? {} : { file: parseResourceFile(raw.file) }),
+		...(raw.webSnapshot == null
+			? {}
+			: { webSnapshot: parseResourceWebSnapshot(raw.webSnapshot) }),
 	};
 }
 
@@ -694,6 +697,23 @@ function parseResourceFile(raw: unknown): NonNullable<Resource['file']> {
 	return {
 		name: requireString(raw.name, 'file.name'),
 		sizeBytes: requireNumber(raw.sizeBytes, 'file.sizeBytes'),
+	};
+}
+
+function parseResourceWebSnapshot(raw: unknown): NonNullable<Resource['webSnapshot']> {
+	if (!isRecord(raw)) throw invalidResponse('网页快照数据应当是对象');
+	return {
+		requestedUrl: requireString(raw.requestedUrl, 'webSnapshot.requestedUrl'),
+		resolvedUrl: requireString(raw.resolvedUrl, 'webSnapshot.resolvedUrl'),
+		fetchedAt: requireString(raw.fetchedAt, 'webSnapshot.fetchedAt'),
+		contentType: requireString(raw.contentType, 'webSnapshot.contentType'),
+		charset: requireString(raw.charset, 'webSnapshot.charset'),
+		extractorVersion: requireString(raw.extractorVersion, 'webSnapshot.extractorVersion'),
+		textChars: requireNumber(raw.textChars, 'webSnapshot.textChars'),
+		textBytes: requireNumber(raw.textBytes, 'webSnapshot.textBytes'),
+		truncated: raw.truncated === true,
+		truncationReason:
+			typeof raw.truncationReason === 'string' ? raw.truncationReason : undefined,
 	};
 }
 
@@ -2033,10 +2053,34 @@ export async function getResourceText(
 	if (!isRecord(raw)) {
 		throw invalidResponse('阅读文本应当是对象');
 	}
-	const kind = raw.kind === 'pdf' ? 'pdf' : raw.kind === 'text' ? 'text' : null;
+	const kind =
+		raw.kind === 'pdf' ? 'pdf' : raw.kind === 'text' ? 'text' : raw.kind === 'web' ? 'web' : null;
 	if (!kind || !Array.isArray(raw.paragraphs)) {
 		throw invalidResponse('阅读文本格式不正确');
 	}
+	const webCoverage = isRecord(raw.webCoverage)
+		? {
+				htmlBytes: requireNumber(raw.webCoverage.htmlBytes, 'webCoverage.htmlBytes'),
+				textChars: requireNumber(raw.webCoverage.textChars, 'webCoverage.textChars'),
+				paragraphCount: requireNumber(
+					raw.webCoverage.paragraphCount,
+					'webCoverage.paragraphCount',
+				),
+				characterLimit: requireNumber(
+					raw.webCoverage.characterLimit,
+					'webCoverage.characterLimit',
+				),
+				paragraphLimit: requireNumber(
+					raw.webCoverage.paragraphLimit,
+					'webCoverage.paragraphLimit',
+				),
+				truncated: raw.webCoverage.truncated === true,
+				truncationReason:
+					typeof raw.webCoverage.truncationReason === 'string'
+						? raw.webCoverage.truncationReason
+						: undefined,
+			}
+		: undefined;
 	const coverage = isRecord(raw.coverage)
 		? {
 				pageCount: requireNumber(raw.coverage.pageCount, 'pageCount'),
@@ -2065,6 +2109,7 @@ export async function getResourceText(
 		pageCount: typeof raw.pageCount === 'number' ? raw.pageCount : undefined,
 		truncated: raw.truncated === true,
 		coverage,
+		webCoverage,
 	};
 }
 

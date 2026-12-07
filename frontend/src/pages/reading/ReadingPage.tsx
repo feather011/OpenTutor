@@ -452,6 +452,7 @@ export function ReadingPage() {
 			resourceSource === 'api' &&
 			!unreadable,
 	);
+	const isWebSnapshot = resource?.type === 'web' || text?.kind === 'web';
 
 	// Do not offer a dead "continue reading" entry for a resource that cannot
 	// be read or no longer belongs to the project.
@@ -566,16 +567,18 @@ export function ReadingPage() {
 							{startPractice.isPending ? '正在出题…' : '练两题'}
 						</Button>
 					) : null}
-					<Button
-						variant="outline"
-						size="sm"
-						data-testid="reading-download"
-						onClick={() => void handleDownload()}
-						disabled={downloading || !resource.file}
-					>
-						<DownloadIcon />
-						{downloading ? '下载中…' : '下载原件'}
-					</Button>
+					{resource.file ? (
+						<Button
+							variant="outline"
+							size="sm"
+							data-testid="reading-download"
+							onClick={() => void handleDownload()}
+							disabled={downloading}
+						>
+							<DownloadIcon />
+							{downloading ? '下载中…' : '下载原件'}
+						</Button>
+					) : null}
 					<Button variant="ghost" size="sm" asChild>
 						<Link to={`/library/${resourceId}`}>资料详情</Link>
 					</Button>
@@ -604,6 +607,15 @@ export function ReadingPage() {
 					<div
 						className={`${mobileView === 'read' ? 'flex' : 'hidden'} min-h-0 flex-col gap-2 lg:flex`}
 					>
+						{isWebSnapshot && text?.webCoverage?.truncated ? (
+							<p data-testid="reading-web-coverage" className="text-sm text-amber-700">
+								网页快照仅保存了部分正文（
+								{text.webCoverage.truncationReason === 'char_limit'
+									? '字符上限'
+									: '段落上限'}
+								），后续内容未提取。
+							</p>
+						) : null}
 						{text?.coverage?.truncated ? (
 							<p data-testid="reading-coverage" className="text-sm text-amber-700">
 								仅处理了 {text.coverage.pagesProcessed} / {text.coverage.pageCount} 页 （

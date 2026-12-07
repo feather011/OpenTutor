@@ -36,6 +36,7 @@ import {
 	getProject,
 	getResource,
 	getResourceSegment,
+	getResourceText,
 	getAssessmentDetail,
 	getAssessmentResult,
 	activateMentorCredential,
@@ -841,6 +842,62 @@ describe('资源解析', () => {
 		installFetch(() => jsonResponse({ code: 'not_found', message: '资源不存在' }, 404));
 
 		await expect(getResource('r-x')).resolves.toBeNull();
+	});
+
+	it('网页快照资源解析 provenance，不把快照当原文件', async () => {
+		installFetch(() =>
+			jsonResponse([
+				resourcePayload({
+					type: 'web',
+					webSnapshot: {
+						requestedUrl: 'https://example.org/article',
+						resolvedUrl: 'https://example.org/article',
+						fetchedAt: '2026-12-07T00:00:00Z',
+						contentType: 'text/html',
+						charset: 'utf-8',
+						extractorVersion: 'trafilatura-2.4.0',
+						textChars: 20,
+						textBytes: 40,
+						truncated: false,
+					},
+				}),
+			]),
+		);
+
+		const [resource] = await listResources();
+		expect(resource?.file).toBeUndefined();
+		expect(resource?.webSnapshot?.resolvedUrl).toBe('https://example.org/article');
+		expect(resource?.webSnapshot?.textBytes).toBe(40);
+	});
+
+	it('网页快照全文解析 kind=web 与 webCoverage', async () => {
+		installFetch(() =>
+			jsonResponse({
+				resourceId: 'r-web',
+				resourceTitle: '快照',
+				sourceName: 'example.org',
+				kind: 'web',
+				paragraphs: [
+					{ paragraphId: 'p0', text: '第一段' },
+					{ paragraphId: 'p1', text: '第二段' },
+				],
+				truncated: false,
+				coverage: null,
+				webCoverage: {
+					htmlBytes: 1000,
+					textChars: 6,
+					paragraphCount: 2,
+					characterLimit: 400_000,
+					paragraphLimit: 5_000,
+					truncated: false,
+				},
+			}),
+		);
+
+		const text = await getResourceText('r-web', 'p-1');
+		expect(text.kind).toBe('web');
+		expect(text.webCoverage?.paragraphCount).toBe(2);
+		expect(text.paragraphs.map((item) => item.text)).toEqual(['第一段', '第二段']);
 	});
 
 	it('段落响应保留 PDF 物理页号，文本段落缺省为 undefined', async () => {
