@@ -244,16 +244,19 @@ class ResourceSearchService:
                 break
             # Classify what can be read before spending the byte/file budget on
             # it, so an unreadable PDF cannot block readable notes behind it.
-            if resource.file is None:
+            if resource.file is not None:
+                if not resource.file.name.lower().endswith(_READABLE_SUFFIXES):
+                    unreadable.append({"resourceId": resource.id, "reason": "unsupported_format"})
+                    continue
+                size = resource.file.size_bytes
+            elif resource.web_snapshot is not None:
+                size = resource.web_snapshot.text_bytes
+            else:
                 unreadable.append({"resourceId": resource.id, "reason": "no_file"})
-                continue
-            if not resource.file.name.lower().endswith(_READABLE_SUFFIXES):
-                unreadable.append({"resourceId": resource.id, "reason": "unsupported_format"})
                 continue
             if searched_resources >= MAX_SOURCE_FILES:
                 reasons.append("file_limit")
                 break
-            size = resource.file.size_bytes
             loaded = await self._load(resource, user_id, project_id)
             if isinstance(loaded, str):
                 unreadable.append({"resourceId": resource.id, "reason": loaded})
@@ -305,11 +308,12 @@ class ResourceSearchService:
         self, resource: Resource, user_id: str, project_id: str
     ) -> tuple[list[tuple[str, int | None]], bool] | str:
         """Return (paragraph, page) pairs or an unreadable reason; never foreign text."""
-        if resource.file is None:
+        if resource.file is not None:
+            name = resource.file.name.lower()
+            if not name.endswith(_READABLE_SUFFIXES):
+                return "unsupported_format"
+        elif resource.web_snapshot is None:
             return "no_file"
-        name = resource.file.name.lower()
-        if not name.endswith(_READABLE_SUFFIXES):
-            return "unsupported_format"
         try:
             text = await self._text.load(user_id, resource.id, project_id)
         except ApiError as error:

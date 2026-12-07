@@ -13,10 +13,13 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import undefer
 
 from app.core.errors import ApiError, ResourceNotFound
 from app.domain.resources import Resource, ResourceService
+from app.models.web_import import ResourceWebSnapshotRow
 
 __all__ = [
     "MAX_PARAGRAPHS",
@@ -28,6 +31,7 @@ __all__ = [
     "ResourceText",
     "ResourceTextService",
     "ResourceUnreadable",
+    "WebCoverage",
     "paragraphs_from_content",
 ]
 
@@ -77,6 +81,28 @@ class PdfCoverage:
 
 
 @dataclass(frozen=True)
+class WebCoverage:
+    html_bytes: int
+    text_chars: int
+    paragraph_count: int
+    character_limit: int
+    paragraph_limit: int
+    truncated: bool
+    truncation_reason: Literal["char_limit", "paragraph_limit"] | None
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "htmlBytes": self.html_bytes,
+            "textChars": self.text_chars,
+            "paragraphCount": self.paragraph_count,
+            "characterLimit": self.character_limit,
+            "paragraphLimit": self.paragraph_limit,
+            "truncated": self.truncated,
+            "truncationReason": self.truncation_reason,
+        }
+
+
+@dataclass(frozen=True)
 class ResourceSegment:
     resource_id: str
     resource_title: str
@@ -93,10 +119,11 @@ class ResourceText:
     source_name: str
     paragraphs: tuple[str, ...]
     truncated: bool
-    kind: Literal["text", "pdf"] = "text"
+    kind: Literal["text", "pdf", "web"] = "text"
     paragraph_pages: tuple[int | None, ...] = ()
     page_count: int | None = None
     coverage: PdfCoverage | None = None
+    web_coverage: WebCoverage | None = None
 
 
 def paragraphs_from_content(content: bytes, content_type: str) -> tuple[str, ...]:
@@ -239,6 +266,8 @@ class ResourceTextService:
         if project_id is not None and project_id not in resource.project_ids:
             raise ResourceNotFound("原文件不存在")
         if resource.file is None:
+            if resource.web_snapshot is not None:
+                return await self._load_web_snapshot(resource)
             raise ResourceUnreadable("no_file", "该资源没有可读取的原文件")
         name = resource.file.name
         suffix = ("." + name.rsplit(".", 1)[-1].lower()) if "." in name else ""
@@ -284,6 +313,46 @@ class ResourceTextService:
             truncated=truncated,
             kind="text",
             paragraph_pages=tuple(None for _ in paragraphs),
+        )
+
+    async def _load_web_snapshot(self, resource: Resource) -> ResourceText:
+        row = await self._session.scalar(
+            select(ResourceWebSnapshotRow)
+            .options(undefer(ResourceWebSnapshotRow.text))
+            .where(ResourceWebSnapshotRow.resource_id == resource.id)
+        )
+        if row is None:
+            raise ResourceUnreadable("snapshot_missing", "网页快照正文不存在")
+        if not row.text.strip():
+            raise ResourceUnreadable("empty_text", "网页快照没有可阅读的文本")
+        paragraphs, split_truncated = _split_paragraphs(row.text)
+        if not paragraphs:
+            raise ResourceUnreadable("empty_text", "网页快照没有可阅读的段落")
+        raw_coverage = row.coverage if isinstance(row.coverage, dict) else {}
+        truncation_reason = raw_coverage.get("truncationReason")
+        if split_truncated and not isinstance(truncation_reason, str):
+            truncation_reason = "paragraph_limit"
+        reason: Literal["char_limit", "paragraph_limit"] | None = None
+        if truncation_reason in {"char_limit", "paragraph_limit"}:
+            reason = truncation_reason
+        web_coverage = WebCoverage(
+            html_bytes=int(raw_coverage.get("htmlBytes") or 0),
+            text_chars=len(row.text),
+            paragraph_count=len(paragraphs),
+            character_limit=int(raw_coverage.get("characterLimit") or 400_000),
+            paragraph_limit=int(raw_coverage.get("paragraphLimit") or MAX_PARAGRAPHS),
+            truncated=bool(raw_coverage.get("truncated")) or split_truncated,
+            truncation_reason=reason,
+        )
+        return ResourceText(
+            resource_id=resource.id,
+            title=resource.title,
+            source_name=resource.source_name or row.resolved_url,
+            paragraphs=tuple(paragraphs),
+            truncated=web_coverage.truncated,
+            kind="web",
+            paragraph_pages=tuple(None for _ in paragraphs),
+            web_coverage=web_coverage,
         )
 
     async def segments(
