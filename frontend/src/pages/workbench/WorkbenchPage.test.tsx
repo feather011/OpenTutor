@@ -41,6 +41,9 @@ vi.mock('@/components/common/SourceNotice', () => ({ SourceNotice: () => null })
 vi.mock('@/components/resource/ResourceImportButton', () => ({
 	ResourceImportButton: () => <button type="button">导入资料</button>,
 }));
+vi.mock('@/components/resource/WebResourceImportButton', () => ({
+	WebResourceImportButton: () => <button type="button">添加网页</button>,
+}));
 vi.mock('@/hooks/use-learning-data', () => ({
 	useLearningProjects: () => mocks.projects,
 	useLearningResources: () => mocks.resources,

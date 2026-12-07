@@ -87,6 +87,7 @@ import type {
 	ProjectPatch,
 	QuickPracticeResult,
 	Resource,
+	WebPreview,
 	ResourceDraft,
 	ResourceSegment,
 	ResourceText,
@@ -395,6 +396,45 @@ export async function deleteResource(resourceId: string): Promise<void> {
 		() => mock.deleteResource(resourceId),
 		() => api.deleteResource(resourceId),
 	);
+}
+
+/* ------------------------------ 网页导入 ------------------------------ */
+
+function requireWebImportApi(): void {
+	if (resolveSource('resources') !== 'api') {
+		throw new ApiRequestError('添加网页需要连接真实数据服务。', {
+			status: 0,
+			code: 'web_import_unavailable',
+		});
+	}
+}
+
+export async function createWebPreview(input: {
+	url: string;
+	projectId?: string;
+}): Promise<WebPreview> {
+	requireWebImportApi();
+	return api.createWebPreview(input);
+}
+
+export async function listWebPreviews(projectId?: string): Promise<WebPreview[]> {
+	requireWebImportApi();
+	return api.listWebPreviews(projectId);
+}
+
+export async function getWebPreview(candidateId: string): Promise<WebPreview> {
+	requireWebImportApi();
+	return api.getWebPreview(candidateId);
+}
+
+export async function confirmWebPreview(candidateId: string): Promise<Resource> {
+	requireWebImportApi();
+	return api.confirmWebPreview(candidateId);
+}
+
+export async function cancelWebPreview(candidateId: string): Promise<void> {
+	requireWebImportApi();
+	return api.cancelWebPreview(candidateId);
 }
 
 /* ------------------------------- 知识结构 ------------------------------- */

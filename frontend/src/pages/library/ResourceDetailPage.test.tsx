@@ -164,3 +164,36 @@ describe('资源详情的读原文入口', () => {
 		expect(await screen.findByText(/projectId=p-2/)).toBeTruthy();
 	});
 });
+
+
+describe('资源详情的网页快照', () => {
+	it('显示快照身份、获取时间与安全外链，并可进入阅读', () => {
+		mocks.resource = {
+			...mocks.resource,
+			data: {
+				...BASE_RESOURCE,
+				type: 'web',
+				file: undefined,
+				sourceUrl: 'https://example.org/article',
+				webSnapshot: {
+					requestedUrl: 'https://example.org/article',
+					resolvedUrl: 'https://example.org/article',
+					fetchedAt: '2026-12-07T00:00:00Z',
+					contentType: 'text/html',
+					charset: 'utf-8',
+					extractorVersion: 'trafilatura-2.4.0',
+					textChars: 20,
+					textBytes: 40,
+					truncated: false,
+				},
+				projectIds: ['p-1'],
+			},
+		};
+		renderPage();
+		expect(screen.getByText('网页快照')).toBeTruthy();
+		expect(screen.getByText(/获取于/)).toBeTruthy();
+		const link = screen.getByTestId('resource-source-url');
+		expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+		expect(screen.getByTestId('reading-open').hasAttribute('disabled')).toBe(false);
+	});
+});

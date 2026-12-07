@@ -7,6 +7,7 @@ import { QueryErrorState } from '@/components/common/QueryErrorState';
 import { SourceNotice } from '@/components/common/SourceNotice';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { ResourceImportButton } from '@/components/resource/ResourceImportButton';
+import { WebResourceImportButton } from '@/components/resource/WebResourceImportButton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -133,7 +134,10 @@ export function WorkbenchPage() {
 									先导入一份笔记或教材，之后就能在这里接着读。
 								</p>
 								<div className="w-fit">
-									<ResourceImportButton />
+									<div className="flex flex-wrap gap-2">
+										<ResourceImportButton />
+										<WebResourceImportButton />
+									</div>
 								</div>
 							</>
 						)}

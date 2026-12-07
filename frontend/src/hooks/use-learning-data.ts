@@ -64,6 +64,10 @@ export const learningKeys = {
 		['learning', 'resources', userId, resourceId] as const,
 	resourcesByProject: (userId: string, projectId: string) =>
 		['learning', 'resources', userId, 'project', projectId] as const,
+	webPreviews: (userId: string, projectId: string) =>
+		['learning', 'web-previews', userId, 'project', projectId] as const,
+	webPreview: (userId: string, candidateId: string) =>
+		['learning', 'web-previews', userId, 'candidate', candidateId] as const,
 	chapters: (userId: string) => ['learning', 'chapters', userId] as const,
 	chapter: (userId: string, chapterId: string) =>
 		['learning', 'chapters', userId, chapterId] as const,
@@ -432,6 +436,80 @@ export function useDeleteResource() {
 			// 删除资源会断开知识节点对它的引用，资源详情的「关联知识点」要重新取。
 			void queryClient.invalidateQueries({
 				queryKey: learningKeys.knowledgeNodes(identityDimension(userId, KNOWLEDGE_NEEDS_IDENTITY)),
+			});
+			invalidateActivities(queryClient, userId);
+		},
+	});
+}
+
+/* ------------------------------ 网页预览 ------------------------------ */
+
+export function useWebPreviews(projectId: string | undefined, enabled: boolean) {
+	const userId = useSession();
+	return useQuery({
+		queryKey: learningKeys.webPreviews(
+			identityDimension(userId, RESOURCES_NEEDS_IDENTITY),
+			projectId ?? '',
+		),
+		queryFn: () => learningApi.listWebPreviews(projectId),
+		enabled: enabled && (!RESOURCES_NEEDS_IDENTITY || Boolean(userId)),
+		staleTime: 0,
+	});
+}
+
+export function useWebPreview(candidateId: string | undefined, enabled: boolean) {
+	const userId = useSession();
+	return useQuery({
+		queryKey: learningKeys.webPreview(
+			identityDimension(userId, RESOURCES_NEEDS_IDENTITY),
+			candidateId ?? '',
+		),
+		queryFn: () => learningApi.getWebPreview(candidateId as string),
+		enabled: Boolean(candidateId) && enabled && (!RESOURCES_NEEDS_IDENTITY || Boolean(userId)),
+		staleTime: 0,
+	});
+}
+
+export function useCreateWebPreview() {
+	const queryClient = useQueryClient();
+	const userId = useSession();
+	return useMutation({
+		mutationFn: (input: { url: string; projectId?: string }) =>
+			learningApi.createWebPreview(input),
+		onSuccess: () => {
+			void queryClient.invalidateQueries({
+				queryKey: ['learning', 'web-previews', identityDimension(userId, RESOURCES_NEEDS_IDENTITY)],
+			});
+		},
+	});
+}
+
+export function useCancelWebPreview() {
+	const queryClient = useQueryClient();
+	const userId = useSession();
+	return useMutation({
+		mutationFn: (candidateId: string) => learningApi.cancelWebPreview(candidateId),
+		onSuccess: () => {
+			void queryClient.invalidateQueries({
+				queryKey: ['learning', 'web-previews', identityDimension(userId, RESOURCES_NEEDS_IDENTITY)],
+			});
+		},
+	});
+}
+
+export function useConfirmWebPreview() {
+	const queryClient = useQueryClient();
+	const userId = useSession();
+	return useMutation({
+		mutationFn: (candidateId: string) => learningApi.confirmWebPreview(candidateId),
+		onSuccess: () => {
+			const dimension = identityDimension(userId, RESOURCES_NEEDS_IDENTITY);
+			void queryClient.invalidateQueries({ queryKey: learningKeys.resources(dimension) });
+			void queryClient.invalidateQueries({
+				queryKey: learningKeys.projects(identityDimension(userId, PROJECTS_NEEDS_IDENTITY)),
+			});
+			void queryClient.invalidateQueries({
+				queryKey: ['learning', 'web-previews', dimension],
 			});
 			invalidateActivities(queryClient, userId);
 		},

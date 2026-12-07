@@ -241,6 +241,30 @@ export interface ResourceWebSnapshot {
 	truncationReason?: string;
 }
 
+/** A reviewed webpage preview; not a resource until confirmation. */
+export interface WebPreview {
+	candidateId: string;
+	status: string;
+	projectId?: string;
+	title: string;
+	sourceName: string;
+	requestedUrl: string;
+	resolvedUrl: string;
+	excerpt: string;
+	/** Present only when reopening one pending preview. */
+	text?: string;
+	textBytes: number;
+	textChars: number;
+	paragraphCount: number;
+	truncated: boolean;
+	truncationReason?: string;
+	coverage: ResourceWebCoverage;
+	fetchedAt: string;
+	expiresAt: string;
+	createdAt: string;
+	resourceId?: string;
+}
+
 /** 创建资源的输入。只有 `title` 必填，其余取中性默认值。 */
 export interface ResourceDraft {
 	title: string;

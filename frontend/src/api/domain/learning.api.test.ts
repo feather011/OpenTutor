@@ -37,6 +37,7 @@ import {
 	getResource,
 	getResourceSegment,
 	getResourceText,
+	listWebPreviews,
 	getAssessmentDetail,
 	getAssessmentResult,
 	activateMentorCredential,
@@ -868,6 +869,74 @@ describe('资源解析', () => {
 		expect(resource?.file).toBeUndefined();
 		expect(resource?.webSnapshot?.resolvedUrl).toBe('https://example.org/article');
 		expect(resource?.webSnapshot?.textBytes).toBe(40);
+	});
+
+	it('网页预览与快照的布尔字段必须严格校验', async () => {
+		const preview = {
+			candidateId: 'c-1',
+			status: 'pending',
+			title: '文章',
+			sourceName: 'example.org',
+			requestedUrl: 'https://example.org/a',
+			resolvedUrl: 'https://example.org/a',
+			excerpt: '摘录',
+			textBytes: 10,
+			textChars: 5,
+			paragraphCount: 1,
+			truncated: 'yes',
+			coverage: {
+				htmlBytes: 100,
+				textChars: 5,
+				paragraphCount: 1,
+				characterLimit: 400_000,
+				paragraphLimit: 5_000,
+				truncated: false,
+			},
+			fetchedAt: '2026-12-07T00:00:00Z',
+			expiresAt: '2026-12-07T00:30:00Z',
+			createdAt: '2026-12-07T00:00:00Z',
+		};
+		installFetch(() => jsonResponse({ items: [preview] }));
+		await expect(listWebPreviews()).rejects.toMatchObject({ code: 'invalid_response' });
+
+		installFetch(() =>
+			jsonResponse([resourcePayload({ type: 'web', webSnapshot: {
+				requestedUrl: 'https://example.org/a',
+				resolvedUrl: 'https://example.org/a',
+				fetchedAt: '2026-12-07T00:00:00Z',
+				contentType: 'text/html',
+				charset: 'utf-8',
+				extractorVersion: 'trafilatura-2.4.0',
+				textChars: 5,
+				textBytes: 10,
+			} })]),
+		);
+		await expect(listResources()).rejects.toMatchObject({ code: 'invalid_response' });
+	});
+
+	it('webCoverage.truncated 非布尔值时拒绝', async () => {
+		installFetch(() =>
+			jsonResponse({
+				resourceId: 'r-web',
+				resourceTitle: '快照',
+				sourceName: 'example.org',
+				kind: 'web',
+				paragraphs: [],
+				truncated: false,
+				coverage: null,
+				webCoverage: {
+					htmlBytes: 1000,
+					textChars: 6,
+					paragraphCount: 2,
+					characterLimit: 400_000,
+					paragraphLimit: 5_000,
+					truncated: 'false',
+				},
+			}),
+		);
+		await expect(getResourceText('r-web', 'p-1')).rejects.toMatchObject({
+			code: 'invalid_response',
+		});
 	});
 
 	it('网页快照全文解析 kind=web 与 webCoverage', async () => {

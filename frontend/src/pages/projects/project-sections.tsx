@@ -23,6 +23,7 @@ import { unavailableText } from '@/components/common/unavailable-text';
 import { KnowledgeWorkspace } from '@/components/knowledge/KnowledgeWorkspace';
 import { ResourceImportButton } from '@/components/resource/ResourceImportButton';
 import { ResourceList } from '@/components/resource/ResourceList';
+import { WebResourceImportButton } from '@/components/resource/WebResourceImportButton';
 import { TaskFormDialog } from '@/components/task/TaskFormDialog';
 import { TaskList } from '@/components/task/TaskList';
 import { Badge } from '@/components/ui/badge';
@@ -499,6 +500,7 @@ export function ProjectResourcesSection({ project }: { project: LearningProject 
 				</p>
 				<div className="flex flex-wrap items-center gap-2">
 					<ResourceImportButton projectId={project.id} />
+					<WebResourceImportButton projectId={project.id} />
 					<Button variant="outline" size="sm" onClick={() => setAddOpen(true)}>
 						<PlusIcon />
 						添加入口

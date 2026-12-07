@@ -11,6 +11,7 @@ import { PageContainer } from '@/components/layout/PageContainer';
 import { ResourceFormDialog } from '@/components/resource/ResourceFormDialog';
 import { ResourceImportButton } from '@/components/resource/ResourceImportButton';
 import { ResourceList } from '@/components/resource/ResourceList';
+import { WebResourceImportButton } from '@/components/resource/WebResourceImportButton';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -195,6 +196,7 @@ export function ResourceLibraryPage() {
 			actions={
 				<div className="flex flex-wrap items-center gap-2">
 					<ResourceImportButton />
+					<WebResourceImportButton />
 					<Button onClick={openCreate} data-testid="resource-create-button">
 						新建资源
 					</Button>

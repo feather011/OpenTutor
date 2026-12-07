@@ -113,6 +113,7 @@ import type {
 	ResourceDraft,
 	ResourceSegment,
 	ResourceText,
+	WebPreview,
 	MentorFocus,
 	ResourcePatch,
 	ResourceQueryOptions,
@@ -267,6 +268,13 @@ function requireString(value: unknown, field: string): string {
 function requireNumber(value: unknown, field: string): number {
 	if (typeof value !== 'number') {
 		throw invalidResponse(`字段 ${field} 应当是数字`);
+	}
+	return value;
+}
+
+function requireBoolean(value: unknown, field: string): boolean {
+	if (typeof value !== 'boolean') {
+		throw invalidResponse(`字段 ${field} 应当是布尔值`);
 	}
 	return value;
 }
@@ -711,9 +719,49 @@ function parseResourceWebSnapshot(raw: unknown): NonNullable<Resource['webSnapsh
 		extractorVersion: requireString(raw.extractorVersion, 'webSnapshot.extractorVersion'),
 		textChars: requireNumber(raw.textChars, 'webSnapshot.textChars'),
 		textBytes: requireNumber(raw.textBytes, 'webSnapshot.textBytes'),
-		truncated: raw.truncated === true,
+		truncated: requireBoolean(raw.truncated, 'webSnapshot.truncated'),
 		truncationReason:
 			typeof raw.truncationReason === 'string' ? raw.truncationReason : undefined,
+	};
+}
+
+function parseWebPreviewCoverage(raw: unknown): WebPreview['coverage'] {
+	if (!isRecord(raw)) throw invalidResponse('网页预览覆盖信息应当是对象');
+	return {
+		htmlBytes: requireNumber(raw.htmlBytes, 'coverage.htmlBytes'),
+		textChars: requireNumber(raw.textChars, 'coverage.textChars'),
+		paragraphCount: requireNumber(raw.paragraphCount, 'coverage.paragraphCount'),
+		characterLimit: requireNumber(raw.characterLimit, 'coverage.characterLimit'),
+		paragraphLimit: requireNumber(raw.paragraphLimit, 'coverage.paragraphLimit'),
+		truncated: requireBoolean(raw.truncated, 'coverage.truncated'),
+		truncationReason:
+			typeof raw.truncationReason === 'string' ? raw.truncationReason : undefined,
+	};
+}
+
+function parseWebPreview(raw: unknown): WebPreview {
+	if (!isRecord(raw)) throw invalidResponse('网页预览应当是对象');
+	return {
+		candidateId: requireString(raw.candidateId, 'candidateId'),
+		status: requireString(raw.status, 'status'),
+		projectId: parseOptionalString(raw.projectId, 'projectId'),
+		title: requireString(raw.title, 'title'),
+		sourceName: requireString(raw.sourceName, 'sourceName'),
+		requestedUrl: requireString(raw.requestedUrl, 'requestedUrl'),
+		resolvedUrl: requireString(raw.resolvedUrl, 'resolvedUrl'),
+		excerpt: requireString(raw.excerpt, 'excerpt'),
+		text: parseOptionalString(raw.text, 'text'),
+		textBytes: requireNumber(raw.textBytes, 'textBytes'),
+		textChars: requireNumber(raw.textChars, 'textChars'),
+		paragraphCount: requireNumber(raw.paragraphCount, 'paragraphCount'),
+		truncated: requireBoolean(raw.truncated, 'truncated'),
+		truncationReason:
+			typeof raw.truncationReason === 'string' ? raw.truncationReason : undefined,
+		coverage: parseWebPreviewCoverage(raw.coverage),
+		fetchedAt: requireString(raw.fetchedAt, 'fetchedAt'),
+		expiresAt: requireString(raw.expiresAt, 'expiresAt'),
+		createdAt: requireString(raw.createdAt, 'createdAt'),
+		resourceId: parseOptionalString(raw.resourceId, 'resourceId'),
 	};
 }
 
@@ -808,6 +856,56 @@ export async function importResourceFile(file: File, projectId?: string): Promis
 
 export async function downloadResourceFile(resourceId: string): Promise<Blob> {
 	return requestBlob('/resources/' + encodeURIComponent(resourceId) + '/file');
+}
+
+export async function createWebPreview(input: {
+	url: string;
+	projectId?: string;
+}): Promise<WebPreview> {
+	return parseWebPreview(
+		await requestLearning({
+			method: 'POST',
+			path: '/resources/web/previews',
+			body: input,
+		}),
+	);
+}
+
+export async function listWebPreviews(projectId?: string): Promise<WebPreview[]> {
+	const raw = await requestLearning({
+		method: 'GET',
+		path: '/resources/web/previews',
+		query: { projectId },
+	});
+	if (!isRecord(raw) || !Array.isArray(raw.items)) {
+		throw invalidResponse('网页预览列表格式不正确');
+	}
+	return raw.items.map((item) => parseWebPreview(item));
+}
+
+export async function getWebPreview(candidateId: string): Promise<WebPreview> {
+	return parseWebPreview(
+		await requestLearning({
+			method: 'GET',
+			path: `/resources/web/previews/${encodeURIComponent(candidateId)}`,
+		}),
+	);
+}
+
+export async function confirmWebPreview(candidateId: string): Promise<Resource> {
+	return parseResource(
+		await requestLearning({
+			method: 'POST',
+			path: `/resources/web/previews/${encodeURIComponent(candidateId)}/confirm`,
+		}),
+	);
+}
+
+export async function cancelWebPreview(candidateId: string): Promise<void> {
+	await requestLearning({
+		method: 'DELETE',
+		path: `/resources/web/previews/${encodeURIComponent(candidateId)}`,
+	});
 }
 
 /** 更新资源。`projectIds` 提供即全量替换关联。 */
@@ -2074,7 +2172,7 @@ export async function getResourceText(
 					raw.webCoverage.paragraphLimit,
 					'webCoverage.paragraphLimit',
 				),
-				truncated: raw.webCoverage.truncated === true,
+				truncated: requireBoolean(raw.webCoverage.truncated, 'webCoverage.truncated'),
 				truncationReason:
 					typeof raw.webCoverage.truncationReason === 'string'
 						? raw.webCoverage.truncationReason
@@ -2086,7 +2184,7 @@ export async function getResourceText(
 				pageCount: requireNumber(raw.coverage.pageCount, 'pageCount'),
 				pagesProcessed: requireNumber(raw.coverage.pagesProcessed, 'pagesProcessed'),
 				textChars: requireNumber(raw.coverage.textChars, 'textChars'),
-				truncated: raw.coverage.truncated === true,
+				truncated: requireBoolean(raw.coverage.truncated, 'coverage.truncated'),
 				truncationReason:
 					typeof raw.coverage.truncationReason === 'string'
 						? raw.coverage.truncationReason
@@ -2107,7 +2205,7 @@ export async function getResourceText(
 			};
 		}),
 		pageCount: typeof raw.pageCount === 'number' ? raw.pageCount : undefined,
-		truncated: raw.truncated === true,
+		truncated: requireBoolean(raw.truncated, 'truncated'),
 		coverage,
 		webCoverage,
 	};

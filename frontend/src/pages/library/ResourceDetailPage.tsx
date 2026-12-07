@@ -71,6 +71,11 @@ import {
  * 2. 原文摘录与模型生成摘要分区展示，并各自标明来源性质，避免模型的话被
  *    当成资料里的话。
  */
+function readableDate(value: string): string {
+	const parsed = new Date(value);
+	return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
+}
+
 export function ResourceDetailPage() {
 	const { resourceId = '' } = useParams();
 	const { data: resource, isLoading, isError, error, refetch } = useLearningResource(resourceId);
@@ -271,6 +276,7 @@ export function ResourceDetailPage() {
 				<span className="flex flex-wrap items-center gap-2">
 					{resource.title}
 					<Badge variant="outline">{resourceTypeLabels[resource.type]}</Badge>
+					{resource.webSnapshot ? <Badge variant="secondary">网页快照</Badge> : null}
 				</span>
 			}
 			description={resource.sourceName}
@@ -361,7 +367,7 @@ export function ResourceDetailPage() {
 													<a
 														href={resource.sourceUrl}
 														target="_blank"
-														rel="noreferrer"
+														rel="noopener noreferrer"
 														className="inline-flex items-center gap-1 text-xs hover:underline"
 														data-testid="resource-source-url"
 													>
@@ -370,6 +376,11 @@ export function ResourceDetailPage() {
 													</a>
 												</ItemDescription>
 											)}
+											{resource.webSnapshot ? (
+												<ItemDescription className="text-xs text-text-tertiary">
+													获取于 {readableDate(resource.webSnapshot.fetchedAt)}
+												</ItemDescription>
+											) : null}
 										</ItemContent>
 									</Item>
 									<Item variant="outline" size="sm">

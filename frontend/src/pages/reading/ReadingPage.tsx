@@ -1,4 +1,4 @@
-import { DownloadIcon, SparklesIcon } from 'lucide-react';
+import { DownloadIcon, ExternalLinkIcon, SparklesIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
@@ -34,6 +34,12 @@ function detailsReason(error: unknown): string | undefined {
 		return typeof reason === 'string' ? reason : undefined;
 	}
 	return undefined;
+}
+
+function readableDate(value: string | undefined): string {
+	if (!value) return '';
+	const parsed = new Date(value);
+	return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
 }
 
 /** The reading page: original text on the left, project mentor on the right. */
@@ -553,7 +559,11 @@ export function ReadingPage() {
 	return (
 		<PageContainer
 			title={resource.title}
-			description={resource.sourceName || '原文阅读'}
+			description={
+				resource.webSnapshot
+					? `网页快照 · ${resource.sourceName} · 获取于 ${readableDate(resource.webSnapshot.fetchedAt)}`
+					: resource.sourceName || '原文阅读'
+			}
 			actions={
 				<span className="flex flex-wrap items-center gap-2">
 					{practiceSupported ? (
@@ -565,6 +575,19 @@ export function ReadingPage() {
 						>
 							<SparklesIcon />
 							{startPractice.isPending ? '正在出题…' : '练两题'}
+						</Button>
+					) : null}
+					{isWebSnapshot && resource.sourceUrl ? (
+						<Button variant="outline" size="sm" asChild>
+							<a
+								href={resource.sourceUrl}
+								target="_blank"
+								rel="noopener noreferrer"
+								data-testid="reading-source-link"
+							>
+								打开原网页
+								<ExternalLinkIcon />
+							</a>
 						</Button>
 					) : null}
 					{resource.file ? (
