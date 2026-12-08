@@ -141,6 +141,9 @@ def test_confirmation_creates_one_assessment_with_sources(
     assert assessments[0]["id"] == assessment_id
     assert assessments[0]["projectId"] == project
     assert assessments[0]["questionCount"] == 2
+    # Mentor exercises are independent assessments: no knowledge-node link and
+    # therefore no node mastery evidence from the conversation or exercise.
+    assert assessments[0]["knowledgeNodeIds"] == []
 
     # Correct answers stay hidden before submission, and sources are result-only.
     detail = confirm_client.get(f"/api/assessments/{assessment_id}", headers=HEADERS_A)
