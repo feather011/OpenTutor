@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import CursorResult, delete, func, select, update
 
 from app.core.errors import ApiError, Conflict, ResourceNotFound
-from app.core.time import utc_now
+from app.core.time import ensure_utc, utc_now
 from app.db.session import Database, create_database
 from app.domain import web_import
 from app.domain.resources import ResourceService
@@ -679,3 +679,142 @@ async def test_confirmed_replay_ignores_candidate_ttl(
     assert replay.created is False
     assert replay.resource.id == first.resource.id
     await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_duplicate_confirm_after_project_delete_replays_confirmed_resource(
+    migrated_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.domain.projects import ProjectDraft, ProjectService
+    from app.models.resource_project import ResourceProjectRow
+
+    database = create_database(migrated_database_url)
+    first_held, first_release = asyncio.Event(), asyncio.Event()
+    second_at_lock, second_release = asyncio.Event(), asyncio.Event()
+    original_create = ResourceService.create_without_commit
+    original_lock = WebImportService._lock_project
+
+    async def paused_create(self, user_id, draft):
+        first_held.set()
+        await first_release.wait()
+        return await original_create(self, user_id, draft)
+
+    async def paused_second_lock(self, user_id, project_id):
+        task = asyncio.current_task()
+        if task is not None and task.get_name() == "duplicate-confirm":
+            second_at_lock.set()
+            await second_release.wait()
+        return await original_lock(self, user_id, project_id)
+
+    try:
+        async with database.session_factory() as session:
+            project = await ProjectService(session).create_project(
+                "user-a", ProjectDraft(name="确认删除竞争")
+            )
+        with public_web_dns(monkeypatch):
+            preview = await _preview_candidate(database, project_id=project.id)
+        monkeypatch.setattr(ResourceService, "create_without_commit", paused_create)
+        monkeypatch.setattr(WebImportService, "_lock_project", paused_second_lock)
+
+        async def confirm() -> object:
+            async with database.session_factory() as session:
+                try:
+                    return await WebImportService(session).confirm_candidate("user-a", preview.id)
+                except Exception as error:
+                    return error
+
+        first = asyncio.create_task(confirm(), name="first-confirm")
+        await asyncio.wait_for(first_held.wait(), timeout=5)
+        second = asyncio.create_task(confirm(), name="duplicate-confirm")
+        await asyncio.wait_for(second_at_lock.wait(), timeout=5)
+        first_release.set()
+        first_result = await asyncio.wait_for(first, timeout=10)
+        assert isinstance(first_result, ConfirmResult) and first_result.created
+        async with database.session_factory() as session:
+            await ProjectService(session).delete_project("user-a", project.id)
+        second_release.set()
+        second_result = await asyncio.wait_for(second, timeout=10)
+    finally:
+        first_release.set()
+        second_release.set()
+        await database.dispose()
+
+    assert isinstance(second_result, ConfirmResult), (
+        f"duplicate returned {getattr(second_result, 'code', second_result)}"
+    )
+    assert second_result.resource.id == first_result.resource.id
+    async with database.session_factory() as session:
+        assert (
+            await session.scalar(
+                select(WebImportCandidateRow.status).where(WebImportCandidateRow.id == preview.id)
+            )
+            == "confirmed"
+        )
+        assert await session.scalar(select(func.count()).select_from(ResourceRow)) == 1
+        assert await session.scalar(select(func.count()).select_from(ResourceWebSnapshotRow)) == 1
+        assert await session.scalar(select(func.count()).select_from(ResourceProjectRow)) == 0
+
+
+@pytest.mark.asyncio
+async def test_quota_wait_crossing_candidate_expiry_rechecks_after_lock(
+    migrated_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sqlalchemy import update
+
+    from app.models.web_import import WebPreviewQuotaRow
+
+    monkeypatch.setattr(web_import, "MAX_PENDING_PREVIEWS", 1)
+    monkeypatch.setattr(web_import, "_LOCK_RETRIES", 10)
+    database = create_database(migrated_database_url)
+    try:
+        with public_web_dns(monkeypatch):
+            old = await _preview_candidate(database)
+        async with database.session_factory() as session:
+            await session.execute(
+                update(WebImportCandidateRow)
+                .where(WebImportCandidateRow.id == old.id)
+                .values(expires_at=utc_now() + timedelta(seconds=0.5))
+            )
+            await session.commit()
+
+        holder = database.session_factory()
+        holder_session = await holder.__aenter__()
+        try:
+            await holder_session.execute(
+                update(WebPreviewQuotaRow)
+                .where(WebPreviewQuotaRow.user_id == "user-a")
+                .values(touched_at=utc_now())
+            )
+
+            async def preview() -> object:
+                async with database.session_factory() as session:
+                    try:
+                        return await WebImportService(
+                            session,
+                            connection_factory=make_connection(),  # type: ignore[arg-type]
+                        ).preview("user-a", "https://example.org/article")
+                    except Exception as error:
+                        return error
+
+            with public_web_dns(monkeypatch):
+                task = asyncio.create_task(preview())
+                await asyncio.sleep(0.7)
+                assert not task.done()
+                await holder_session.commit()
+                result = await asyncio.wait_for(task, timeout=10)
+        finally:
+            await holder.__aexit__(None, None, None)
+
+        assert isinstance(result, WebPreview), (
+            f"new preview rejected after expiry: {getattr(result, 'code', result)}"
+        )
+        assert result.id != old.id
+        assert result.expires_at > utc_now()
+        async with database.session_factory() as session:
+            old_row = await session.scalar(
+                select(WebImportCandidateRow).where(WebImportCandidateRow.id == old.id)
+            )
+            assert old_row is not None
+            assert ensure_utc(old_row.expires_at) < utc_now()
+    finally:
+        await database.dispose()

@@ -309,7 +309,43 @@ class WebImportService:
             raise ApiError("预览已过期，请重新获取", code="web_preview_expired", status_code=410)
 
         if row.project_id is not None:
-            await self._lock_project(user_id, row.project_id)
+            try:
+                await self._lock_project(user_id, row.project_id)
+            except ResourceNotFound:
+                # The project may have been deleted after another connection
+                # confirmed this candidate. Re-read the candidate before
+                # deciding: a confirmed candidate must still replay its
+                # surviving resource instead of reporting the deleted project.
+                await self._session.rollback()
+                refreshed = await self._session.scalar(
+                    select(WebImportCandidateRow)
+                    .where(
+                        WebImportCandidateRow.id == candidate_id,
+                        WebImportCandidateRow.user_id == user_id,
+                    )
+                    .execution_options(populate_existing=True)
+                )
+                if refreshed is None:
+                    raise ResourceNotFound(
+                        "预览不存在", code="web_preview_not_found", status_code=404
+                    ) from None
+                if refreshed.status == "confirmed":
+                    return await self._replay_confirmed(user_id, refreshed)
+                if refreshed.status == "cancelled":
+                    raise ApiError(
+                        "预览已取消", code="web_preview_cancelled", status_code=410
+                    ) from None
+                if ensure_utc(refreshed.expires_at) <= utc_now():
+                    raise ApiError(
+                        "预览已过期，请重新获取",
+                        code="web_preview_expired",
+                        status_code=410,
+                    ) from None
+                raise ResourceNotFound(
+                    "学习项目不存在",
+                    code="web_preview_project_unavailable",
+                    status_code=404,
+                ) from None
 
         new_resource_id = str(uuid.uuid4())
         claim_now = utc_now()
@@ -466,14 +502,18 @@ class WebImportService:
             .where(WebPreviewQuotaRow.user_id == user_id)
             .values(touched_at=now)
         )
-        await self._cleanup(user_id, now)
+        # The quota UPDATE may have waited for another transaction. Re-read the
+        # clock after the lock is held so expired candidates are not counted
+        # against capacity and the new candidate gets a fresh lifetime.
+        locked_at = utc_now()
+        await self._cleanup(user_id, locked_at)
         pending = await self._session.scalar(
             select(func.count())
             .select_from(WebImportCandidateRow)
             .where(
                 WebImportCandidateRow.user_id == user_id,
                 WebImportCandidateRow.status == "pending",
-                WebImportCandidateRow.expires_at > now,
+                WebImportCandidateRow.expires_at > locked_at,
             )
         )
         if int(pending or 0) >= MAX_PENDING_PREVIEWS:
@@ -500,8 +540,8 @@ class WebImportService:
             coverage=document.coverage.as_dict(),
             status="pending",
             fetched_at=document.fetched_at,
-            expires_at=now + PREVIEW_TTL,
-            created_at=now,
+            expires_at=locked_at + PREVIEW_TTL,
+            created_at=locked_at,
         )
         self._session.add(row)
         await self._session.commit()
