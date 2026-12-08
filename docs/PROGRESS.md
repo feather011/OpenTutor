@@ -11,7 +11,7 @@
 | 前端静态检查 | `npm run lint` / `npm run typecheck` | 通过 |
 | 前端构建 | `npm run build` | 通过 |
 | 前端测试 | `node scripts/run-tests.mjs run --maxWorkers=2` | 65 files / 1040 tests passed |
-| 规格 | `openspec validate --all --strict` | 39 passed（37 个主规格 + 2 个已取消的进行中变更） |
+| 规格 | `openspec validate --all --strict` | 40 passed（37 个主规格 + 3 个进行中变更：2 个已取消 Lab + `mentor-teaching-approaches` 仅设计、未实现） |
 | E2E | Playwright：网页快照 3 项（repeat 6）、导师/建议 19 项、既有沉浸阅读 9 项 | 2026-12-08 网页快照 3 passed（本轮复跑）；网页快照 repeat 6/6、导师 19 passed、阅读 9 passed 为 2026-12-07 记录；隔离数据库、Fake Runtime、受控网页传输 |
 | PostgreSQL | 真实 PG：执行视图并发读取、apply、来源竞争定向套件（2026-12-06）；网页导入重复确认、项目删除重放与 quota 跨 TTL 定向（2026-12-08） | 2026-12-06 套件 23 passed、1 skipped（本轮未重跑）；2026-12-08 网页导入定向 2 passed（PostgreSQL 18，独立库，`pg_blocking_pids` 证实等待）；不是 PG 全量 |
 
