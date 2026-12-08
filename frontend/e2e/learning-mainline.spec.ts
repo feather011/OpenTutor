@@ -142,6 +142,19 @@ test('桌面主线：阅读 → 提问 → 引用 → 练两题 → 加入复习
 	await expect(due).toBeVisible();
 	await due.getByRole('link', { name: '开始复练' }).click();
 	await expect(page).toHaveURL(/\/question-bank\//);
+
+	// 实际提交复练：结果落库，刷新后仍保留；今天的复习条目完成。
+	await page.getByRole('radio').first().check();
+	await page.getByTestId('practice-submit').click();
+	await expect(page.getByTestId('practice-attempt')).toHaveCount(1);
+	const attemptText = await page.getByTestId('practice-attempt').first().textContent();
+	await page.reload();
+	await expect(page.getByTestId('practice-attempt')).toHaveCount(1);
+	expect(await page.getByTestId('practice-attempt').first().textContent()).toBe(attemptText);
+	await page.goto('/');
+	await expect(page.getByTestId('home-review-item')).toHaveCount(0);
+	await page.reload();
+	await expect(page.getByTestId('home-review-item')).toHaveCount(0);
 });
 
 test('手机主线：菜单 → 阅读 → 提问 → 引用 → 练两题', async ({ page }) => {
