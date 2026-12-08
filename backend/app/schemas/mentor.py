@@ -182,6 +182,8 @@ class MentorMessageResponse(Schema):
     citations: list[MentorCitationResponse] = Field(default_factory=list)
     #: User turn: which material the question was answered from.
     answer_scope: Literal["general", "project", "selected"] | None = None
+    #: User turn: the teaching approach requested for this turn; null before this field existed.
+    teaching_approach: Literal["auto", "direct", "hint", "guided"] | None = None
     #: User turn: selected resource ids recorded when the question was sent.
     answer_resource_ids: list[str] = Field(default_factory=list)
     #: User turn: focused reading paragraph, when this was a selection question.
@@ -214,6 +216,8 @@ class MentorMessageCreateRequest(Schema):
     client_message_id: str | None = Field(default=None, max_length=100)
     #: general | project | selected. The server resolves account and project.
     answer_scope: Literal["general", "project", "selected"] = "general"
+    #: auto | direct | hint | guided. Per message; the server records the request.
+    teaching_approach: Literal["auto", "direct", "hint", "guided"] = "auto"
     #: IANA timezone for local-date suggestions; server derives the date.
     client_timezone: str | None = Field(default=None, max_length=100)
     #: Reading selection: server re-reads this paragraph and uses only it as evidence.

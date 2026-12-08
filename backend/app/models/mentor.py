@@ -95,6 +95,9 @@ class MentorMessageRow(Base):
     citations: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
     #: User turn: general | project | selected. Retry repeats this scope.
     answer_scope: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    #: User turn: auto | direct | hint | guided. NULL for messages before this
+    #: field existed; retry keeps the recorded request or the pre-change behavior.
+    teaching_mode: Mapped[str | None] = mapped_column(String(20), nullable=True)
     #: User turn: resource ids in force for selected scope (snapshot at send).
     answer_resource_ids: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     #: User turn: the focused paragraph for a reading selection question/retry.

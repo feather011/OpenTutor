@@ -115,6 +115,7 @@ def _message(value: MentorMessage) -> MentorMessageResponse:
             for citation in value.citations
         ],
         answer_scope=value.answer_scope,
+        teaching_approach=value.teaching_mode,
         answer_resource_ids=list(value.answer_resource_ids),
         answer_focus_resource_id=value.answer_focus_resource_id,
         answer_focus_paragraph_id=value.answer_focus_paragraph_id,
@@ -352,6 +353,7 @@ def create_mentor_router(identity_resolver: IdentityResolver) -> APIRouter:
             payload.content,
             client_message_id=payload.client_message_id,
             answer_scope=payload.answer_scope,
+            teaching_approach=payload.teaching_approach,
             focus_resource_id=payload.focus.resource_id if payload.focus else None,
             focus_paragraph_id=payload.focus.paragraph_id if payload.focus else None,
             client_timezone=payload.client_timezone,

@@ -55,5 +55,7 @@ class MentorTurnRequest:
     selected_resource_ids: tuple[str, ...] = ()
     #: general | project | selected. Resource modes answer from `evidence` only.
     answer_scope: str = "general"
+    #: auto | direct | hint | guided; None for pre-change turns with no request.
+    teaching_mode: str | None = None
     evidence: tuple[dict[str, Any], ...] = ()
     retrieval: dict[str, Any] | None = None

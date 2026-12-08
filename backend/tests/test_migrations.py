@@ -44,7 +44,7 @@ def test_migration_history_starts_from_the_baseline(
     """迁移历史从基线开始，业务表由后续版本新增。"""
     script = ScriptDirectory.from_config(make_alembic_config("sqlite+aiosqlite:///:memory:"))
     assert script.get_base() == "0001_baseline"
-    assert script.get_heads() == ["0035_web_import"]
+    assert script.get_heads() == ["0036_mentor_teaching_mode"]
 
 
 def test_upgrade_head_creates_the_opentutor_version_table(
@@ -57,7 +57,7 @@ def test_upgrade_head_creates_the_opentutor_version_table(
     assert VERSION_TABLE in tables
     # 不使用 Alembic 的默认版本表名，避免与 AgentScope Storage 混淆。
     assert "alembic_version" not in tables
-    assert _version_rows(path) == ["0035_web_import"]
+    assert _version_rows(path) == ["0036_mentor_teaching_mode"]
 
 
 def test_downgrade_base_returns_to_the_empty_state(
@@ -80,7 +80,7 @@ def test_migrations_are_repeatable(
 
     command.upgrade(config, "head")
     first = _version_rows(path)
-    assert first == ["0035_web_import"]
+    assert first == ["0036_mentor_teaching_mode"]
 
     command.upgrade(config, "head")
     assert _version_rows(path) == first
@@ -655,7 +655,8 @@ def test_downgrade_refuses_while_quick_practice_drafts_exist(
         )
         connection.commit()
 
-    # 0034–0026 can roll back, but 0025 refuses while quick-practice drafts exist.
+    # 0036–0026 can roll back, but 0025 refuses while quick-practice drafts exist.
+    command.downgrade(config, "-1")
     command.downgrade(config, "-1")
     command.downgrade(config, "-1")
     command.downgrade(config, "-1")
@@ -801,6 +802,13 @@ def test_downgrading_the_new_migrations_in_order(
     config = make_alembic_config(_database_url(path))
     command.upgrade(config, "head")
 
+    # 0036 -> 0035: drop the teaching-mode column.
+    command.downgrade(config, "-1")
+    with sqlite3.connect(path) as connection:
+        message_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(mentor_messages)")
+        }
+    assert "teaching_mode" not in message_columns
     # 0035 -> 0034: drop web import tables.
     command.downgrade(config, "-1")
     tables = _tables(path)
@@ -1487,3 +1495,74 @@ def test_web_import_downgrade_allows_no_data(
 
     assert _version_rows(path) == ["0034_mentor_suggestions"]
     assert "web_import_candidates" not in _tables(path)
+
+
+def test_mentor_messages_has_the_teaching_mode_column(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    path = tmp_path / "mentor-teaching-column.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+
+    with sqlite3.connect(path) as connection:
+        columns = {
+            row[1]: row[3]
+            for row in connection.execute("PRAGMA table_info(mentor_messages)").fetchall()
+        }
+
+    assert "teaching_mode" in columns
+    assert columns["teaching_mode"] == 0  # nullable
+
+
+def test_downgrade_refuses_while_teaching_mode_requests_exist(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    path = tmp_path / "mentor-teaching-downgrade.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO mentor_messages "
+            "(id, session_id, user_id, role, content, status, teaching_mode, created_at) "
+            "VALUES ('m-1', 's-1', 'u-1', 'user', '你好', 'complete', 'hint', '2026-12-01')"
+        )
+        connection.commit()
+
+    with pytest.raises(RuntimeError):
+        command.downgrade(config, "-1")
+
+    assert _version_rows(path) == ["0036_mentor_teaching_mode"]
+    with sqlite3.connect(path) as connection:
+        assert (
+            connection.execute(
+                "SELECT teaching_mode FROM mentor_messages WHERE id = 'm-1'"
+            ).fetchone()[0]
+            == "hint"
+        )
+
+
+def test_downgrade_removes_teaching_mode_when_no_request_exists(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    path = tmp_path / "mentor-teaching-downgrade-clean.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO mentor_messages "
+            "(id, session_id, user_id, role, content, status, created_at) "
+            "VALUES ('m-1', 's-1', 'u-1', 'user', '你好', 'complete', '2026-12-01')"
+        )
+        connection.commit()
+
+    command.downgrade(config, "-1")
+
+    assert _version_rows(path) == ["0035_web_import"]
+    with sqlite3.connect(path) as connection:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(mentor_messages)")}
+    assert "teaching_mode" not in columns
+
+    command.upgrade(config, "head")
+    with sqlite3.connect(path) as connection:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(mentor_messages)")}
+    assert "teaching_mode" in columns

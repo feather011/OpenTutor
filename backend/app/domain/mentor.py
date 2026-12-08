@@ -79,6 +79,7 @@ _CONFIRM_WAIT_SECONDS = 15.0
 _CONFIRM_POLL_SECONDS = 0.2
 #: How a mentor turn answers: plain chat, whole project material, or the session selection.
 _ANSWER_SCOPES = {"general", "project", "selected"}
+_TEACHING_APPROACHES = {"auto", "direct", "hint", "guided"}
 #: Reading-page quick practice accepts text notes first; PDFs keep reading only.
 _QUICK_PRACTICE_SUFFIXES = (".txt", ".md", ".markdown")
 
@@ -212,6 +213,30 @@ def _suggestion_context(block: dict[str, Any] | None) -> str:
         + _suggestion_text(block)
         + "\n请只解释或引导用户查看建议块，不要另列候选，也不要声称已执行任何操作。"
     )
+
+
+_TEACHING_TEXT = {
+    "auto": (
+        "本轮教学方式：自动。请根据问题与已有上下文，自行选择直接解释、先给提示或"
+        "引导思考；不要声称已识别学习者的掌握状态。"
+    ),
+    "direct": "本轮教学方式：直接解释。请直接、完整地解释问题。",
+    "hint": (
+        "本轮教学方式：先给提示。请先给一个可行动的提示或关键切入点，尽量不直接给出"
+        "最终答案；学习者要求完整答案时再展开。"
+    ),
+    "guided": (
+        "本轮教学方式：引导思考。请用问题或步骤引导学习者自己得出答案，避免一次性给出结论。"
+    ),
+}
+
+
+def _teaching_context(mode: str | None) -> str:
+    """Guidance for one turn; None means a pre-change turn with no request."""
+    text = _TEACHING_TEXT.get(mode or "")
+    if not text:
+        return ""
+    return "\n\n" + text
 
 
 def _evidence_payload(outcome: SearchOutcome | None) -> tuple[dict[str, Any], ...]:
@@ -396,6 +421,7 @@ class MentorMessage:
     completed_at: datetime | None
     citations: tuple[dict[str, Any], ...] = ()
     answer_scope: str | None = None
+    teaching_mode: str | None = None
     answer_resource_ids: tuple[str, ...] = ()
     answer_focus_resource_id: str | None = None
     answer_focus_paragraph_id: str | None = None
@@ -445,6 +471,7 @@ class MentorRunHandle:
     flushed_chars: int = 0
     suggestions: dict[str, Any] | None = None
     suggestion_only: bool = False
+    teaching_mode: str | None = None
 
 
 class MentorRunRegistry:
@@ -690,6 +717,7 @@ class MentorService:
         *,
         client_message_id: str | None = None,
         answer_scope: str = "general",
+        teaching_approach: str = "auto",
         focus_resource_id: str | None = None,
         focus_paragraph_id: str | None = None,
         client_timezone: str | None = None,
@@ -701,6 +729,8 @@ class MentorService:
             raise InvalidInput(f"消息不能超过 {self._settings.mentor_max_message_chars} 个字符")
         if answer_scope not in _ANSWER_SCOPES:
             raise InvalidInput("回答范围不合法")
+        if teaching_approach not in _TEACHING_APPROACHES:
+            raise InvalidInput("教学方式不合法")
         if (focus_resource_id is None) != (focus_paragraph_id is None):
             raise InvalidInput("选段提问缺少资料或段落标识")
         if focus_resource_id is not None and answer_scope != "selected":
@@ -821,6 +851,7 @@ class MentorService:
                     status="complete",
                     client_message_id=client_message_id,
                     answer_scope=answer_scope,
+                    teaching_mode=teaching_approach,
                     answer_resource_ids=selected_snapshot,
                     answer_focus_resource_id=focus_resource_id,
                     answer_focus_paragraph_id=focus_paragraph_id,
@@ -876,6 +907,7 @@ class MentorService:
                 last_flush_at=asyncio.get_running_loop().time(),
                 suggestions=suggestion_block,
                 suggestion_only=suggestion_only,
+                teaching_mode=teaching_approach,
             )
             try:
                 tools = (
@@ -911,13 +943,15 @@ class MentorService:
                     context.prompt
                     if suggestion_only
                     else context.prompt + _suggestion_context(suggestion_block)
-                ),
+                )
+                + _teaching_context(teaching_approach),
                 credential=credential.credential,
                 model=credential.model,
                 parameters=credential.parameters,
                 tools=tools,
                 selected_resource_ids=tuple(row.selected_resource_ids or ()),
                 answer_scope=answer_scope,
+                teaching_mode=teaching_approach,
                 evidence=(focus_evidence,)
                 if focus_evidence is not None
                 else _evidence_payload(outcome),
@@ -1005,6 +1039,9 @@ class MentorService:
                 # not whatever the composer shows now. Stored IDs are rechecked
                 # against current project links inside the search.
                 scope = user_message.answer_scope or "general"
+                teaching_mode = user_message.teaching_mode
+                if teaching_mode is not None and teaching_mode not in _TEACHING_APPROACHES:
+                    raise InvalidInput("重试消息的教学方式不合法")
                 snapshot = (
                     tuple(user_message.answer_resource_ids or ()) if scope == "selected" else None
                 )
@@ -1127,6 +1164,7 @@ class MentorService:
                 last_flush_at=asyncio.get_running_loop().time(),
                 suggestions=suggestion_block,
                 suggestion_only=suggestion_only,
+                teaching_mode=teaching_mode,
             )
             try:
                 tools = (
@@ -1162,13 +1200,15 @@ class MentorService:
                     context.prompt
                     if suggestion_only
                     else context.prompt + _suggestion_context(suggestion_block)
-                ),
+                )
+                + _teaching_context(teaching_mode),
                 credential=credential.credential,
                 model=credential.model,
                 parameters=credential.parameters,
                 tools=tools,
                 selected_resource_ids=tuple(row.selected_resource_ids or ()),
                 answer_scope=scope,
+                teaching_mode=teaching_mode,
                 evidence=(focus_evidence,)
                 if focus_evidence is not None
                 else _evidence_payload(outcome),
@@ -1905,6 +1945,7 @@ class MentorService:
                         "userMessageId": handle.user_message_id,
                         "messageId": handle.assistant_id,
                         "createdAt": utc_now().isoformat(),
+                        "teachingApproach": handle.teaching_mode,
                     },
                 )
             )
@@ -2475,6 +2516,7 @@ class MentorService:
             tool_calls=tuple(row.tool_calls or ()),
             citations=tuple(row.citations or ()),
             answer_scope=row.answer_scope,
+            teaching_mode=row.teaching_mode,
             answer_resource_ids=tuple(row.answer_resource_ids or ()),
             answer_focus_resource_id=row.answer_focus_resource_id,
             answer_focus_paragraph_id=row.answer_focus_paragraph_id,
