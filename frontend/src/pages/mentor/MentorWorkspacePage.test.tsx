@@ -307,6 +307,8 @@ describe('会话与消息', () => {
 			'解释特征值',
 			expect.any(String),
 			'project',
+			undefined,
+			'auto',
 		);
 	});
 
@@ -324,6 +326,8 @@ describe('会话与消息', () => {
 			'特征值可以小于零吗？',
 			expect.any(String),
 			'project',
+			undefined,
+			'auto',
 		);
 	});
 
@@ -343,7 +347,81 @@ describe('会话与消息', () => {
 			'讲讲资料',
 			expect.any(String),
 			'selected',
+			undefined,
+			'auto',
 		);
+	});
+
+	it('教学方式默认自动，选择后随发送请求携带并显示请求标签', () => {
+		mocks.stream.send.mockResolvedValue(undefined);
+		renderPage();
+
+		const select = screen.getByLabelText('教学方式') as HTMLSelectElement;
+		expect(select.value).toBe('auto');
+		fireEvent.change(select, { target: { value: 'hint' } });
+		fireEvent.change(screen.getByLabelText('导师消息'), { target: { value: '先提示我' } });
+		fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+		expect(mocks.stream.send).toHaveBeenCalledWith(
+			'先提示我',
+			expect.any(String),
+			'project',
+			undefined,
+			'hint',
+		);
+		expect(screen.getByText('请求：先给提示')).toBeTruthy();
+	});
+
+	it('新会话首条消息使用点击瞬间的教学方式', async () => {
+		let resolveCreate: ((value: { id: string }) => void) | undefined;
+		mocks.createSession.mutateAsync.mockImplementation(
+			() =>
+				new Promise<{ id: string }>((resolve) => {
+					resolveCreate = resolve;
+				}),
+		);
+		mocks.stream.send.mockResolvedValue(undefined);
+		mocks.session = { ...mocks.session, data: undefined };
+		renderPage('/mentor?project=p-1');
+
+		fireEvent.change(screen.getByLabelText('教学方式'), { target: { value: 'hint' } });
+		fireEvent.change(screen.getByLabelText('导师消息'), { target: { value: '新会话提问' } });
+		fireEvent.click(screen.getByRole('button', { name: '发送' }));
+		fireEvent.change(screen.getByLabelText('教学方式'), { target: { value: 'guided' } });
+
+		await act(async () => {
+			resolveCreate?.({ id: 's-9' });
+		});
+		await waitFor(() =>
+			expect(mocks.stream.send).toHaveBeenCalledWith(
+				'新会话提问',
+				expect.any(String),
+				'project',
+				undefined,
+				'hint',
+			),
+		);
+	});
+
+	it('服务端未报告教学方式时提示未确认', () => {
+		mocks.stream.send.mockResolvedValue(undefined);
+		renderPage();
+
+		fireEvent.change(screen.getByLabelText('导师消息'), { target: { value: '你好' } });
+		fireEvent.click(screen.getByRole('button', { name: '发送' }));
+		act(() => {
+			mocks.stream.handler?.({
+				type: 'message_start',
+				sessionId: 's-1',
+				userMessageId: 'm-1',
+				messageId: 'm-2',
+				createdAt: '2026-11-20T00:00:00.000Z',
+				teachingApproach: null,
+				teachingApproachReported: false,
+			});
+		});
+
+		expect(screen.getByTestId('mentor-teaching-notice').textContent).toContain('未确认');
 	});
 
 	it('没有选中资料时「生成练习」不可用，选中后可以打开对话框', async () => {
@@ -354,6 +432,9 @@ describe('会话与消息', () => {
 		renderPage();
 		const disabled = screen.getByTestId('generate-exercise') as HTMLButtonElement;
 		expect(disabled.disabled).toBe(true);
+		expect(screen.getByTestId('exercise-unavailable-hint').textContent).toContain(
+			'选择至少一份资料',
+		);
 
 		mocks.session = {
 			...mocks.session,
@@ -363,6 +444,7 @@ describe('会话与消息', () => {
 		renderPage();
 		const enabled = screen.getByTestId('generate-exercise') as HTMLButtonElement;
 		expect(enabled.disabled).toBe(false);
+		expect(screen.queryByTestId('exercise-unavailable-hint')).toBeNull();
 		fireEvent.click(enabled);
 		expect(await screen.findByRole('button', { name: /开始生成/ })).toBeTruthy();
 	});

@@ -2,6 +2,7 @@ import { RefreshCwIcon } from 'lucide-react';
 
 import { Markdown } from '@/components/markdown';
 import { MentorActivity } from '@/components/mentor/MentorActivity';
+import { teachingRequestLabel } from '@/components/mentor/teaching-approach';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { MentorCitation, MentorMessage, MentorSuggestionBlock } from '@/domain/learning';
@@ -72,6 +73,7 @@ export function MentorMessageItem({
 	onUseSelected?: () => void;
 	onRetry?: (messageId: string) => void;
 }) {
+	const requestLabel = message.role === 'user' ? teachingRequestLabel(message.teachingApproach) : null;
 	return (
 		<div
 			className={`flex min-w-0 flex-col gap-3 rounded-2xl border px-4 py-4 md:px-6 md:py-5 ${
@@ -86,6 +88,11 @@ export function MentorMessageItem({
 				{message.answerScope && message.answerScope !== 'general' ? (
 					<Badge variant="outline">
 						{message.answerScope === 'project' ? '项目资料' : '已选资料'}
+					</Badge>
+				) : null}
+				{requestLabel ? (
+					<Badge variant="outline" data-testid="mentor-teaching-request">
+						{requestLabel}
 					</Badge>
 				) : null}
 				{messageBadge(message.status)}

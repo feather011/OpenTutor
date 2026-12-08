@@ -4,9 +4,15 @@ import { Link } from 'react-router-dom';
 
 import { describeApiError } from '@/api/domain/learning';
 import { MentorMessageItem } from '@/components/mentor/MentorMessageItem';
+import { TEACHING_APPROACH_OPTIONS } from '@/components/mentor/teaching-approach';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import type { MentorCitation, MentorMessage, MentorStreamEvent } from '@/domain/learning';
+import type {
+	MentorCitation,
+	MentorMessage,
+	MentorStreamEvent,
+	MentorTeachingApproach,
+} from '@/domain/learning';
 import { useMentorMessages, useMentorSession, useMentorStream } from '@/hooks/use-learning-data';
 
 /**
@@ -46,6 +52,8 @@ export function ReadingMentorPanel({
 	const session = useMentorSession(sessionId);
 	const messagesQuery = useMentorMessages(sessionId);
 	const [draft, setDraft] = useState('');
+	const [teachingApproach, setTeachingApproach] = useState<MentorTeachingApproach>('auto');
+	const [teachingNotice, setTeachingNotice] = useState<string | null>(null);
 	const [localUser, setLocalUser] = useState<MentorMessage | null>(null);
 	const [transient, setTransient] = useState<MentorMessage | null>(null);
 	const [error, setError] = useState<string | null>(null);
@@ -53,6 +61,11 @@ export function ReadingMentorPanel({
 	const handleEvent = useCallback((event: MentorStreamEvent) => {
 		setError(null);
 		if (event.type === 'message_start') {
+			setTeachingNotice(
+				event.teachingApproachReported
+					? null
+					: '服务端未确认教学方式，可能仍按默认方式回答。',
+			);
 			setLocalUser((current) =>
 				current && current.id.startsWith('local-')
 					? { ...current, id: event.userMessageId }
@@ -165,8 +178,10 @@ export function ReadingMentorPanel({
 
 	const send = async () => {
 		const content = draft.trim();
+		const approach = teachingApproach;
 		if (!content || !sessionId || stream.running || !canChat) return;
 		setError(null);
+		setTeachingNotice(null);
 		const now = new Date().toISOString();
 		setLocalUser({
 			id: `local-${Date.now()}`,
@@ -176,6 +191,7 @@ export function ReadingMentorPanel({
 			toolCalls: [],
 			citations: [],
 			answerScope: focus ? 'selected' : 'general',
+			teachingApproach: approach,
 			answerFocusResourceId: focus?.resourceId,
 			answerFocusParagraphId: focus?.paragraphId,
 			createdAt: now,
@@ -191,7 +207,13 @@ export function ReadingMentorPanel({
 				typeof crypto !== 'undefined' && 'randomUUID' in crypto
 					? crypto.randomUUID()
 					: String(Date.now());
-			await stream.send(content, clientMessageId, focus ? 'selected' : 'general', focus);
+			await stream.send(
+				content,
+				clientMessageId,
+				focus ? 'selected' : 'general',
+				focus,
+				approach,
+			);
 			sent = true;
 		} catch (cause) {
 			setError(describeApiError(cause) ?? '发送失败，请重试。');
@@ -286,6 +308,34 @@ export function ReadingMentorPanel({
 						</blockquote>
 					) : null}
 				</div>
+			) : null}
+			<div className="flex flex-wrap items-center gap-2">
+				<span className="text-xs font-medium text-text-secondary">教学方式</span>
+				<select
+					aria-label="教学方式"
+					data-testid="reading-teaching-approach"
+					title="影响之后发送的消息"
+					className="h-8 rounded-md border bg-background px-2 text-xs"
+					value={teachingApproach}
+					onChange={(event) =>
+						setTeachingApproach(event.target.value as MentorTeachingApproach)
+					}
+				>
+					{TEACHING_APPROACH_OPTIONS.map((option) => (
+						<option key={option.value} value={option.value}>
+							{option.label}
+						</option>
+					))}
+				</select>
+			</div>
+			{teachingNotice ? (
+				<p
+					role="status"
+					data-testid="reading-teaching-notice"
+					className="text-xs text-amber-700 dark:text-amber-400"
+				>
+					{teachingNotice}
+				</p>
 			) : null}
 			<Textarea
 				data-testid={composerTestId}

@@ -101,6 +101,27 @@ describe('MentorMessageItem', () => {
 		expect(learner.querySelector('p')?.className).toContain('[overflow-wrap:anywhere]');
 	});
 
+	it('labels a recorded hint or guided request without claiming compliance', () => {
+		renderItem(userMessage({ teachingApproach: 'hint' }));
+		expect(screen.getByTestId('mentor-teaching-request').textContent).toBe('请求：先给提示');
+		cleanup();
+
+		renderItem(userMessage({ teachingApproach: 'guided' }));
+		expect(screen.getByTestId('mentor-teaching-request').textContent).toBe('请求：引导思考');
+		cleanup();
+
+		renderItem(userMessage({ teachingApproach: 'auto' }));
+		expect(screen.queryByTestId('mentor-teaching-request')).toBeNull();
+		cleanup();
+
+		renderItem(userMessage());
+		expect(screen.queryByTestId('mentor-teaching-request')).toBeNull();
+		cleanup();
+
+		renderItem(assistantMessage({ teachingApproach: 'hint' }));
+		expect(screen.queryByTestId('mentor-teaching-request')).toBeNull();
+	});
+
 	it('hides an empty activity module for ordinary chat', () => {
 		renderItem(assistantMessage(), userMessage({ answerScope: 'general' }));
 		expect(screen.queryByTestId('mentor-activity')).toBeNull();

@@ -9,13 +9,19 @@ import { PageContainer } from '@/components/layout/PageContainer';
 import { MentorExerciseDialog } from '@/components/mentor/MentorExerciseDialog';
 import { MentorMessageItem } from '@/components/mentor/MentorMessageItem';
 import { MentorSourcesPanel } from '@/components/mentor/MentorSourcesPanel';
+import { TEACHING_APPROACH_OPTIONS } from '@/components/mentor/teaching-approach';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Textarea } from '@/components/ui/textarea';
-import type { MentorAnswerScope, MentorMessage, MentorStreamEvent } from '@/domain/learning';
+import type {
+	MentorAnswerScope,
+	MentorMessage,
+	MentorStreamEvent,
+	MentorTeachingApproach,
+} from '@/domain/learning';
 import {
 	useActivateMentorCredential,
 	useCreateMentorSession,
@@ -114,6 +120,8 @@ export function MentorWorkspacePage() {
 	const [newProjectId, setNewProjectId] = useState(projectFilter ?? '');
 	const scopeParam = searchParams.get('scope');
 	const [answerScope, setAnswerScope] = useState<MentorAnswerScope>(() => readScope(scopeParam));
+	const [teachingApproach, setTeachingApproach] = useState<MentorTeachingApproach>('auto');
+	const [teachingNotice, setTeachingNotice] = useState<string | null>(null);
 	const [exerciseOpen, setExerciseOpen] = useState(false);
 	const [transient, setTransient] = useState<{
 		sessionId: string;
@@ -146,6 +154,11 @@ export function MentorWorkspacePage() {
 			if (!sessionId) return;
 			setStreamError(null);
 			if (event.type === 'message_start') {
+				setTeachingNotice(
+					event.teachingApproachReported
+						? null
+						: '服务端未确认教学方式，可能仍按默认方式回答。',
+				);
 				// 后端已落库用户消息：把本地乐观行改用真实 id，避免随后出现重复气泡。
 				if (event.userMessageId) {
 					setLocalUser((current) =>
@@ -467,6 +480,7 @@ export function MentorWorkspacePage() {
 		sessionId: string;
 		content: string;
 		answerScope: MentorAnswerScope;
+		teachingApproach: MentorTeachingApproach;
 		clientMessageId: string;
 	} | null>(null);
 
@@ -485,12 +499,19 @@ export function MentorWorkspacePage() {
 				toolCalls: [],
 				citations: [],
 				answerScope: pending.answerScope,
+				teachingApproach: pending.teachingApproach,
 				createdAt: now,
 				completedAt: now,
 			},
 		});
 		void stream
-			.send(pending.content, pending.clientMessageId, pending.answerScope)
+			.send(
+				pending.content,
+				pending.clientMessageId,
+				pending.answerScope,
+				undefined,
+				pending.teachingApproach,
+			)
 			.catch((cause) => {
 				setStreamError(messageOf(cause, '发送失败，请重试。'));
 				setLocalUser(null);
@@ -501,6 +522,7 @@ export function MentorWorkspacePage() {
 
 	const send = async () => {
 		const content = draft.trim();
+		const approach = teachingApproach;
 		if (!content || stream.running) return;
 		if (!scopeReady) {
 			setStreamError('还没有选择资料：请先在「本轮资料」中选择，或改用「项目资料」。');
@@ -512,6 +534,7 @@ export function MentorWorkspacePage() {
 				return;
 			}
 			setStreamError(null);
+			setTeachingNotice(null);
 			setDraft('');
 			try {
 				const created = await createSession.mutateAsync({ projectId: selectedProject });
@@ -520,6 +543,7 @@ export function MentorWorkspacePage() {
 					sessionId: created.id,
 					content,
 					answerScope,
+					teachingApproach: approach,
 					clientMessageId,
 				};
 				chooseSession(created.id);
@@ -530,6 +554,7 @@ export function MentorWorkspacePage() {
 			return;
 		}
 		setStreamError(null);
+		setTeachingNotice(null);
 		stickToBottomRef.current = true;
 		const now = new Date().toISOString();
 		setLocalUser({
@@ -542,6 +567,7 @@ export function MentorWorkspacePage() {
 				toolCalls: [],
 				citations: [],
 				answerScope,
+				teachingApproach: approach,
 				createdAt: now,
 				completedAt: now,
 			},
@@ -551,7 +577,7 @@ export function MentorWorkspacePage() {
 		let sent = false;
 		try {
 			const clientMessageId = newClientMessageId();
-			await stream.send(content, clientMessageId, answerScope);
+			await stream.send(content, clientMessageId, answerScope, undefined, approach);
 			sent = true;
 		} catch (cause) {
 			setStreamError(messageOf(cause, '发送失败，请重试。'));
@@ -775,6 +801,25 @@ export function MentorWorkspacePage() {
 										<option value="selected">只搜索已选资料</option>
 									</select>
 								</div>
+								<div className="flex min-w-0 flex-wrap items-center gap-2">
+									<span className="text-xs font-medium text-text-secondary">教学方式</span>
+									<select
+										aria-label="教学方式"
+										data-testid="mentor-teaching-approach"
+										title="影响之后发送的消息"
+										className="h-9 rounded-lg border bg-background px-3 text-sm"
+										value={teachingApproach}
+										onChange={(event) =>
+											setTeachingApproach(event.target.value as MentorTeachingApproach)
+										}
+									>
+										{TEACHING_APPROACH_OPTIONS.map((option) => (
+											<option key={option.value} value={option.value}>
+												{option.label}
+											</option>
+										))}
+									</select>
+								</div>
 								<div className="flex items-center gap-2">
 									<Popover>
 										<PopoverTrigger asChild>
@@ -845,6 +890,15 @@ export function MentorWorkspacePage() {
 									<span className="min-w-0 text-text-tertiary">只搜索「本轮资料」中仍属于本项目的可读内容。</span>
 								) : null}
 							</div>
+							{teachingNotice ? (
+								<p
+									role="status"
+									data-testid="mentor-teaching-notice"
+									className="text-xs text-amber-700 dark:text-amber-400"
+								>
+									{teachingNotice}
+								</p>
+							) : null}
 							{session.data && !archived ? (
 								<MentorSourcesPanel
 									sessionId={session.data.id}
@@ -868,23 +922,33 @@ export function MentorWorkspacePage() {
 								className="min-h-20 rounded-xl border-border/80 bg-background px-4 py-3 text-sm shadow-none focus-visible:ring-1"
 							/>
 							<div className="flex items-center justify-between gap-2">
-								<div className="flex gap-2">
-									<Button
-										variant="outline"
-										size="sm"
-										data-testid="generate-exercise"
-										title={
-											selectedResourceIds.length === 0
-												? '先在「本轮资料」中选择资料'
-												: '根据选中的资料生成练习'
-										}
-										disabled={
-											!canChat || stream.running || selectedResourceIds.length === 0
-										}
-										onClick={() => setExerciseOpen(true)}
-									>
-										<SparklesIcon /> 生成练习
-									</Button>
+								<div className="flex flex-col gap-1">
+									<div className="flex gap-2">
+										<Button
+											variant="outline"
+											size="sm"
+											data-testid="generate-exercise"
+											title={
+												selectedResourceIds.length === 0
+													? '先在「本轮资料」中选择资料'
+													: '根据选中的资料生成练习'
+											}
+											disabled={
+												!canChat || stream.running || selectedResourceIds.length === 0
+											}
+											onClick={() => setExerciseOpen(true)}
+										>
+											<SparklesIcon /> 生成练习
+										</Button>
+									</div>
+									{selectedResourceIds.length === 0 ? (
+										<p
+											data-testid="exercise-unavailable-hint"
+											className="max-w-xs text-xs text-text-tertiary"
+										>
+											检查理解需要先在本轮资料中选择至少一份资料；选择后即可生成练习。
+										</p>
+									) : null}
 								</div>
 								<div className="flex gap-2">
 									{runHere ? (
