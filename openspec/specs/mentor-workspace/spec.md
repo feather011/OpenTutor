@@ -27,16 +27,16 @@ state rather than a blank region.
 
 ### Requirement: Tool activity is visible in the conversation
 
-Messages that involve a tool call SHALL surface that activity through the single combined per-answer activity-and-citation disclosure. The collapsed summary SHALL show friendly tool names and status; expanding SHALL show safe result summaries, duration and recorded failures. Raw tool input/result JSON, provider errors and secrets SHALL never be rendered verbatim.
+Messages that involve a tool call SHALL surface that activity through the single combined per-answer activity-and-citation disclosure. The collapsed summary SHALL show the tool call count and whether any call failed, without listing individual tools; expanding SHALL show friendly tool names, status, safe input/result summaries, duration and recorded failures. Raw tool input/result JSON, provider errors and secrets SHALL never be rendered verbatim.
 
 #### Scenario: Tool call is summarised
-- **WHEN** a message contains a tool call
-- **THEN** the collapsed activity summary shows the friendly tool name and its status
+- **WHEN** a message contains tool calls
+- **THEN** the collapsed activity summary shows the number of tool calls and whether any failed
 - **AND** the full tool detail is not expanded by default
 
 #### Scenario: Tool detail expands and collapses
 - **WHEN** the user expands the activity disclosure
-- **THEN** the call's safe input/result summary and duration are shown
+- **THEN** each call's friendly name, status, safe input/result summary and duration are shown
 - **AND** collapsing returns the message to its compact form
 
 #### Scenario: Raw tool payload is never shown
