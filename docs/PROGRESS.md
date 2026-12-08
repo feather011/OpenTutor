@@ -7,14 +7,15 @@
 | 范围 | 命令 | 结果（2026-12-08） |
 | --- | --- | --- |
 | 后端静态检查 | `ruff check .` / `ruff format --check .` / `mypy app tests` | 通过（220 files formatted；183 source files） |
-| 后端测试 | `uv run pytest tests` | 903 collected，900 passed，3 skipped（SQLite；1 项既有条件跳过 + 2 项 PostgreSQL 定向在无 `OT_TEST_POSTGRES_URL` 时跳过） |
+| 后端测试 | `uv run pytest tests` | 917 collected，914 passed，3 skipped（SQLite；1 项既有条件跳过 + 2 项 PostgreSQL 定向在无 `OT_TEST_POSTGRES_URL` 时跳过） |
 | 前端静态检查 | `npm run lint` / `npm run typecheck` | 通过 |
 | 前端构建 | `npm run build` | 通过 |
-| 前端测试 | `node scripts/run-tests.mjs run --maxWorkers=2` | 65 files / 1040 tests passed |
-| 规格 | `openspec validate --all --strict` | 40 passed（37 个主规格 + 3 个进行中变更：2 个已取消 Lab + `mentor-teaching-approaches` 仅设计、未实现） |
-| E2E | Playwright：网页快照 3 项（repeat 6）、导师/建议 19 项、既有沉浸阅读 9 项 | 2026-12-08 网页快照 3 passed（本轮复跑）；网页快照 repeat 6/6、导师 19 passed、阅读 9 passed 为 2026-12-07 记录；隔离数据库、Fake Runtime、受控网页传输 |
+| 前端测试 | `node scripts/run-tests.mjs run --maxWorkers=2` | 65 files / 1050 tests passed |
+| 规格 | `openspec validate --all --strict` | 40 passed（37 个主规格 + 3 个进行中变更：2 个已取消 Lab + `mentor-teaching-approaches` 已实现、未归档） |
+| E2E | Playwright：网页快照 3 项（repeat 6）、导师/建议 19 项、既有沉浸阅读 9 项 | 2026-12-09 导师教学方式、导师、建议与学习主线 **20 passed**（隔离 SQLite/Fake Runtime/受控网页）；2026-12-08 网页快照 3 passed；更早的 repeat/沉浸阅读结果见历史记录 |
 | PostgreSQL | 真实 PG：执行视图并发读取、apply、来源竞争定向套件（2026-12-06）；网页导入重复确认、项目删除重放与 quota 跨 TTL 定向（2026-12-08） | 2026-12-06 套件 23 passed、1 skipped（本轮未重跑）；2026-12-08 网页导入定向 2 passed（PostgreSQL 18，独立库，`pg_blocking_pids` 证实等待）；不是 PG 全量 |
 
+> 2026-12-09 基线为后端 914 passed（3 skipped）、前端 1050、OpenSpec 40、导师/建议/教学方式/主线 E2E 20 passed。
 > 2026-12-08 基线为后端 900 passed（3 skipped）、前端 1040、OpenSpec 39、网页快照 E2E 3/3（本轮复跑）。
 > 2026-12-07 基线为后端 897、前端 1036、OpenSpec 40、网页快照 E2E 6/6。
 > 2026-12-06 基线为后端 823（1 skipped）、前端 1023、OpenSpec 38；2026-12-03 基线为后端 751、前端 987、OpenSpec 31。两版保留作历史记录。
@@ -41,6 +42,7 @@
 | 学习主线精简 | `streamline-learning-experience` | 已实现 | 主线 E2E + 7.5 定向测试 | 已于 2026-12-03 用户验收并归档 |
 | 导师辅助学习路径（首版） | `guided-learning-path` | 已实现草稿生成、审核、原子应用、执行视图、节点级证据与建议 | 后端全量 + Playwright 自动化验收 + 真实 PostgreSQL 定向 | 主规格与执行增量均于 2026-12-06 归档 |
 | 导师下一步建议 | `mentor-study-guidance` | 已实现六类只读候选、服务端建议块、纯/复合问题分流、三范围统一候选、IANA 时区日期 | 后端全量 + 前端全量 + Playwright 隔离验收 | 已于 2026-12-07 归档 |
+| 导师教学方式（进行中） | `mentor-teaching-approaches`（变更中，未归档） | 已实现 auto / 直接解释 / 先给提示 / 引导思考、每轮记录、重试沿用、工作区与阅读面板控件、请求标签与练习入口说明 | 后端定向 + 前端全量 + Playwright 定向 | 未归档 |
 | 网页快照导入与阅读 | `web-resource-import`、`resource-reading`、`mentor-project-resource-search` | 已实现预览/确认快照、容量/TTL、阅读与检索接入、引用核验、网页导入界面 | 后端全量 + 前端全量 + Playwright 桌面/390px | 已于 2026-12-08 归档 |
 | 交互探索实验室 | 历史设计（已取消） | 未形成完整产品功能 | v1 Runtime 基础保留 | 2026-12-03 取消；不再实施 |
 | Lab 交互与可视化 | 历史设计（已取消） | v2 运行时未实现 | 契约与验证入口保留 | 2026-12-03 取消；不再实施 |
@@ -50,7 +52,7 @@
 - **语义检索未实现**：`backend/app/domain/resource_search.py` 是有界词法检索，不建索引、不使用 embedding。
 - **学习者资料编辑未实现**：设置页只展示显示名、时区与每日目标，没有更新接口与表单。
 - **PostgreSQL 只做定向验证**：学习路径执行读取（三种读写交错、只读隔离）、apply 与来源竞争在真实一次性 PostgreSQL 实例上通过 23 项、跳过 1 项（2026-12-06）；网页导入的重复确认、项目删除重放与 quota 跨 TTL 另有 2 项定向通过（2026-12-08，PostgreSQL 18，独立库）。全量后端仍只在 SQLite 运行，不得把定向结果说成 PostgreSQL 全量兼容。
-- **真实 Provider 未联调**：学习路径生成与现有导师流程默认使用 Fake Runtime；真实模型输出质量、真实搜索站点内容与 Provider 行为仍未验证。
+- **真实 Provider 未联调**：学习路径生成与现有导师流程默认使用 Fake Runtime；真实模型输出质量、真实搜索站点内容与 Provider 行为仍未验证。教学方式中的 `auto` 选择与 `hint`/`guided` 的实际遵循度也未在真实模型上核查。
 - **网页快照只做受控传输验收**：端到端测试用测试连接工厂返回固定 HTML；本机 DNS 把公网域名解析到非公网 fake-IP，真实公网抓取、真实站点提取质量和公网页面变化未验证。
 - **网页快照的 PostgreSQL 行锁只做定向验证**：容量与确认在 SQLite 上覆盖并发；PostgreSQL 18 上另有重复确认/项目删除重放与 quota 跨 TTL 两项定向通过（`pg_blocking_pids` 证实等待），但未覆盖全部竞争组合，也不是 PG 全量；网页快照不支持快速练习。
 - **E2E 为定向组合**：本轮 Playwright 运行导师既有回归 15 项与下一步建议 8 项（repeat 2），未运行仓库内全部 E2E 文件；学习路径/项目/资源/知识/任务/计划与执行视图的上一轮结果仍见 2026-12-06 记录。

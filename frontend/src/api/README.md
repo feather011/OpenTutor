@@ -151,7 +151,7 @@ npm run test:watch    # 监听模式
 | `src/pages/plan/PlanPage.test.tsx` | 26 | 计划页：日 / 周视图、URL 状态、三态、摘要、安排 / 移动 / 移除、来源标注 |
 | `src/pages/plan/PlanEntryRow.test.tsx` | 10 | 计划条目：任务状态派生、安排晚于截止的提示、完成 / 移动 / 移除动作 |
 | `src/pages/plan/date-utils.test.ts` | 9 | 本地日期键、跨月跨年、周一为一周之首、非法输入不造日期 |
-| `src/pages/mentor/MentorWorkspacePage.test.tsx` | 29 | 导师工作区：会话/消息、回答范围、部分覆盖提示、滚动定位与历史分页、模型切换、发送/停止、项目删除与凭据缺失 |
+| `src/pages/mentor/MentorWorkspacePage.test.tsx` | 33 | 导师工作区：会话/消息、回答范围、教学方式（默认自动、发送瞬间捕获、未确认提示）、部分覆盖提示、滚动定位与历史分页、模型切换、发送/停止、项目删除与凭据缺失 |
 | `src/pages/mentor/MentorHistoryPage.test.tsx` | 3 | 历史会话列表、空态、项目删除标记 |
 | `src/pages/mentor/MentorSettingsPage.test.tsx` | 8 | 多凭据列表/切换/编辑/删除、模型目录与默认 Base URL、测试连接 |
 | `src/pages/library/ResourceDetailPage.test.tsx` | 3 | 资源详情「问导师」：无项目时不可用、单项目直接进入、多项目先选项目 |

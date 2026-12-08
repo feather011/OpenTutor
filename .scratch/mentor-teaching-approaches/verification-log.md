@@ -47,3 +47,56 @@ uv run pytest tests/test_mentor_suggestions_api.py tests/test_mentor_suggestions
 ### 服务与数据
 
 隔离后端 8021、前端 5181 与临时 SQLite 数据库在本组结束时保留，供后续切片浏览器验收；未使用共享数据库、未 push/merge。
+
+## 2026-12-09 — 第 2–7 组：实现、测试与浏览器验收
+
+### 变更范围
+
+- 后端：`mentor_messages.teaching_mode` 可空列与迁移 `0036_mentor_teaching_mode`（降级在有非空记录时拒绝）；发送/响应/流事件增加 `teachingApproach`；`start_message` 记录用户请求并追加每轮指导；`retry_message` 复用记录值、旧消息走改版前行为；`message_start` 携带记录值（显式 null 表示旧轮次）。
+- 前端：契约与 mock 支持四种方式及 `message_start` 报告；工作区与阅读面板增加选择器（默认自动、当前页面保留、刷新恢复）；发送瞬间捕获（新会话快照、阅读面板预选期间）；历史标签“请求：…”；服务端未报告时提示未确认；练习入口无资料说明。
+- 测试与文档：新增后端 teaching/migration 用例、前端组件与 API 用例、Playwright 教学方式用例；术语与 API 文档更新。
+
+### 后端
+
+| 命令 | 结果 |
+| --- | --- |
+| `uv run pytest tests -q -p no:cacheprovider` | **917 collected，914 passed，3 skipped**（exit 0；1 项既有条件跳过 + 2 项 PG 定向因无 `OT_TEST_POSTGRES_URL` 跳过） |
+| `uv run pytest tests/test_mentor_teaching.py -q` | 11 passed |
+| `uv run pytest tests/test_migrations.py -q` | 44 passed |
+| `uv run pytest tests/test_assessments_api.py tests/test_mentor_tools.py -q` | 38 passed（掌握度与只读工具边界） |
+| `uv run ruff check .` / `ruff format --check .` / `mypy app tests` | 通过（222 files formatted；184 source files） |
+
+新增/修改的关键用例：默认 `auto` 与 `message_start` 报告；显式 `hint` 进入提示词；非法值 422 且不落库；重复 `clientMessageId` 不覆盖原轮；重试复用记录值；旧消息 NULL 重试无指导且显式报告 null；项目/已选范围无证据、`suggestion_only`、复合无证据保持固定文本；`general` 范围纯建议调用模型；重试进入固定分支仍保留方式；迁移列可空、降级拒绝/允许与往返；导师练习无知识点关联。
+
+### 前端
+
+| 命令 | 结果 |
+| --- | --- |
+| `node scripts/run-tests.mjs run --maxWorkers=2` | 65 files / **1050 tests passed** |
+| `npm run typecheck` / `npm run lint` / `npm run build` | 通过（构建仅既有 chunk 体积警告） |
+
+新增/修改的关键用例：消息与 `message_start` 的严格解析（显式 null vs 缺键）、请求体默认 `auto`、工作区选择与请求标签、新会话点击瞬间快照、未确认提示、练习无资料说明、阅读面板选择/点击捕获/未确认提示、历史请求标签（`auto`/旧消息/助手消息不显示）。
+
+### 浏览器（隔离 8021/5181，SQLite 迁移至 `0036` + Fake Runtime + 受控网页）
+
+```bash
+OT_E2E_BASE_URL=http://127.0.0.1:5181 npx playwright test e2e/mentor-teaching.spec.ts e2e/mentor.spec.ts e2e/mentor-suggestions.spec.ts e2e/learning-mainline.spec.ts --reporter=list
+```
+
+结果：**20 passed (1.5m)**，包括：
+
+- 导师工作区：请求标签、刷新保留、失败后改控件再重试仍使用原轮方式、练习入口说明、未确认提示不出现；
+- 阅读面板：选段提问携带点击瞬间的方式并刷新保留；
+- 既有导师工作流、建议块、手机宽度与学习主线（阅读“练两题”→错题→复习→复练提交→刷新恢复）回归。
+
+### 规格
+
+`openspec validate --all --strict`：**40 passed，0 failed**。`mentor-teaching-approaches` 任务完成 25/27；未完成 6.5（真实 Provider 小样本，缺少已授权配置）与 7.3（本记录完成后勾选）。
+
+### 限制与未验证
+
+- 真实 Provider 未联调：`auto` 的实际选择与 `hint`/`guided` 的遵循度未在真实模型上核查；不以 Fake Runtime 推断教学质量（任务 6.5 保留未完成）。
+- 未做浏览器真实网络故障注入；“未确认”提示由组件测试与桩服务路径覆盖。
+- 未重跑 PostgreSQL 定向：本切片只新增可空列与 SQLite 迁移测试，未改变既有 PG 相关事务路径；PG 全量仍不成立。
+- 浏览器测试使用 Fake Runtime 与受控网页，不代表真实资料质量或真实公网。
+- 隔离服务已停止，端口已释放；临时 SQLite 数据库在记录结束后删除。

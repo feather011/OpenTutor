@@ -113,6 +113,8 @@ Invoke-RestMethod http://127.0.0.1:8020/api/health
 uv run alembic upgrade head
 ```
 
+迁移 `0036_mentor_teaching_mode` 为导师消息增加可空的教学方式列。降级时若存在任何非空记录会拒绝执行：先导出或显式清除这些用户请求，避免静默删除重试需要保留的数据。发送 `teachingApproach` 的前端应与后端同步部署；旧后端不会在 `message_start` 中报告该字段，新前端会提示“未确认”，不会把缺失当作已生效。
+
 ## 数据库基础设施
 
 ### 引擎与会话
@@ -306,7 +308,7 @@ printf 'dev-password\n' | uv run python -m app seed-account alice
 | `POST` | `/api/mentor/sessions` | 创建项目绑定会话（201） |
 | `GET` | `/api/mentor/sessions/{id}` | 会话摘要与项目可用性 |
 | `GET` | `/api/mentor/sessions/{id}/messages` | 消息分页 |
-| `POST` | `/api/mentor/sessions/{id}/messages` | 发送消息，返回 `text/event-stream`；`answerScope` 为 `general` / `project` / `selected`；可选 `focus {resourceId,paragraphId}` 只使用服务端核验的该段作为证据；可选 IANA `clientTimezone` 用于学习建议的本地日期；建议意图会推送 `suggestions` 块并持久化；并发 409 |
+| `POST` | `/api/mentor/sessions/{id}/messages` | 发送消息，返回 `text/event-stream`；`answerScope` 为 `general` / `project` / `selected`；`teachingApproach` 为 `auto`（默认）/ `direct` / `hint` / `guided`，记录在用户轮并由 `message_start` 回报，重试沿用原轮（旧消息为 `null`，按改版前行为）；可选 `focus {resourceId,paragraphId}` 只使用服务端核验的该段作为证据；可选 IANA `clientTimezone` 用于学习建议的本地日期；建议意图会推送 `suggestions` 块并持久化；并发 409 |
 | `POST` | `/api/mentor/sessions/{id}/messages/{messageId}/retry` | 重试失败助手消息；可选 body `{clientTimezone?}`，缺省回退服务器日期；新助手消息重新生成建议块 |
 | `POST` | `/api/mentor/sessions/{id}/interrupt` | 停止生成（202） |
 | `POST` | `/api/mentor/sessions/{id}/exercise-drafts` | 由选中资料生成两道单选题草稿（201）；只存草稿，不建评估 |
