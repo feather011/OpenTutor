@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
 
@@ -91,7 +92,7 @@ async def _project(database_url: str) -> str:
 
 
 @pytest.fixture
-def client(migrated_database_url: str, header_identity_resolver) -> TestClient:
+def client(migrated_database_url: str, header_identity_resolver) -> Iterator[TestClient]:
     settings = Settings(
         _env_file=None,
         database_url=migrated_database_url,
@@ -131,7 +132,8 @@ def _session(client: TestClient, project_id: str) -> str:
 def _messages(client: TestClient, session_id: str) -> list[dict[str, Any]]:
     response = client.get(f"/api/mentor/sessions/{session_id}/messages", headers=HEADERS)
     assert response.status_code == 200, response.text
-    return response.json()["items"]
+    items: list[dict[str, Any]] = response.json()["items"]
+    return items
 
 
 def test_focus_citation_and_unlink_boundary(client: TestClient, migrated_database_url: str) -> None:

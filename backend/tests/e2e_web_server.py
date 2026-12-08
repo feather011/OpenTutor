@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import socket
+from typing import cast
 
 from app.core.app import create_app
 
@@ -70,9 +71,9 @@ class FakeWriter:
 
 async def fake_connection(
     host: str, port: int, **_kwargs: object
-) -> tuple[asyncio.StreamReader, FakeWriter]:
+) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
     reader = asyncio.StreamReader()
-    return reader, FakeWriter(reader, host, port)
+    return reader, cast(asyncio.StreamWriter, FakeWriter(reader, host, port))
 
 
 async def fake_dns(
@@ -81,5 +82,5 @@ async def fake_dns(
     return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (PUBLIC_IP, port))]
 
 
-asyncio.BaseEventLoop.getaddrinfo = fake_dns  # type: ignore[method-assign]
+asyncio.BaseEventLoop.getaddrinfo = fake_dns  # type: ignore[assignment, method-assign]
 app = create_app(web_connection_factory=fake_connection)

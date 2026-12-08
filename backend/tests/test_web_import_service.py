@@ -5,16 +5,17 @@ from __future__ import annotations
 import asyncio
 import socket
 from datetime import timedelta
+from typing import Any, cast
 
 import pytest
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import CursorResult, delete, func, select, update
 
 from app.core.errors import ApiError, Conflict, ResourceNotFound
 from app.core.time import utc_now
-from app.db.session import create_database
+from app.db.session import Database, create_database
 from app.domain import web_import
 from app.domain.resources import ResourceService
-from app.domain.web_import import WebImportService
+from app.domain.web_import import ConfirmResult, WebImportService, WebPreview
 from app.models.learning_project import LearningProjectRow
 from app.models.resource import ResourceRow
 from app.models.web_import import ResourceWebSnapshotRow, WebImportCandidateRow
@@ -78,20 +79,16 @@ async def test_capacity_is_atomic_across_connections(
     ) -> list[tuple[int, int, int, str, tuple[str, int]]]:
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (PUBLIC_IP, port))]
 
-    original = asyncio.BaseEventLoop.getaddrinfo
-    asyncio.BaseEventLoop.getaddrinfo = public_dns  # type: ignore[method-assign]
-    try:
+    monkeypatch.setattr(asyncio.BaseEventLoop, "getaddrinfo", public_dns)
 
-        async def one() -> object:
-            async with database.session_factory() as session:
-                return await WebImportService(
-                    session,
-                    connection_factory=make_connection(),  # type: ignore[arg-type]
-                ).preview("user-a", "https://example.org/article")
+    async def one() -> WebPreview:
+        async with database.session_factory() as session:
+            return await WebImportService(
+                session,
+                connection_factory=make_connection(),  # type: ignore[arg-type]
+            ).preview("user-a", "https://example.org/article")
 
-        results = await asyncio.gather(one(), one(), return_exceptions=True)
-    finally:
-        asyncio.BaseEventLoop.getaddrinfo = original  # type: ignore[method-assign]
+    results = await asyncio.gather(one(), one(), return_exceptions=True)
 
     successes = [item for item in results if not isinstance(item, BaseException)]
     failures = [item for item in results if isinstance(item, BaseException)]
@@ -152,7 +149,7 @@ async def test_expired_candidate_is_hidden_and_cannot_be_reopened(
 
 @pytest.mark.asyncio
 async def test_fetch_failures_map_to_stable_preview_codes(
-    migrated_database_url: str,
+    migrated_database_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     database = create_database(migrated_database_url)
 
@@ -161,8 +158,7 @@ async def test_fetch_failures_map_to_stable_preview_codes(
     ) -> list[tuple[int, int, int, str, tuple[str, int]]]:
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (PUBLIC_IP, port))]
 
-    original = asyncio.BaseEventLoop.getaddrinfo
-    asyncio.BaseEventLoop.getaddrinfo = public_dns  # type: ignore[method-assign]
+    monkeypatch.setattr(asyncio.BaseEventLoop, "getaddrinfo", public_dns)
     try:
         async with database.session_factory() as session:
             service = WebImportService(
@@ -186,7 +182,6 @@ async def test_fetch_failures_map_to_stable_preview_codes(
                 await service.preview("user-a", "https://example.org/article")
             assert unsupported.value.code == "web_preview_unsupported_content"
     finally:
-        asyncio.BaseEventLoop.getaddrinfo = original  # type: ignore[method-assign]
         await database.dispose()
 
 
@@ -236,7 +231,7 @@ async def test_cancel_uses_a_conditional_update_and_does_not_overwrite_confirmed
                 )
                 .values(status="confirmed", confirmed_resource_id="r-1")
             )
-            assert result.rowcount == 1
+            assert cast(CursorResult[Any], result).rowcount == 1
             await session.commit()
 
         async with database.session_factory() as session:
@@ -287,7 +282,7 @@ async def test_cancel_uses_a_conditional_update_and_does_not_overwrite_confirmed
                 )
                 .values(status="confirmed", confirmed_resource_id="r-2")
             )
-            assert result.rowcount == 0
+            assert cast(CursorResult[Any], result).rowcount == 0
             await session.commit()
         async with database.session_factory() as session:
             assert (
@@ -351,7 +346,7 @@ async def test_project_deleted_during_fetch_rejects_candidate(
                 "user-a", ProjectDraft(name="待删除项目")
             )
 
-        async def run_preview() -> object:
+        async def run_preview() -> WebPreview | Exception:
             async with database.session_factory() as session:
                 try:
                     return await WebImportService(session).preview(
@@ -377,7 +372,11 @@ async def test_project_deleted_during_fetch_rejects_candidate(
         await database.dispose()
 
 
-async def _preview_candidate(database, url: str = "https://example.org/article", project_id=None):
+async def _preview_candidate(
+    database: Database,
+    url: str = "https://example.org/article",
+    project_id: str | None = None,
+) -> WebPreview:
     async with database.session_factory() as session:
         return await WebImportService(
             session,
@@ -397,21 +396,17 @@ async def test_concurrent_confirm_creates_one_resource(
     ) -> list[tuple[int, int, int, str, tuple[str, int]]]:
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (PUBLIC_IP, port))]
 
-    original = asyncio.BaseEventLoop.getaddrinfo
-    asyncio.BaseEventLoop.getaddrinfo = public_dns  # type: ignore[method-assign]
-    try:
-        preview = await _preview_candidate(database)
+    monkeypatch.setattr(asyncio.BaseEventLoop, "getaddrinfo", public_dns)
+    preview = await _preview_candidate(database)
 
-        async def confirm() -> object:
-            async with database.session_factory() as session:
-                try:
-                    return await WebImportService(session).confirm_candidate("user-a", preview.id)
-                except Exception as error:
-                    return error
+    async def confirm() -> ConfirmResult | Exception:
+        async with database.session_factory() as session:
+            try:
+                return await WebImportService(session).confirm_candidate("user-a", preview.id)
+            except Exception as error:
+                return error
 
-        results = await asyncio.wait_for(asyncio.gather(confirm(), confirm()), timeout=10)
-    finally:
-        asyncio.BaseEventLoop.getaddrinfo = original  # type: ignore[method-assign]
+    results = await asyncio.wait_for(asyncio.gather(confirm(), confirm()), timeout=10)
 
     successes = [item for item in results if not isinstance(item, BaseException)]
     failures = [item for item in results if isinstance(item, BaseException)]
@@ -444,30 +439,26 @@ async def test_confirm_holding_the_claim_blocks_cancel_until_commit(
     ) -> list[tuple[int, int, int, str, tuple[str, int]]]:
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (PUBLIC_IP, port))]
 
-    original_dns = asyncio.BaseEventLoop.getaddrinfo
-    asyncio.BaseEventLoop.getaddrinfo = public_dns  # type: ignore[method-assign]
-    try:
-        preview = await _preview_candidate(database)
-    finally:
-        asyncio.BaseEventLoop.getaddrinfo = original_dns  # type: ignore[method-assign]
+    monkeypatch.setattr(asyncio.BaseEventLoop, "getaddrinfo", public_dns)
+    preview = await _preview_candidate(database)
 
     original_create = ResourceService.create_without_commit
 
-    async def paused_create(self, user_id, draft):  # type: ignore[no-untyped-def]
+    async def paused_create(self, user_id, draft):
         claim_held.set()
         await release.wait()
         return await original_create(self, user_id, draft)
 
     monkeypatch.setattr(ResourceService, "create_without_commit", paused_create)
 
-    async def confirm() -> object:
+    async def confirm() -> ConfirmResult | Exception:
         async with database.session_factory() as session:
             try:
                 return await WebImportService(session).confirm_candidate("user-a", preview.id)
             except Exception as error:
                 return error
 
-    async def cancel() -> object:
+    async def cancel() -> str | Exception:
         await asyncio.sleep(0.05)
         async with database.session_factory() as session:
             try:
@@ -507,23 +498,19 @@ async def test_uncommitted_project_delete_makes_confirm_wait_then_fail(
     ) -> list[tuple[int, int, int, str, tuple[str, int]]]:
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (PUBLIC_IP, port))]
 
-    original = asyncio.BaseEventLoop.getaddrinfo
-    asyncio.BaseEventLoop.getaddrinfo = public_dns  # type: ignore[method-assign]
-    try:
-        async with database.session_factory() as session:
-            project = await ProjectService(session).create_project(
-                "user-a", ProjectDraft(name="删除中项目")
-            )
-        preview = await _preview_candidate(database, project_id=project.id)
-    finally:
-        asyncio.BaseEventLoop.getaddrinfo = original  # type: ignore[method-assign]
+    monkeypatch.setattr(asyncio.BaseEventLoop, "getaddrinfo", public_dns)
+    async with database.session_factory() as session:
+        project = await ProjectService(session).create_project(
+            "user-a", ProjectDraft(name="删除中项目")
+        )
+    preview = await _preview_candidate(database, project_id=project.id)
 
     deletion = database.session_factory()
     session = await deletion.__aenter__()
     try:
         await session.execute(delete(LearningProjectRow).where(LearningProjectRow.id == project.id))
 
-        async def confirm() -> object:
+        async def confirm() -> str | Exception:
             async with database.session_factory() as confirm_session:
                 try:
                     await WebImportService(confirm_session).confirm_candidate("user-a", preview.id)
@@ -564,12 +551,8 @@ async def test_hash_mismatch_rejects_confirmation_without_creating(
     ) -> list[tuple[int, int, int, str, tuple[str, int]]]:
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (PUBLIC_IP, port))]
 
-    original = asyncio.BaseEventLoop.getaddrinfo
-    asyncio.BaseEventLoop.getaddrinfo = public_dns  # type: ignore[method-assign]
-    try:
-        preview = await _preview_candidate(database)
-    finally:
-        asyncio.BaseEventLoop.getaddrinfo = original  # type: ignore[method-assign]
+    monkeypatch.setattr(asyncio.BaseEventLoop, "getaddrinfo", public_dns)
+    preview = await _preview_candidate(database)
 
     async with database.session_factory() as session:
         await session.execute(
@@ -607,29 +590,25 @@ async def test_reimport_creates_a_new_snapshot_and_keeps_the_old_one(
     ) -> list[tuple[int, int, int, str, tuple[str, int]]]:
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (PUBLIC_IP, port))]
 
-    original = asyncio.BaseEventLoop.getaddrinfo
-    asyncio.BaseEventLoop.getaddrinfo = public_dns  # type: ignore[method-assign]
-    try:
-        first_preview = await _preview_candidate(database)
-        async with database.session_factory() as session:
-            first = await WebImportService(session).confirm_candidate("user-a", first_preview.id)
+    monkeypatch.setattr(asyncio.BaseEventLoop, "getaddrinfo", public_dns)
+    first_preview = await _preview_candidate(database)
+    async with database.session_factory() as session:
+        first = await WebImportService(session).confirm_candidate("user-a", first_preview.id)
 
-        second_body = (
-            "<html><head><title>第二版文章</title></head><body><article>"
-            "<h1>第二版文章</h1><p>第二版正文已经更新，仍然包含足够长的中文段落用于提取。</p>"
-            "<p>第二段继续提供内容，避免被当成噪声。</p></article></body></html>"
-        ).encode()
-        async with database.session_factory() as session:
-            second_preview = await WebImportService(
-                session,
-                connection_factory=make_connection(  # type: ignore[arg-type]
-                    second_body
-                ),
-            ).preview("user-a", "https://example.org/article")
-        async with database.session_factory() as session:
-            second = await WebImportService(session).confirm_candidate("user-a", second_preview.id)
-    finally:
-        asyncio.BaseEventLoop.getaddrinfo = original  # type: ignore[method-assign]
+    second_body = (
+        "<html><head><title>第二版文章</title></head><body><article>"
+        "<h1>第二版文章</h1><p>第二版正文已经更新，仍然包含足够长的中文段落用于提取。</p>"
+        "<p>第二段继续提供内容，避免被当成噪声。</p></article></body></html>"
+    ).encode()
+    async with database.session_factory() as session:
+        second_preview = await WebImportService(
+            session,
+            connection_factory=make_connection(  # type: ignore[arg-type]
+                second_body
+            ),
+        ).preview("user-a", "https://example.org/article")
+    async with database.session_factory() as session:
+        second = await WebImportService(session).confirm_candidate("user-a", second_preview.id)
 
     assert first.resource.id != second.resource.id
     async with database.session_factory() as session:
@@ -643,7 +622,9 @@ async def test_reimport_creates_a_new_snapshot_and_keeps_the_old_one(
                 ResourceWebSnapshotRow.resource_id == second.resource.id
             )
         )
+        assert old_text is not None
         assert "并发文章" in old_text
+        assert new_text is not None
         assert "第二版正文" in new_text
         assert await session.scalar(select(func.count()).select_from(ResourceRow)) == 2
     await database.dispose()
@@ -665,12 +646,8 @@ async def test_expiry_crossing_a_lock_wait_is_rechecked_after_claim(
     ) -> list[tuple[int, int, int, str, tuple[str, int]]]:
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (PUBLIC_IP, port))]
 
-    original = asyncio.BaseEventLoop.getaddrinfo
-    asyncio.BaseEventLoop.getaddrinfo = public_dns  # type: ignore[method-assign]
-    try:
-        preview = await _preview_candidate(database)
-    finally:
-        asyncio.BaseEventLoop.getaddrinfo = original  # type: ignore[method-assign]
+    monkeypatch.setattr(asyncio.BaseEventLoop, "getaddrinfo", public_dns)
+    preview = await _preview_candidate(database)
 
     async with database.session_factory() as session:
         await session.execute(
@@ -689,7 +666,7 @@ async def test_expiry_crossing_a_lock_wait_is_rechecked_after_claim(
             .values(touched_at=utc_now())
         )
 
-        async def confirm() -> object:
+        async def confirm() -> str | Exception:
             async with database.session_factory() as session:
                 try:
                     await WebImportService(session).confirm_candidate("user-a", preview.id)
@@ -731,14 +708,10 @@ async def test_confirmed_replay_ignores_candidate_ttl(
     ) -> list[tuple[int, int, int, str, tuple[str, int]]]:
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (PUBLIC_IP, port))]
 
-    original = asyncio.BaseEventLoop.getaddrinfo
-    asyncio.BaseEventLoop.getaddrinfo = public_dns  # type: ignore[method-assign]
-    try:
-        preview = await _preview_candidate(database)
-        async with database.session_factory() as session:
-            first = await WebImportService(session).confirm_candidate("user-a", preview.id)
-    finally:
-        asyncio.BaseEventLoop.getaddrinfo = original  # type: ignore[method-assign]
+    monkeypatch.setattr(asyncio.BaseEventLoop, "getaddrinfo", public_dns)
+    preview = await _preview_candidate(database)
+    async with database.session_factory() as session:
+        first = await WebImportService(session).confirm_candidate("user-a", preview.id)
 
     async with database.session_factory() as session:
         await session.execute(

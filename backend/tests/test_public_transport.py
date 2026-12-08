@@ -6,6 +6,7 @@ import asyncio
 import gzip
 import socket
 import zlib
+from typing import cast
 
 import pytest
 
@@ -237,13 +238,13 @@ def test_redirect_to_private_never_connects_twice(monkeypatch: pytest.MonkeyPatc
 
     async def factory(
         host: str, port: int, **_kwargs: object
-    ) -> tuple[asyncio.StreamReader, FakeWriter]:
+    ) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
         nonlocal calls
         calls += 1
         reader = asyncio.StreamReader()
         reader.feed_data(b"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1/internal\r\n\r\n")
         reader.feed_eof()
-        return reader, FakeWriter((host, port))
+        return reader, cast(asyncio.StreamWriter, FakeWriter((host, port)))
 
     with pytest.raises(PublicFetchFailure, match="公网地址"):
         asyncio.run(

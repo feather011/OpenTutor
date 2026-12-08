@@ -79,25 +79,24 @@ def settings(migrated_database_url: str) -> Settings:
 
 @pytest.fixture
 def client(
-    settings: Settings, header_identity_resolver, migrated_database_url: str
+    settings: Settings,
+    header_identity_resolver,
+    migrated_database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[TestClient]:
     async def public_dns(
         _self: asyncio.AbstractEventLoop, _host: str, port: int, **_kwargs: object
     ) -> list[tuple[int, int, int, str, tuple[str, int]]]:
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (PUBLIC_IP, port))]
 
-    original = asyncio.BaseEventLoop.getaddrinfo
-    asyncio.BaseEventLoop.getaddrinfo = public_dns  # type: ignore[method-assign]
+    monkeypatch.setattr(asyncio.BaseEventLoop, "getaddrinfo", public_dns)
     app: FastAPI = create_app(
         settings,
         identity_resolver=header_identity_resolver,
         web_connection_factory=make_connection(),
     )
-    try:
-        with TestClient(app) as test_client:
-            yield test_client
-    finally:
-        asyncio.BaseEventLoop.getaddrinfo = original  # type: ignore[method-assign]
+    with TestClient(app) as test_client:
+        yield test_client
 
 
 def _project(client: TestClient) -> str:
@@ -112,7 +111,8 @@ def _preview(client: TestClient, project_id: str | None = None) -> dict[str, Any
         body["projectId"] = project_id
     response = client.post("/api/resources/web/previews", json=body, headers=HEADERS_A)
     assert response.status_code == 201, response.text
-    return response.json()
+    preview: dict[str, Any] = response.json()
+    return preview
 
 
 def test_preview_list_detail_cancel_and_zero_formal_writes(client: TestClient) -> None:

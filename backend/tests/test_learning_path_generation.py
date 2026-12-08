@@ -137,7 +137,8 @@ def _draft(client: TestClient, project_id: str) -> dict[str, Any]:
         headers=HEADERS_A,
     )
     assert response.status_code == 201, response.text
-    return response.json()
+    draft: dict[str, Any] = response.json()
+    return draft
 
 
 def _select(client: TestClient, draft_id: str, *, resource_ids: list[str], version: int) -> Any:

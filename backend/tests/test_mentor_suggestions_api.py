@@ -102,7 +102,7 @@ def _credential(client: TestClient) -> None:
 def _project(client: TestClient, name: str = "建议") -> str:
     response = client.post("/api/projects", json={"name": name}, headers=HEADERS_A)
     assert response.status_code == 201, response.text
-    return response.json()["id"]
+    return str(response.json()["id"])
 
 
 def _task(client: TestClient, project_id: str, title: str, due: str | None = TODAY) -> str:
@@ -112,7 +112,7 @@ def _task(client: TestClient, project_id: str, title: str, due: str | None = TOD
         headers=HEADERS_A,
     )
     assert response.status_code == 201, response.text
-    return response.json()["id"]
+    return str(response.json()["id"])
 
 
 def _import(client: TestClient, project_id: str, name: str = "note.md") -> str:
@@ -122,7 +122,7 @@ def _import(client: TestClient, project_id: str, name: str = "note.md") -> str:
         headers={**HEADERS_A, "content-type": "application/octet-stream"},
     )
     assert response.status_code == 201, response.text
-    return response.json()["id"]
+    return str(response.json()["id"])
 
 
 def _session(client: TestClient, project_id: str) -> str:
@@ -130,7 +130,7 @@ def _session(client: TestClient, project_id: str) -> str:
         "/api/mentor/sessions", json={"projectId": project_id}, headers=HEADERS_A
     )
     assert response.status_code == 201, response.text
-    return response.json()["id"]
+    return str(response.json()["id"])
 
 
 def _select(client: TestClient, session: str, ids: list[str]) -> None:
@@ -166,7 +166,8 @@ def _send(
 def _messages(client: TestClient, session: str) -> list[dict[str, Any]]:
     response = client.get(f"/api/mentor/sessions/{session}/messages", headers=HEADERS_A)
     assert response.status_code == 200, response.text
-    return response.json()["items"]
+    items: list[dict[str, Any]] = response.json()["items"]
+    return items
 
 
 def _assistant(client: TestClient, session: str) -> dict[str, Any]:

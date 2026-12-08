@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import sqlite3
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -53,7 +54,7 @@ def _create(
     *,
     goal: str = "两周掌握特征值与矩阵对角化",
     headers: dict[str, str] = HEADERS_A,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     response = client.post(
         "/api/learning-path/drafts",
         json={
@@ -65,7 +66,8 @@ def _create(
         headers=headers,
     )
     assert response.status_code == 201, response.text
-    return response.json()
+    body: dict[str, Any] = response.json()
+    return body
 
 
 def _counts(settings: Settings) -> dict[str, int]:
