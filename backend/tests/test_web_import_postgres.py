@@ -26,6 +26,7 @@ from app.domain import web_import
 from app.domain.projects import ProjectDraft, ProjectService
 from app.domain.resources import ResourceService
 from app.domain.web_import import ConfirmResult, WebImportService, WebPreview
+from app.models.activity import ActivityRow
 from app.models.resource import ResourceRow
 from app.models.resource_project import ResourceProjectRow
 from app.models.web_import import (
@@ -158,6 +159,11 @@ async def test_duplicate_confirm_after_project_delete_replays_on_postgres(
                 await session.scalar(select(func.count()).select_from(ResourceWebSnapshotRow)) == 1
             )
             assert await session.scalar(select(func.count()).select_from(ResourceProjectRow)) == 0
+            resource_activity = await session.scalar(
+                select(ActivityRow).where(ActivityRow.kind == "resource")
+            )
+            assert resource_activity is not None
+            assert resource_activity.project_id == project.id
     finally:
         first_release.set()
         await database.dispose()

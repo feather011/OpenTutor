@@ -686,6 +686,7 @@ async def test_duplicate_confirm_after_project_delete_replays_confirmed_resource
     migrated_database_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from app.domain.projects import ProjectDraft, ProjectService
+    from app.models.activity import ActivityRow
     from app.models.resource_project import ResourceProjectRow
 
     database = create_database(migrated_database_url)
@@ -753,6 +754,11 @@ async def test_duplicate_confirm_after_project_delete_replays_confirmed_resource
         assert await session.scalar(select(func.count()).select_from(ResourceRow)) == 1
         assert await session.scalar(select(func.count()).select_from(ResourceWebSnapshotRow)) == 1
         assert await session.scalar(select(func.count()).select_from(ResourceProjectRow)) == 0
+        resource_activity = await session.scalar(
+            select(ActivityRow).where(ActivityRow.kind == "resource")
+        )
+        assert resource_activity is not None
+        assert resource_activity.project_id == project.id
 
 
 @pytest.mark.asyncio
