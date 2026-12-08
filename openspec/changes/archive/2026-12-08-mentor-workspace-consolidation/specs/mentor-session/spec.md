@@ -27,7 +27,7 @@ until opened.
 The expanded activity SHALL distinguish candidate scope, actual retrieval, evidence passed to the
 model, and verified citations. It SHALL not infer counts or successful reads that were not
 persisted, and SHALL NOT contain raw tool JSON, provider errors, secrets, system prompts or
-unauthorized resource content.
+unauthorized resource content. Raw tool input/result summaries SHALL never be shown verbatim.
 
 #### Scenario: Expanded detail
 - **WHEN** the learner expands the combined module

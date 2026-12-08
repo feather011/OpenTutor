@@ -47,11 +47,19 @@ The secondary “更多” group SHALL contain only management destinations: 学
 
 ### Requirement: History and configuration live inside their owner pages
 
-Mentor history SHALL be reachable from the mentor workspace. Theme and model configuration SHALL be reachable from the settings page. The navigation SHALL NOT create separate top-level entries for them.
+Full mentor history and lifecycle management SHALL be reachable from Settings. The mentor navigation
+entry MAY retain a lightweight recent-session shortcut, but SHALL NOT expose a duplicate full history
+list in the workspace header. Theme and model configuration SHALL be reachable from Settings. The
+navigation SHALL NOT create separate top-level entries for them.
 
 #### Scenario: History from settings
 - **WHEN** the learner opens 设置 and chooses 历史会话
 - **THEN** the existing history page opens with view and delete actions
+
+#### Scenario: Recent-session shortcut
+- **WHEN** the learner opens the lightweight recent-session control beside 学习导师
+- **THEN** recent sessions are listed for direct navigation
+- **AND** the complete list and lifecycle actions remain in 设置 → 历史会话
 
 #### Scenario: Configuration from settings
 - **WHEN** the learner opens 设置
@@ -59,11 +67,11 @@ Mentor history SHALL be reachable from the mentor workspace. Theme and model con
 
 ### Requirement: The mentor page is conversation-only
 
-The mentor page SHALL show the conversation directly, without a page header, a card header or a sidebar session list. Existing sessions SHALL be opened from 设置 → 历史会话 or the existing session URL. The composer SHALL host the project selector (new conversation), the current session's project name, answer scope and the current model.
+The mentor page SHALL show the conversation directly, without a sidebar session list or a duplicate page-level session list. A compact workspace header MAY show the bound project/session identity and a new-session action; the composer SHALL host answer scope, selected resources and the current model. Existing sessions SHALL remain reachable from 设置 → 历史会话, the recent-session shortcut, or their existing URLs.
 
 #### Scenario: No session list on the mentor page
 - **WHEN** the learner opens a mentor conversation
-- **THEN** the page shows messages and composer only, with no session list or duplicate headers
+- **THEN** the page shows messages and composer only, with no sidebar session list or duplicate history list
 
 #### Scenario: Open history from settings
 - **WHEN** the learner wants an older conversation
@@ -75,7 +83,7 @@ The mentor page SHALL show the conversation directly, without a page header, a c
 
 #### Scenario: Identify the current project
 - **WHEN** the learner views an existing mentor conversation
-- **THEN** the composer shows the project name bound to that session
+- **THEN** the workspace header or composer shows the project name bound to that session
 
 ### Requirement: Recent sessions are a lightweight shortcut
 

@@ -56,3 +56,24 @@ actions SHALL retain their behavior.
 - **WHEN** the learner uses the workspace at a 390 px viewport
 - **THEN** controls wrap or stack without horizontal page overflow
 - **AND** the prompt remains usable
+
+## MODIFIED Requirements
+
+### Requirement: Tool activity is visible in the conversation
+
+Messages that involve a tool call SHALL surface that activity through the single combined per-answer activity-and-citation disclosure. The collapsed summary SHALL show friendly tool names and status; expanding SHALL show safe result summaries, duration and recorded failures. Raw tool input/result JSON, provider errors and secrets SHALL never be rendered verbatim.
+
+#### Scenario: Tool call is summarised
+- **WHEN** a message contains a tool call
+- **THEN** the collapsed activity summary shows the friendly tool name and its status
+- **AND** the full tool detail is not expanded by default
+
+#### Scenario: Tool detail expands and collapses
+- **WHEN** the user expands the activity disclosure
+- **THEN** the call's safe input/result summary and duration are shown
+- **AND** collapsing returns the message to its compact form
+
+#### Scenario: Raw tool payload is never shown
+- **WHEN** a recorded tool input or result is not a recognized safe shape
+- **THEN** only a generic recorded/returned label is shown
+- **AND** raw JSON, provider error text and secrets are not rendered

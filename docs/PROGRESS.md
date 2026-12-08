@@ -1,20 +1,21 @@
 # OpenTutor 进度
 
-更新：2026-12-07。本文件只记录当前真实状态，不写计划。实现、验证、验收是三个不同状态，不得混写。
+更新：2026-12-08。本文件只记录当前真实状态，不写计划。实现、验证、验收是三个不同状态，不得混写。
 
 ## 检查基线
 
-| 范围 | 命令 | 结果（2026-12-07） |
+| 范围 | 命令 | 结果（2026-12-08） |
 | --- | --- | --- |
-| 后端静态检查 | `ruff check app tests` / `ruff format --check app tests` / `mypy app` | 通过（app 112 files） |
-| 后端测试 | `uv run pytest tests` | 898 collected，897 passed，1 skipped（SQLite） |
+| 后端静态检查 | `ruff check .` / `ruff format --check .` / `mypy app tests` | 通过（220 files formatted；183 source files） |
+| 后端测试 | `uv run pytest tests` | 903 collected，900 passed，3 skipped（SQLite；1 项既有条件跳过 + 2 项 PostgreSQL 定向在无 `OT_TEST_POSTGRES_URL` 时跳过） |
 | 前端静态检查 | `npm run lint` / `npm run typecheck` | 通过 |
 | 前端构建 | `npm run build` | 通过 |
-| 前端测试 | `node scripts/run-tests.mjs run --maxWorkers=2` | 65 files / 1036 tests passed |
-| 规格 | `openspec validate --all --strict` | 40 passed（37 个主规格 + 3 个进行中变更） |
-| E2E | Playwright：网页快照 3 项（repeat 6）、导师/建议 19 项、既有沉浸阅读 9 项 | 网页快照 3 passed（repeat 6/6）；导师 19 passed；阅读 9 passed；隔离数据库、Fake Runtime、受控网页传输 |
-| PostgreSQL | 真实 PG：执行视图并发读取、apply、来源竞争定向套件（2026-12-06） | 23 passed，1 skipped；本轮未重跑，网页快照事务的 PostgreSQL 行锁未验证 |
+| 前端测试 | `node scripts/run-tests.mjs run --maxWorkers=2` | 65 files / 1038 tests passed |
+| 规格 | `openspec validate --all --strict` | 39 passed（37 个主规格 + 2 个已取消的进行中变更） |
+| E2E | Playwright：网页快照 3 项（repeat 6）、导师/建议 19 项、既有沉浸阅读 9 项 | 2026-12-08 网页快照 3 passed（本轮复跑）；网页快照 repeat 6/6、导师 19 passed、阅读 9 passed 为 2026-12-07 记录；隔离数据库、Fake Runtime、受控网页传输 |
+| PostgreSQL | 真实 PG：执行视图并发读取、apply、来源竞争定向套件（2026-12-06）；网页导入重复确认、项目删除重放与 quota 跨 TTL 定向（2026-12-08） | 2026-12-06 套件 23 passed、1 skipped（本轮未重跑）；2026-12-08 网页导入定向 2 passed（PostgreSQL 18，独立库，`pg_blocking_pids` 证实等待）；不是 PG 全量 |
 
+> 2026-12-08 基线为后端 900 passed（3 skipped）、前端 1038、OpenSpec 39、网页快照 E2E 3/3（本轮复跑）。
 > 2026-12-07 基线为后端 897、前端 1036、OpenSpec 40、网页快照 E2E 6/6。
 > 2026-12-06 基线为后端 823（1 skipped）、前端 1023、OpenSpec 38；2026-12-03 基线为后端 751、前端 987、OpenSpec 31。两版保留作历史记录。
 
@@ -48,10 +49,10 @@
 
 - **语义检索未实现**：`backend/app/domain/resource_search.py` 是有界词法检索，不建索引、不使用 embedding。
 - **学习者资料编辑未实现**：设置页只展示显示名、时区与每日目标，没有更新接口与表单。
-- **PostgreSQL 只做定向验证**：学习路径执行读取（三种读写交错、只读隔离）、apply 与来源竞争在真实一次性 PostgreSQL 实例上通过 23 项、跳过 1 项；全量后端 823 项仍只在 SQLite 运行，不得把定向结果说成 PostgreSQL 全量兼容。
+- **PostgreSQL 只做定向验证**：学习路径执行读取（三种读写交错、只读隔离）、apply 与来源竞争在真实一次性 PostgreSQL 实例上通过 23 项、跳过 1 项（2026-12-06）；网页导入的重复确认、项目删除重放与 quota 跨 TTL 另有 2 项定向通过（2026-12-08，PostgreSQL 18，独立库）。全量后端仍只在 SQLite 运行，不得把定向结果说成 PostgreSQL 全量兼容。
 - **真实 Provider 未联调**：学习路径生成与现有导师流程默认使用 Fake Runtime；真实模型输出质量、真实搜索站点内容与 Provider 行为仍未验证。
 - **网页快照只做受控传输验收**：端到端测试用测试连接工厂返回固定 HTML；本机 DNS 把公网域名解析到非公网 fake-IP，真实公网抓取、真实站点提取质量和公网页面变化未验证。
-- **网页快照的 PostgreSQL 行锁未验证**：容量与确认在 SQLite 上覆盖并发，PostgreSQL 实际行锁行为仍需真实实例；网页快照不支持快速练习。
+- **网页快照的 PostgreSQL 行锁只做定向验证**：容量与确认在 SQLite 上覆盖并发；PostgreSQL 18 上另有重复确认/项目删除重放与 quota 跨 TTL 两项定向通过（`pg_blocking_pids` 证实等待），但未覆盖全部竞争组合，也不是 PG 全量；网页快照不支持快速练习。
 - **E2E 为定向组合**：本轮 Playwright 运行导师既有回归 15 项与下一步建议 8 项（repeat 2），未运行仓库内全部 E2E 文件；学习路径/项目/资源/知识/任务/计划与执行视图的上一轮结果仍见 2026-12-06 记录。
 - **自动化视觉检查的边界**：确认框、提交中、失败重试、已应用与 390px 布局由 Playwright 截图检查，不等同于人工审美走查。
 - **学习路径执行首版已交付，但“掌握路径”阶段未完成**：执行视图已展示任务状态、节点级评估证据、练习记录与可解释建议；导师也已能基于任务、复习、评估证据与路径映射给出只读候选建议。自动生成评估/练习、跨路径汇总与自动调整计划仍未实现；建议不会自动改任务、计划或复习日期。题库题目暂无独立删除/移出项目 API。
@@ -92,3 +93,13 @@
   `resource-reading`（+2）与 `mentor-project-resource-search`（+1、~1）。
   主规格共 37 个，归档后 `openspec validate --all --strict` 为 40/40。
   验证证据见 `.scratch/web-immersive-reading/verification-log.md`。
+
+- 2026-12-08：归档 `mentor-workspace-consolidation` 至
+  `openspec/changes/archive/2026-12-08-mentor-workspace-consolidation`。归档前按
+  `review-spec-merge.md` 修正与现有布局冲突的 delta：`mentor-workspace` 增加
+  组合式工具活动/引用披露与安全摘要要求，`learning-navigation` 允许紧凑 header
+  显示项目/会话身份，`mentor-session` 明确原始工具输入/结果不得原样展示。
+  主规格同步更新 `mentor-workspace`（+2、~1、-1）、`learning-navigation`（~2）、
+  `mentor-session`（~2）、`mentor-answer-scope`（+2）。主规格仍为 37 个；
+  归档后 `openspec validate --all --strict` 为 39/39（37 个主规格 + 2 个已取消的
+  Lab 变更）。验证证据见 `.scratch/v2-baseline-closeout/verification-log.md`。
