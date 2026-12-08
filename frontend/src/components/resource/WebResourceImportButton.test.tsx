@@ -266,6 +266,42 @@ describe('WebResourceImportButton', () => {
 		expect(screen.getByTestId('web-preview-list').textContent).toContain('特征值分解入门');
 	});
 
+	it('缓存为空时刷新失败显示状态未知，并保留重试', async () => {
+		const refetch = vi.fn();
+		mocks.previews.mockReturnValue({
+			data: [],
+			isLoading: false,
+			isError: true,
+			error: new Error('network'),
+			refetch,
+		});
+		renderButton('p-1');
+		fireEvent.click(screen.getByRole('button', { name: /添加网页/ }));
+		const unknown = screen.getByTestId('web-preview-list-empty-unknown');
+		expect(unknown.textContent).toContain('上次读取时为空');
+		expect(unknown.textContent).toContain('无法确认');
+		expect(screen.queryByText('没有未完成的网页预览。')).toBeNull();
+		expect(screen.queryByTestId('web-preview-list-stale')).toBeNull();
+		fireEvent.click(screen.getByRole('button', { name: '重试' }));
+		expect(refetch).toHaveBeenCalled();
+	});
+
+	it('成功且没有候选时显示空列表', async () => {
+		mocks.previews.mockReturnValue({
+			data: [],
+			isLoading: false,
+			isError: false,
+			error: null,
+			refetch: vi.fn(),
+		});
+		renderButton('p-1');
+		fireEvent.click(screen.getByRole('button', { name: /添加网页/ }));
+		expect(screen.getByText('没有未完成的网页预览。')).toBeTruthy();
+		expect(screen.queryByTestId('web-preview-list-empty-unknown')).toBeNull();
+		expect(screen.queryByTestId('web-preview-list-error')).toBeNull();
+		expect(screen.queryByTestId('web-preview-list-stale')).toBeNull();
+	});
+
 	it('抓取失败给出可读错误且不产生预览', async () => {
 		mocks.create.mockRejectedValue(
 			new ApiRequestError('来源不是可读取的网页', {

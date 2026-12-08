@@ -339,7 +339,7 @@ export function WebResourceImportButton({ projectId }: { projectId?: string }) {
 
 						<section className="grid gap-2">
 							<h3 className="text-sm font-medium">未完成的预览</h3>
-							{previews.isError && previews.data ? (
+							{previews.isError && previews.data && previews.data.length > 0 ? (
 								<div
 									data-testid="web-preview-list-stale"
 									className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300/70 bg-amber-50/60 px-3 py-2 text-xs text-amber-800"
@@ -362,6 +362,21 @@ export function WebResourceImportButton({ projectId }: { projectId?: string }) {
 									className="grid gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive"
 								>
 									<span>未能读取未完成的预览，请重试。</span>
+									<Button
+										type="button"
+										variant="outline"
+										size="sm"
+										onClick={() => void previews.refetch()}
+									>
+										重试
+									</Button>
+								</div>
+							) : previews.isError && pending.length === 0 ? (
+								<div
+									data-testid="web-preview-list-empty-unknown"
+									className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300/70 bg-amber-50/60 px-3 py-2 text-xs text-amber-800"
+								>
+									<span>列表刷新失败；上次读取时为空，当前状态无法确认。</span>
 									<Button
 										type="button"
 										variant="outline"
