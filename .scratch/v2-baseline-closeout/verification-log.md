@@ -216,3 +216,38 @@ Playwright（隔离环境）：
 - 真实 Provider（模型）未联调；导师与出题仍使用 Fake Runtime。
 - 前端候选列表失败态由组件测试覆盖，未在浏览器中注入真实网络故障。
 - 两个已取消 Lab 变更保持 active 作为历史材料，未计入已交付能力。
+
+## 2026-12-08 — 独立复核收尾：工具活动摘要规格与空缓存失败态
+
+基线：HEAD `827fbc1`。
+
+### 变更范围
+
+1. `openspec/specs/mentor-workspace/spec.md` 与对应归档 delta
+   - Tool activity requirement 改为：折叠摘要显示工具调用次数与是否失败，不列具体工具；
+     展开显示友好名称、状态、安全输入/结果摘要、时长与失败。
+   - 场景同步；保留“原始工具输入/结果 JSON、Provider 错误与秘密不得原样展示”。
+   - 与 `mentor-session` 主规格核对：其折叠摘要要求范围/检索/引用/失败，展开要求
+     友好名称、状态与时长；未承诺折叠显示工具名，无冲突，未改动该主规格与其归档档案。
+2. `frontend/src/components/resource/WebResourceImportButton.tsx`
+   - 有缓存但为空且刷新失败时，显示“列表刷新失败；上次读取时为空，当前状态无法确认。”
+     及重试，不再显示“没有未完成的网页预览。”
+   - 有缓存非空时保持原有 stale 提示与列表；成功空列表仍显示空状态。
+3. `frontend/src/components/resource/WebResourceImportButton.test.tsx`（+2）
+   - 空缓存 + 失败：unknown 提示、无空列表文案、无 stale banner、重试调用 refetch。
+   - 成功空列表：显示空状态，无错误/未知/过期提示。
+
+### 实际执行的命令与结果
+
+| 命令 | 结果 |
+| --- | --- |
+| `node scripts/run-tests.mjs run src/components/resource/WebResourceImportButton.test.tsx --maxWorkers=2` | 10 passed |
+| `node scripts/run-tests.mjs run --maxWorkers=2` | 65 files / 1040 tests passed |
+| `npm run typecheck` / `npm run lint` / `npm run build` | 通过（构建仅既有 chunk 体积警告） |
+| `openspec validate --all --strict` | 39 passed，0 failed |
+
+### 限制
+
+- 未重新运行后端全量（本轮无后端改动）；此前 903 collected / 900 passed / 3 skipped
+  仍为本日基线。
+- 未做浏览器网络错误注入；空缓存失败态由组件测试覆盖。

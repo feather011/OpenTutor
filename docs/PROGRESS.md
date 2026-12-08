@@ -10,12 +10,12 @@
 | 后端测试 | `uv run pytest tests` | 903 collected，900 passed，3 skipped（SQLite；1 项既有条件跳过 + 2 项 PostgreSQL 定向在无 `OT_TEST_POSTGRES_URL` 时跳过） |
 | 前端静态检查 | `npm run lint` / `npm run typecheck` | 通过 |
 | 前端构建 | `npm run build` | 通过 |
-| 前端测试 | `node scripts/run-tests.mjs run --maxWorkers=2` | 65 files / 1038 tests passed |
+| 前端测试 | `node scripts/run-tests.mjs run --maxWorkers=2` | 65 files / 1040 tests passed |
 | 规格 | `openspec validate --all --strict` | 39 passed（37 个主规格 + 2 个已取消的进行中变更） |
 | E2E | Playwright：网页快照 3 项（repeat 6）、导师/建议 19 项、既有沉浸阅读 9 项 | 2026-12-08 网页快照 3 passed（本轮复跑）；网页快照 repeat 6/6、导师 19 passed、阅读 9 passed 为 2026-12-07 记录；隔离数据库、Fake Runtime、受控网页传输 |
 | PostgreSQL | 真实 PG：执行视图并发读取、apply、来源竞争定向套件（2026-12-06）；网页导入重复确认、项目删除重放与 quota 跨 TTL 定向（2026-12-08） | 2026-12-06 套件 23 passed、1 skipped（本轮未重跑）；2026-12-08 网页导入定向 2 passed（PostgreSQL 18，独立库，`pg_blocking_pids` 证实等待）；不是 PG 全量 |
 
-> 2026-12-08 基线为后端 900 passed（3 skipped）、前端 1038、OpenSpec 39、网页快照 E2E 3/3（本轮复跑）。
+> 2026-12-08 基线为后端 900 passed（3 skipped）、前端 1040、OpenSpec 39、网页快照 E2E 3/3（本轮复跑）。
 > 2026-12-07 基线为后端 897、前端 1036、OpenSpec 40、网页快照 E2E 6/6。
 > 2026-12-06 基线为后端 823（1 skipped）、前端 1023、OpenSpec 38；2026-12-03 基线为后端 751、前端 987、OpenSpec 31。两版保留作历史记录。
 
