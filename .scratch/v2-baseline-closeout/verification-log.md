@@ -168,6 +168,10 @@
 | `uv run pytest tests -q -p no:cacheprovider` | 903 collected，900 passed，3 skipped（exit 0；SQLite，1 项既有条件跳过 + 2 项 PG 定向因无 `OT_TEST_POSTGRES_URL` 跳过） |
 | `OT_TEST_POSTGRES_URL=postgresql://opentutor_probe:***@127.0.0.1:15439/postgres uv run pytest tests/test_web_import_postgres.py -q -p no:cacheprovider` | 2 passed（真实 PostgreSQL 18，临时容器，每例独立迁移库） |
 
+补充活动断言后复跑：`uv run pytest tests/test_web_import_service.py` → 14 passed；
+PostgreSQL 两项在重建的同一临时容器上 → 2 passed（容器随后再次删除）。全量 903/900/3
+在补充断言前执行，生产代码与断言后一致，受影响的两个文件已单独复跑。
+
 前端（`D:\OpenTutor\frontend`）：
 
 | 命令 | 结果 |
@@ -199,7 +203,8 @@ Playwright（隔离环境）：
   fixture 每例创建唯一 `opentutor_test_<hex>` 数据库并在结束时 `DROP ... WITH (FORCE)`。
 - 断言实际连接为 PostgreSQL（`version()` 含 PostgreSQL、`current_database()` 匹配），
   并通过 `pg_blocking_pids` 证明删除/重复确认与 quota 等待是独立连接真实阻塞，而非
-  仅事件调度。
+  仅事件调度。确认重放用例还断言资源、快照、项目关联与资源类活动结果
+  （1/1/0/1；活动保留原项目 id），quota 用例断言旧候选过期、新候选 ID 与有效期。
 - 运行后确认无 `opentutor_test_%` 残留库；已删除本次容器，`docker ps -a` 无其他
   opentutor 容器。
 
