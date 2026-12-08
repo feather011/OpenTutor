@@ -80,6 +80,7 @@ import type {
 	MentorProviderSchema,
 	MentorSessionSummary,
 	MentorStreamEvent,
+	MentorTeachingApproach,
 	PlanEntry,
 	PlanQueryOptions,
 	PlanView,
@@ -1002,6 +1003,7 @@ export function streamMentorMessage(
 		clientMessageId?: string;
 		signal?: AbortSignal;
 		answerScope?: MentorAnswerScope;
+		teachingApproach?: MentorTeachingApproach;
 		focus?: MentorFocus;
 	} = {},
 ): AsyncGenerator<MentorStreamEvent> {

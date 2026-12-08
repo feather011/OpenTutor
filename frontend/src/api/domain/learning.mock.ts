@@ -53,6 +53,7 @@ import type {
 	MentorSession,
 	MentorSessionSummary,
 	MentorStreamEvent,
+	MentorTeachingApproach,
 	MentorToolCall,
 	QuestionBankAttempt,
 	QuestionBankItem,
@@ -2001,6 +2002,7 @@ export async function* streamMentorMessage(
 		clientMessageId?: string;
 		signal?: AbortSignal;
 		answerScope?: MentorAnswerScope;
+		teachingApproach?: MentorTeachingApproach;
 		focus?: MentorFocus;
 	} = {},
 ): AsyncGenerator<MentorStreamEvent> {
@@ -2022,6 +2024,7 @@ export async function* streamMentorMessage(
 		content,
 		createdAt: now,
 		answerScope,
+		teachingApproach: options.teachingApproach ?? 'auto',
 		answerResourceIds: selectedSnapshot,
 		answerFocusResourceId: options.focus?.resourceId,
 		answerFocusParagraphId: options.focus?.paragraphId,
@@ -2042,6 +2045,8 @@ export async function* streamMentorMessage(
 		userMessageId: user.id,
 		messageId,
 		createdAt: now,
+		teachingApproach: user.teachingApproach ?? null,
+		teachingApproachReported: true,
 	};
 	const answer = `这是演示导师的回复。你问的是：「${content}」。真实后端会在这里调用模型并读取项目数据。`;
 	assistant.content = answer;
@@ -2135,6 +2140,8 @@ export async function* retryMentorMessage(
 		userMessageId: user.id,
 		messageId: assistantId,
 		createdAt: now,
+		teachingApproach: user.teachingApproach ?? null,
+		teachingApproachReported: true,
 	};
 	const answer = `这是演示导师的重试回复。你问的是：「${user.content}」。`;
 	const assistant = session.messages.at(-1);

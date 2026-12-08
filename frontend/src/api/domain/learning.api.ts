@@ -87,6 +87,7 @@ import type {
 	MentorProviderSchema,
 	MentorSessionSummary,
 	MentorStreamEvent,
+	MentorTeachingApproach,
 	MentorToolCall,
 	MasterySummary,
 	ProgressSummary,
@@ -1887,6 +1888,14 @@ function parseAnswerScope(raw: unknown): MentorAnswerScope | undefined {
 	return raw;
 }
 
+function parseTeachingApproach(raw: unknown): MentorTeachingApproach | undefined {
+	if (raw === undefined || raw === null) return undefined;
+	if (raw !== 'auto' && raw !== 'direct' && raw !== 'hint' && raw !== 'guided') {
+		throw invalidResponse(`teachingApproach 取值非法：${String(raw)}`);
+	}
+	return raw;
+}
+
 function parseMentorRetrieval(raw: unknown): MentorRetrieval | undefined {
 	if (!isRecord(raw)) return undefined;
 	const scope = parseAnswerScope(raw.scope);
@@ -2019,6 +2028,7 @@ function parseMentorMessage(raw: unknown): MentorMessage {
 		toolCalls: raw.toolCalls.map(parseMentorToolCall),
 		citations: Array.isArray(raw.citations) ? raw.citations.map(parseMentorCitation) : [],
 		answerScope: parseAnswerScope(raw.answerScope),
+		teachingApproach: parseTeachingApproach(raw.teachingApproach),
 		answerResourceIds: Array.isArray(raw.answerResourceIds)
 			? raw.answerResourceIds.map((id) => requireString(id, 'answerResourceIds'))
 			: [],
@@ -2248,14 +2258,19 @@ function parseMentorEvent(event: string, data: unknown): MentorStreamEvent {
 		throw invalidResponse('导师事件数据应当是对象');
 	}
 	switch (event) {
-		case 'message_start':
+		case 'message_start': {
+			const reported = Object.prototype.hasOwnProperty.call(data, 'teachingApproach');
+			const approach = reported ? parseTeachingApproach(data.teachingApproach) : undefined;
 			return {
 				type: 'message_start',
 				sessionId: requireString(data.sessionId, 'sessionId'),
 				userMessageId: requireString(data.userMessageId, 'userMessageId'),
 				messageId: requireString(data.messageId, 'messageId'),
 				createdAt: requireString(data.createdAt, 'createdAt'),
+				teachingApproach: approach ?? null,
+				teachingApproachReported: reported,
 			};
+		}
 		case 'suggestions':
 			return {
 				type: 'suggestions',
@@ -2463,6 +2478,7 @@ export async function* streamMentorMessage(
 		clientMessageId?: string;
 		signal?: AbortSignal;
 		answerScope?: MentorAnswerScope;
+		teachingApproach?: MentorTeachingApproach;
 		focus?: MentorFocus;
 	} = {},
 ): AsyncGenerator<MentorStreamEvent> {
@@ -2473,6 +2489,7 @@ export async function* streamMentorMessage(
 			content,
 			clientMessageId: options.clientMessageId,
 			answerScope: options.answerScope ?? 'general',
+			teachingApproach: options.teachingApproach ?? 'auto',
 			clientTimezone: localTimeZone(),
 			...(options.focus ? { focus: options.focus } : {}),
 		},

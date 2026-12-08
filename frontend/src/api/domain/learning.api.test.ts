@@ -1905,6 +1905,145 @@ data: {"messageId":"m-1","status":"complete"}
 		expect(body.answerScope).toBe('project');
 	});
 
+	it('把教学方式放进流式请求体，缺省为 auto', async () => {
+		const fetchStub = installFetch(
+			() =>
+				new Response(
+					`event: message_end
+data: {"messageId":"m-1","status":"complete"}
+
+`,
+					{
+						status: 200,
+						headers: { 'Content-Type': 'text/event-stream' },
+					},
+				),
+		);
+
+		for await (const _event of streamMentorMessage('s-1', 'hi')) {
+			void _event;
+		}
+		const body = JSON.parse(fetchStub.calls[0].body as string) as Record<string, unknown>;
+		expect(body.teachingApproach).toBe('auto');
+
+		const hintStub = installFetch(
+			() =>
+				new Response(
+					`event: message_end
+data: {"messageId":"m-1","status":"complete"}
+
+`,
+					{
+						status: 200,
+						headers: { 'Content-Type': 'text/event-stream' },
+					},
+				),
+		);
+		for await (const _event of streamMentorMessage('s-1', 'hi', {
+			teachingApproach: 'hint',
+		})) {
+			void _event;
+		}
+		const hintBody = JSON.parse(hintStub.calls[0].body as string) as Record<string, unknown>;
+		expect(hintBody.teachingApproach).toBe('hint');
+	});
+
+	it('message_start 报告教学方式；显式 null 与缺少键可区分', async () => {
+		const streamOnce = async (payload: string) => {
+			installFetch(
+				() =>
+					new Response(`event: message_start\ndata: ${payload}\n\n`, {
+						status: 200,
+						headers: { 'Content-Type': 'text/event-stream' },
+					}),
+			);
+			const events = [];
+			for await (const event of streamMentorMessage('s-1', 'hi')) {
+				events.push(event);
+			}
+			return events[0];
+		};
+
+		const reported = await streamOnce(
+			'{"sessionId":"s-1","userMessageId":"u-1","messageId":"m-1","createdAt":"2026-11-20T00:00:00.000Z","teachingApproach":"hint"}',
+		);
+		expect(reported).toMatchObject({
+			type: 'message_start',
+			teachingApproach: 'hint',
+			teachingApproachReported: true,
+		});
+
+		const legacy = await streamOnce(
+			'{"sessionId":"s-1","userMessageId":"u-1","messageId":"m-1","createdAt":"2026-11-20T00:00:00.000Z","teachingApproach":null}',
+		);
+		expect(legacy).toMatchObject({
+			type: 'message_start',
+			teachingApproach: null,
+			teachingApproachReported: true,
+		});
+
+		const unsupported = await streamOnce(
+			'{"sessionId":"s-1","userMessageId":"u-1","messageId":"m-1","createdAt":"2026-11-20T00:00:00.000Z"}',
+		);
+		expect(unsupported).toMatchObject({
+			type: 'message_start',
+			teachingApproach: null,
+			teachingApproachReported: false,
+		});
+	});
+
+	it('解析消息上的教学方式，未知值报错', async () => {
+		installFetch(() =>
+			jsonResponse({
+				items: [
+					{
+						id: 'm-1',
+						role: 'user',
+						content: '先给提示',
+						status: 'complete',
+						toolCalls: [],
+						teachingApproach: 'hint',
+						createdAt: '2026-11-20T00:00:00.000Z',
+					},
+					{
+						id: 'm-2',
+						role: 'user',
+						content: '旧消息',
+						status: 'complete',
+						toolCalls: [],
+						teachingApproach: null,
+						createdAt: '2026-11-20T00:00:01.000Z',
+					},
+				],
+				hasMore: false,
+				running: false,
+			}),
+		);
+
+		const page = await listMentorMessages('s-1');
+		expect(page.items[0]?.teachingApproach).toBe('hint');
+		expect(page.items[1]?.teachingApproach).toBeUndefined();
+
+		installFetch(() =>
+			jsonResponse({
+				items: [
+					{
+						id: 'm-3',
+						role: 'user',
+						content: '非法',
+						status: 'complete',
+						toolCalls: [],
+						teachingApproach: 'socratic',
+						createdAt: '2026-11-20T00:00:02.000Z',
+					},
+				],
+				hasMore: false,
+				running: false,
+			}),
+		);
+		await expect(listMentorMessages('s-1')).rejects.toThrow(/teachingApproach/);
+	});
+
 	it('流式请求被拒绝时抛出统一错误', async () => {
 		installFetch(() => jsonResponse({ code: 'mentor_run_conflict', message: '正在回答' }, 409));
 		await expect(async () => {

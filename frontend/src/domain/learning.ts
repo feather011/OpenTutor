@@ -563,6 +563,7 @@ export interface ChatMessage {
 	citations?: MentorCitation[];
 	/** 演示数据也可以带上与真实消息同形的回答范围与检索记录。 */
 	answerScope?: MentorAnswerScope;
+	teachingApproach?: MentorTeachingApproach;
 	answerResourceIds?: string[];
 	answerFocusResourceId?: string;
 	answerFocusParagraphId?: string;
@@ -589,6 +590,9 @@ export interface MentorSession {
 
 /** 一次导师回答的资料范围：普通对话 / 整个项目 / 已选资料。 */
 export type MentorAnswerScope = 'general' | 'project' | 'selected';
+
+/** 每轮请求的教学方式；auto 由导师按问题自行选择。 */
+export type MentorTeachingApproach = 'auto' | 'direct' | 'hint' | 'guided';
 
 /** 资源回答轮次的检索覆盖情况（服务端记录，不由模型生成）。 */
 export interface MentorRetrieval {
@@ -767,6 +771,8 @@ export interface MentorMessage {
 	citations: MentorCitation[];
 	/** 用户消息：这一问按什么范围回答。 */
 	answerScope?: MentorAnswerScope;
+	/** 用户消息：这一问请求的教学方式；旧消息没有记录。 */
+	teachingApproach?: MentorTeachingApproach;
 	/** 用户消息：发送时记录的已选资料 ID（重试沿用）。 */
 	answerResourceIds?: string[];
 	/** 用户消息：选段提问的资料/段落。 */
@@ -796,6 +802,10 @@ export type MentorStreamEvent =
 			userMessageId: string;
 			messageId: string;
 			createdAt: string;
+			/** 服务端记录的请求；null 表示改版前无请求。 */
+			teachingApproach: MentorTeachingApproach | null;
+			/** 服务端是否报告了该字段；false 表示后端不支持，不能声称已生效。 */
+			teachingApproachReported: boolean;
 	  }
 	| { type: 'suggestions'; suggestions: MentorSuggestionBlock }
 	| { type: 'text_delta'; messageId: string; delta: string }

@@ -28,6 +28,7 @@ import type {
 	LearningProject,
 	LearningTask,
 	MentorAnswerScope,
+	MentorTeachingApproach,
 	Resource,
 	ResourceDraft,
 	ResourcePatch,
@@ -1151,6 +1152,7 @@ export function useMentorStream(sessionId: string | undefined, onEvent: MentorSt
 			clientMessageId?: string,
 			answerScope: MentorAnswerScope = 'general',
 			focus?: import('@/domain/learning').MentorFocus,
+			teachingApproach: MentorTeachingApproach = 'auto',
 		) => {
 			if (!sessionId) {
 				return;
@@ -1165,6 +1167,7 @@ export function useMentorStream(sessionId: string | undefined, onEvent: MentorSt
 					clientMessageId,
 					signal: abort.signal,
 					answerScope,
+					teachingApproach,
 					focus,
 				})) {
 					onEvent(event);
