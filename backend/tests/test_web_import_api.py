@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import socket
 from collections.abc import Iterator
 from typing import Any
 
@@ -14,12 +13,12 @@ from fastapi.testclient import TestClient
 from app.core.app import create_app
 from app.core.config import Settings
 from app.core.identity import USER_ID_HEADER
+from tests.public_dns_double import public_web_dns
 
 USER_A = "user-a"
 USER_B = "user-b"
 HEADERS_A = {USER_ID_HEADER: USER_A}
 HEADERS_B = {USER_ID_HEADER: USER_B}
-PUBLIC_IP = "93.184.216.34"
 
 ARTICLE = """<!doctype html>
 <html><head><title>特征值分解入门 - 示例站</title><meta charset="utf-8"></head>
@@ -82,14 +81,7 @@ def client(
     settings: Settings,
     header_identity_resolver,
     migrated_database_url: str,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[TestClient]:
-    async def public_dns(
-        _self: asyncio.AbstractEventLoop, _host: str, port: int, **_kwargs: object
-    ) -> list[tuple[int, int, int, str, tuple[str, int]]]:
-        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (PUBLIC_IP, port))]
-
-    monkeypatch.setattr(asyncio.BaseEventLoop, "getaddrinfo", public_dns)
     app: FastAPI = create_app(
         settings,
         identity_resolver=header_identity_resolver,
@@ -105,22 +97,29 @@ def _project(client: TestClient) -> str:
     return str(response.json()["id"])
 
 
-def _preview(client: TestClient, project_id: str | None = None) -> dict[str, Any]:
+def _preview(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    project_id: str | None = None,
+) -> dict[str, Any]:
     body: dict[str, Any] = {"url": "https://example.org/article"}
     if project_id is not None:
         body["projectId"] = project_id
-    response = client.post("/api/resources/web/previews", json=body, headers=HEADERS_A)
+    with public_web_dns(monkeypatch):
+        response = client.post("/api/resources/web/previews", json=body, headers=HEADERS_A)
     assert response.status_code == 201, response.text
     preview: dict[str, Any] = response.json()
     return preview
 
 
-def test_preview_list_detail_cancel_and_zero_formal_writes(client: TestClient) -> None:
+def test_preview_list_detail_cancel_and_zero_formal_writes(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     project_id = _project(client)
     before_resources = client.get("/api/resources", headers=HEADERS_A).json()
     before_activities = client.get("/api/activities", headers=HEADERS_A).json()
 
-    created = _preview(client, project_id)
+    created = _preview(client, monkeypatch, project_id)
     assert created["projectId"] == project_id
     assert created["title"].startswith("特征值分解入门")
     assert created["sourceName"] == "example.org"
@@ -162,12 +161,13 @@ def test_preview_capacity_and_cross_account(
     from app.domain import web_import
 
     monkeypatch.setattr(web_import, "MAX_PENDING_PREVIEWS", 1)
-    first = _preview(client)
-    second = client.post(
-        "/api/resources/web/previews",
-        json={"url": "https://example.org/article"},
-        headers=HEADERS_A,
-    )
+    first = _preview(client, monkeypatch)
+    with public_web_dns(monkeypatch):
+        second = client.post(
+            "/api/resources/web/previews",
+            json={"url": "https://example.org/article"},
+            headers=HEADERS_A,
+        )
     assert second.status_code == 409
     assert second.json()["code"] == "web_preview_capacity_reached"
 
@@ -177,15 +177,18 @@ def test_preview_capacity_and_cross_account(
     assert foreign.json()["code"] == "web_preview_not_found"
 
 
-def test_preview_rejects_wrong_project_and_fetch_failures(client: TestClient) -> None:
+def test_preview_rejects_wrong_project_and_fetch_failures(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     other_project = client.post(
         "/api/projects", json={"name": "别人的项目"}, headers=HEADERS_B
     ).json()["id"]
-    stolen = client.post(
-        "/api/resources/web/previews",
-        json={"url": "https://example.org/article", "projectId": other_project},
-        headers=HEADERS_A,
-    )
+    with public_web_dns(monkeypatch):
+        stolen = client.post(
+            "/api/resources/web/previews",
+            json={"url": "https://example.org/article", "projectId": other_project},
+            headers=HEADERS_A,
+        )
     assert stolen.status_code == 404
     assert stolen.json()["code"] == "web_preview_project_unavailable"
 
@@ -201,10 +204,10 @@ def test_preview_rejects_wrong_project_and_fetch_failures(client: TestClient) ->
 
 
 def test_confirm_creates_one_web_resource_and_replay_follows_its_life(
-    client: TestClient,
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     project_id = _project(client)
-    preview = _preview(client, project_id)
+    preview = _preview(client, monkeypatch, project_id)
 
     confirmed = client.post(
         f"/api/resources/web/previews/{preview['candidateId']}/confirm",
@@ -247,10 +250,10 @@ def test_confirm_creates_one_web_resource_and_replay_follows_its_life(
 
 
 def test_confirmed_replay_after_project_unlink_does_not_recreate_the_link(
-    client: TestClient,
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     project_id = _project(client)
-    preview = _preview(client, project_id)
+    preview = _preview(client, monkeypatch, project_id)
     resource = client.post(
         f"/api/resources/web/previews/{preview['candidateId']}/confirm",
         headers=HEADERS_A,

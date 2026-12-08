@@ -54,9 +54,7 @@ def upgrade() -> None:
         "web_import_candidates",
         ["user_id", "expires_at"],
     )
-    op.create_index(
-        "ix_web_import_candidates_project", "web_import_candidates", ["project_id"]
-    )
+    op.create_index("ix_web_import_candidates_project", "web_import_candidates", ["project_id"])
 
     op.create_table(
         "resource_web_snapshots",
@@ -95,9 +93,7 @@ def downgrade() -> None:
         sa.text("SELECT COUNT(*) FROM web_import_candidates WHERE status != 'cancelled'")
     ).scalar_one()
     if snapshots or candidates:
-        raise RuntimeError(
-            "无法降级：已有网页快照或未取消的预览候选；请先处理这些数据"
-        )
+        raise RuntimeError("无法降级：已有网页快照或未取消的预览候选；请先处理这些数据")
 
     op.drop_table("web_preview_quotas")
     op.drop_table("resource_web_snapshots")

@@ -8,12 +8,10 @@ controlled HTML. It reuses the production app and routes.
 from __future__ import annotations
 
 import asyncio
-import socket
 from typing import cast
 
 from app.core.app import create_app
-
-PUBLIC_IP = "93.184.216.34"
+from tests.public_dns_double import make_public_dns
 
 ARTICLE_A = """<!doctype html><html><head><title>E2E 网页快照 A</title><meta charset="utf-8"></head>
 <body><article><h1>E2E 网页快照 A</h1>
@@ -76,11 +74,8 @@ async def fake_connection(
     return reader, cast(asyncio.StreamWriter, FakeWriter(reader, host, port))
 
 
-async def fake_dns(
-    _self: asyncio.AbstractEventLoop, _host: str, port: int, **_kwargs: object
-) -> list[tuple[int, int, int, str, tuple[str, int]]]:
-    return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (PUBLIC_IP, port))]
-
-
-asyncio.BaseEventLoop.getaddrinfo = fake_dns  # type: ignore[assignment, method-assign]
+_original_getaddrinfo = asyncio.BaseEventLoop.getaddrinfo
+asyncio.BaseEventLoop.getaddrinfo = make_public_dns(  # type: ignore[assignment, method-assign]
+    _original_getaddrinfo
+)
 app = create_app(web_connection_factory=fake_connection)
