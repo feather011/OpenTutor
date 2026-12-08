@@ -339,7 +339,39 @@ export function WebResourceImportButton({ projectId }: { projectId?: string }) {
 
 						<section className="grid gap-2">
 							<h3 className="text-sm font-medium">未完成的预览</h3>
-							{previews.isLoading ? (
+							{previews.isError && previews.data ? (
+								<div
+									data-testid="web-preview-list-stale"
+									className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300/70 bg-amber-50/60 px-3 py-2 text-xs text-amber-800"
+								>
+									<span>列表刷新失败，下面可能不是最新候选。</span>
+									<Button
+										type="button"
+										variant="outline"
+										size="sm"
+										onClick={() => void previews.refetch()}
+									>
+										重试
+									</Button>
+								</div>
+							) : null}
+							{previews.isError && !previews.data ? (
+								<div
+									data-testid="web-preview-list-error"
+									role="alert"
+									className="grid gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+								>
+									<span>未能读取未完成的预览，请重试。</span>
+									<Button
+										type="button"
+										variant="outline"
+										size="sm"
+										onClick={() => void previews.refetch()}
+									>
+										重试
+									</Button>
+								</div>
+							) : previews.isLoading && !previews.data ? (
 								<p className="text-sm text-text-tertiary">正在读取…</p>
 							) : pending.length === 0 ? (
 								<p className="text-sm text-text-tertiary">没有未完成的网页预览。</p>

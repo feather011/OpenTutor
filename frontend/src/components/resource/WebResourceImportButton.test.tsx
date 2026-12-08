@@ -235,6 +235,37 @@ describe('WebResourceImportButton', () => {
 		expect(screen.getByTestId('web-preview-list').textContent).toContain('未关联候选');
 	});
 
+	it('候选列表加载失败时显示错误和重试，不冒充空列表', async () => {
+		const refetch = vi.fn();
+		mocks.previews.mockReturnValue({
+			data: undefined,
+			isLoading: false,
+			isError: true,
+			error: new Error('network'),
+			refetch,
+		});
+		renderButton('p-1');
+		fireEvent.click(screen.getByRole('button', { name: /添加网页/ }));
+		expect(screen.getByTestId('web-preview-list-error')).toBeTruthy();
+		expect(screen.queryByText('没有未完成的网页预览。')).toBeNull();
+		fireEvent.click(screen.getByRole('button', { name: '重试' }));
+		expect(refetch).toHaveBeenCalled();
+	});
+
+	it('有缓存时刷新失败保留列表并提示可能过期', async () => {
+		mocks.previews.mockReturnValue({
+			data: [PREVIEW],
+			isLoading: false,
+			isError: true,
+			error: new Error('network'),
+			refetch: vi.fn(),
+		});
+		renderButton('p-1');
+		fireEvent.click(screen.getByRole('button', { name: /添加网页/ }));
+		expect(screen.getByTestId('web-preview-list-stale')).toBeTruthy();
+		expect(screen.getByTestId('web-preview-list').textContent).toContain('特征值分解入门');
+	});
+
 	it('抓取失败给出可读错误且不产生预览', async () => {
 		mocks.create.mockRejectedValue(
 			new ApiRequestError('来源不是可读取的网页', {
