@@ -191,3 +191,18 @@ Active 的 `deepseek-flash`。密钥只从本机环境变量读取，未输出�
   2026-12-09 实际执行为 4 个会话、不满足该条件。
 - `real-provider-run-2026-12-09.md`：新增“会话隔离核对”，在判定表、刷新说明与局限中
   明确同会话历史影响，不再称逐题独立对照。
+
+## 2026-12-09 — 6.5 独立会话驱动准备与 Fake Runtime 演练（无真实调用、无费用）
+
+- 驱动：`backend/tests/manual/verify_mentor_teaching_provider.py`；12 条对照使用 12 个独立会话，
+  发送前检查历史为空并记录 `question / mode / session / history_before`；刷新、重试、无证据、
+  建议块各用独立会话；每条完成后原子写证据，失败保留已记录结果且不自动重跑；凭据删除路径为
+  `/mentor/credentials/{id}`；清理前后记录状态。
+- 正常演练：12 条 / 12 个 session / 历史均为 0；刷新保留 hint；失败重试成功且只有一条用户消息；
+  无证据为固定文本；建议块 empty；清理前 16 个会话/1 个凭据/资源/项目均存在，清理后均 404 或不在列表。
+- 清理失败演练：`--simulate-cleanup-failure` 退出码 1，12 条结果与错误保留；手动清理后
+  16 个会话全 404、凭据为空、资源/项目 404，记录在证据的 `manual_recovery` 中。
+- 详细记录：`dry-run-2026-12-09.md`；证据：`dry-run-evidence.json`、
+  `dry-run-cleanup-failure.json`。Fake Runtime 结果不代表真实模型效果。
+- 真实执行预计 15 次模型调用；上次 DeepSeek `deepseek-flash` 观测累计 0.06 CNY、余额 4.87 CNY，
+  实际费用与余额更新仍有不确定性。6.5 仍未完成，未发起真实调用。
