@@ -40,7 +40,7 @@
 - [x] 6.2 前端全量：`node scripts/run-tests.mjs run --maxWorkers=2`、`npm run typecheck`、`npm run lint`、`npm run build`；记录结果。
 - [x] 6.3 隔离浏览器验收（SQLite + Fake Runtime + 受控网页）：工作区与阅读面板各发送 auto/hint/guided 并刷新验证请求标签与重试沿用原请求；两条练习流程分别验收；复练提交与刷新恢复；桌面与 390px 无横向溢出；用缺少 `message_start` 报告的桩服务确认“未确认”提示。
 - [x] 6.4 掌握度边界：确认导师练习创建独立评估且无知识点关联，阅读/对话/完成任务不产生节点证据，共享评估展示不变；用现有证据测试与查询核对并记录。
-- [ ] 6.5 真实 Provider 小样本（仅在有已授权配置时）：固定两三个问题，比较 `auto` 的选择与 `direct`/`hint`/`guided` 的实际遵循度，记录模型、样本与人工判断；无配置则记录未验证，不以 Mock 结果推断教学质量。
+- [x] 6.5 真实 Provider 小样本（仅在有已授权配置时）：固定两三个问题，比较 `auto` 的选择与 `direct`/`hint`/`guided` 的实际遵循度，记录模型、样本与人工判断；无配置则记录未验证，不以 Mock 结果推断教学质量。
 
 ## 7. 文档
 
