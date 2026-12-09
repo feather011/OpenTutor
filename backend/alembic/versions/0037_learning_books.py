@@ -233,7 +233,10 @@ def downgrade() -> None:
     )
     stored += int(
         bind.execute(
-            sa.text("SELECT COUNT(*) FROM mentor_exercise_drafts WHERE book_chapter_id IS NOT NULL")
+            sa.text(
+                "SELECT COUNT(*) FROM mentor_exercise_drafts "
+                "WHERE book_chapter_id IS NOT NULL OR origin = 'book'"
+            )
         ).scalar_one()
     )
     if stored:

@@ -333,4 +333,16 @@ PG 临时容器 `opentutor-v2-pg-books` 已删除，无 `opentutor_test_%` 残�
 - 本地开发库 `backend/var/opentutor.db` 曾被误用无 URL 的 alembic 升级到 0037；随即 downgrade
   回 0036（当时书表为空），未删除业务数据。后续迁移测试均使用临时库。
 - 未实现模型调用、学习书页面、书练习；设计评审任务仍未勾选，整体设计未验收。
-最终全量：**942 collected，926 passed，16 skipped**（3 既有 + 10 资源锁 PG + 3 学习书 PG，无 env 跳过）。
+最终全量：**946 collected，928 passed，18 skipped**（3 既有 + 10 资源锁 PG + 5 学习书 PG，无 env 跳过）。
+
+## 2026-12-09 — 0037 降级保护补强（origin 与 book_chapter_id）
+
+- 迁移降级检查改为 `book_chapter_id IS NOT NULL OR origin = 'book'`：任一条件都拒绝降级。
+- SQLite 新增两测：`origin='book'` 且无章节的草稿阻止降级；普通 origin 但 `book_chapter_id` 非空的草稿阻止降级；
+  均断言版本仍为 0037、表仍在、记录字段原样。普通 mentor/reading 草稿（两者均为空）仍可正常往返。
+- PostgreSQL 新增两测：book-origin 草稿、真实 book/chapter + 关联草稿；同样断言拒绝后版本、记录与书表保持原样。
+  PG 因外键，关联草稿测试同时存在书数据，不能单独隔离列条件；SQLite 用缺失章节 id 隔离验证。
+- 结果：`tests/test_migrations.py` **50 passed**；`tests/test_learning_books_postgres.py` **5 passed**
+  （临时 PG 18，端口 15440）。
+- 普通旧草稿往返测试保留并通过。
+- 首次全量恰逢日期跨午夜，4 个 suggestion 测试因 `TODAY` 在导入时固定、服务端已到次日而把 `task_due` 变成 `task_overdue`；隔离复跑通过，随后全量重跑 **946 collected / 928 passed / 18 skipped**。这是测试对日期的既有敏感性，非本次迁移逻辑回归。

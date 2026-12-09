@@ -199,3 +199,54 @@ async def test_learning_book_old_drafts_and_empty_downgrade_on_postgres(
 
     await asyncio.to_thread(command.upgrade, config, "head")
     assert await _version(url) == "0037_learning_books"
+
+
+@pytest.mark.asyncio
+async def test_downgrade_refuses_book_origin_draft_on_postgres(
+    postgres_database: tuple[str, Config],
+) -> None:
+    url, config = postgres_database
+    await _execute(
+        url,
+        "INSERT INTO mentor_exercise_drafts (id, user_id, project_id, resource_ids, payload, "
+        "status, origin, created_at, updated_at) VALUES ('d-book', 'u-1', 'p-1', '[]', '{}', "
+        "'pending', 'book', now(), now())",
+    )
+    with pytest.raises(RuntimeError):
+        await asyncio.to_thread(command.downgrade, config, "-1")
+    assert await _version(url) == "0037_learning_books"
+    row = await _scalar(
+        url,
+        "SELECT origin || ':' || COALESCE(book_chapter_id, '') FROM mentor_exercise_drafts "
+        "WHERE id='d-book'",
+    )
+    assert row == "book:"
+
+
+@pytest.mark.asyncio
+async def test_downgrade_refuses_chapter_linked_draft_on_postgres(
+    postgres_database: tuple[str, Config],
+) -> None:
+    url, config = postgres_database
+    await _book(url)
+    await _execute(
+        url,
+        "INSERT INTO learning_book_chapters (id, book_id, position, title, content, citations, "
+        "status, version, created_at, updated_at) VALUES ('c-1', 'b-1', 0, '第一章', '', '[]', "
+        "'outline', 1, now(), now())",
+    )
+    await _execute(
+        url,
+        "INSERT INTO mentor_exercise_drafts (id, user_id, project_id, resource_ids, payload, "
+        "status, origin, book_chapter_id, created_at, updated_at) VALUES ('d-linked', 'u-1', "
+        "'p-1', '[]', '{}', 'pending', 'mentor', 'c-1', now(), now())",
+    )
+    with pytest.raises(RuntimeError):
+        await asyncio.to_thread(command.downgrade, config, "-1")
+    assert await _version(url) == "0037_learning_books"
+    row = await _scalar(
+        url,
+        "SELECT origin || ':' || book_chapter_id FROM mentor_exercise_drafts WHERE id='d-linked'",
+    )
+    assert row == "mentor:c-1"
+    assert await _scalar(url, "SELECT COUNT(*) FROM learning_books") == 1

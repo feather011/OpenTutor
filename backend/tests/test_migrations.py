@@ -1736,3 +1736,55 @@ def test_learning_book_downgrade_roundtrip_when_empty(
 
     command.upgrade(config, "head")
     assert _version_rows(path) == ["0037_learning_books"]
+
+
+def test_learning_book_downgrade_refuses_book_origin_draft(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    path = tmp_path / "learning-book-origin-draft.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO mentor_exercise_drafts (id, user_id, project_id, resource_ids, "
+            "payload, status, origin, created_at, updated_at) VALUES ('d-book', 'u-1', "
+            "'p-1', '[]', '{}', 'pending', 'book', '2026-12-01', '2026-12-01')"
+        )
+        connection.commit()
+
+    with pytest.raises(RuntimeError):
+        command.downgrade(config, "-1")
+
+    assert _version_rows(path) == ["0037_learning_books"]
+    assert "learning_books" in _tables(path)
+    with sqlite3.connect(path) as connection:
+        row = connection.execute(
+            "SELECT origin, book_chapter_id FROM mentor_exercise_drafts WHERE id='d-book'"
+        ).fetchone()
+        assert row == ("book", None)
+
+
+def test_learning_book_downgrade_refuses_chapter_linked_draft(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    path = tmp_path / "learning-book-linked-draft.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO mentor_exercise_drafts (id, user_id, project_id, resource_ids, "
+            "payload, status, origin, book_chapter_id, created_at, updated_at) VALUES "
+            "('d-linked', 'u-1', 'p-1', '[]', '{}', 'pending', 'mentor', 'c-missing', "
+            "'2026-12-01', '2026-12-01')"
+        )
+        connection.commit()
+
+    with pytest.raises(RuntimeError):
+        command.downgrade(config, "-1")
+
+    assert _version_rows(path) == ["0037_learning_books"]
+    with sqlite3.connect(path) as connection:
+        row = connection.execute(
+            "SELECT origin, book_chapter_id FROM mentor_exercise_drafts WHERE id='d-linked'"
+        ).fetchone()
+        assert row == ("mentor", "c-missing")
