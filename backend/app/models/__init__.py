@@ -22,6 +22,12 @@ from app.models.knowledge import (
     KnowledgeNodeResourceRow,
     KnowledgeNodeRow,
 )
+from app.models.learning_book import (
+    LearningBookChapterPreviewRow,
+    LearningBookChapterRow,
+    LearningBookGenerationRunRow,
+    LearningBookRow,
+)
 from app.models.learning_path import (
     LearningPathArtifactRow,
     LearningPathCandidateRow,
@@ -62,6 +68,10 @@ __all__ = [
     "KnowledgeNodePrerequisiteRow",
     "KnowledgeNodeResourceRow",
     "KnowledgeNodeRow",
+    "LearningBookChapterPreviewRow",
+    "LearningBookChapterRow",
+    "LearningBookGenerationRunRow",
+    "LearningBookRow",
     "LearningPathArtifactRow",
     "LearningPathCandidateRow",
     "LearningPathDraftRow",

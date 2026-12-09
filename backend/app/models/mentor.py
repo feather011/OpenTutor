@@ -157,12 +157,26 @@ class MentorExerciseDraftRow(Base):
             "user_id",
             "project_id",
         ),
+        Index(
+            "ix_mentor_exercise_drafts_book_chapter",
+            "book_chapter_id",
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     user_id: Mapped[str] = mapped_column(String(100), nullable=False)
     project_id: Mapped[str] = mapped_column(String(36), nullable=False)
     session_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    #: Book-origin drafts belong to one chapter and stay isolated from mentor/reading.
+    book_chapter_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey(
+            "learning_book_chapters.id",
+            name="fk_mentor_exercise_drafts_book_chapter_id",
+            ondelete="CASCADE",
+        ),
+        nullable=True,
+    )
     resource_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")

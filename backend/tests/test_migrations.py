@@ -44,7 +44,7 @@ def test_migration_history_starts_from_the_baseline(
     """迁移历史从基线开始，业务表由后续版本新增。"""
     script = ScriptDirectory.from_config(make_alembic_config("sqlite+aiosqlite:///:memory:"))
     assert script.get_base() == "0001_baseline"
-    assert script.get_heads() == ["0036_mentor_teaching_mode"]
+    assert script.get_heads() == ["0037_learning_books"]
 
 
 def test_upgrade_head_creates_the_opentutor_version_table(
@@ -57,7 +57,7 @@ def test_upgrade_head_creates_the_opentutor_version_table(
     assert VERSION_TABLE in tables
     # 不使用 Alembic 的默认版本表名，避免与 AgentScope Storage 混淆。
     assert "alembic_version" not in tables
-    assert _version_rows(path) == ["0036_mentor_teaching_mode"]
+    assert _version_rows(path) == ["0037_learning_books"]
 
 
 def test_downgrade_base_returns_to_the_empty_state(
@@ -80,7 +80,7 @@ def test_migrations_are_repeatable(
 
     command.upgrade(config, "head")
     first = _version_rows(path)
-    assert first == ["0036_mentor_teaching_mode"]
+    assert first == ["0037_learning_books"]
 
     command.upgrade(config, "head")
     assert _version_rows(path) == first
@@ -518,6 +518,7 @@ def test_upgrade_head_creates_the_mentor_exercise_draft_table(
         "user_id",
         "project_id",
         "session_id",
+        "book_chapter_id",
         "resource_ids",
         "payload",
         "status",
@@ -655,7 +656,8 @@ def test_downgrade_refuses_while_quick_practice_drafts_exist(
         )
         connection.commit()
 
-    # 0036–0026 can roll back, but 0025 refuses while quick-practice drafts exist.
+    # 0037–0026 can roll back, but 0025 refuses while quick-practice drafts exist.
+    command.downgrade(config, "-1")
     command.downgrade(config, "-1")
     command.downgrade(config, "-1")
     command.downgrade(config, "-1")
@@ -802,6 +804,18 @@ def test_downgrading_the_new_migrations_in_order(
     config = make_alembic_config(_database_url(path))
     command.upgrade(config, "head")
 
+    # 0037 -> 0036: drop learning-book tables and the book-chapter column.
+    command.downgrade(config, "-1")
+    tables = _tables(path)
+    assert "learning_books" not in tables
+    assert "learning_book_chapters" not in tables
+    assert "learning_book_generation_runs" not in tables
+    assert "learning_book_chapter_previews" not in tables
+    with sqlite3.connect(path) as connection:
+        draft_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(mentor_exercise_drafts)")
+        }
+    assert "book_chapter_id" not in draft_columns
     # 0036 -> 0035: drop the teaching-mode column.
     command.downgrade(config, "-1")
     with sqlite3.connect(path) as connection:
@@ -1528,6 +1542,8 @@ def test_downgrade_refuses_while_teaching_mode_requests_exist(
         )
         connection.commit()
 
+    # 0037 -> 0036 drops empty book tables; 0036 refuses while teaching modes exist.
+    command.downgrade(config, "-1")
     with pytest.raises(RuntimeError):
         command.downgrade(config, "-1")
 
@@ -1555,7 +1571,8 @@ def test_downgrade_removes_teaching_mode_when_no_request_exists(
         )
         connection.commit()
 
-    command.downgrade(config, "-1")
+    command.downgrade(config, "-1")  # 0037 -> 0036
+    command.downgrade(config, "-1")  # 0036 -> 0035
 
     assert _version_rows(path) == ["0035_web_import"]
     with sqlite3.connect(path) as connection:
@@ -1566,3 +1583,156 @@ def test_downgrade_removes_teaching_mode_when_no_request_exists(
     with sqlite3.connect(path) as connection:
         columns = {row[1] for row in connection.execute("PRAGMA table_info(mentor_messages)")}
     assert "teaching_mode" in columns
+
+
+def test_learning_book_tables_and_constraints_exist(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    path = tmp_path / "learning-books.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+
+    tables = _tables(path)
+    for table in (
+        "learning_books",
+        "learning_book_chapters",
+        "learning_book_generation_runs",
+        "learning_book_chapter_previews",
+    ):
+        assert table in tables
+
+    with sqlite3.connect(path) as connection:
+        draft_columns = {
+            row[1]: row[3]
+            for row in connection.execute("PRAGMA table_info(mentor_exercise_drafts)")
+        }
+        assert draft_columns["book_chapter_id"] == 0
+        book_indexes = {row[1] for row in connection.execute("PRAGMA index_list(learning_books)")}
+        run_indexes = {
+            row[1] for row in connection.execute("PRAGMA index_list(learning_book_generation_runs)")
+        }
+    assert book_indexes
+    assert run_indexes
+
+
+def test_learning_book_unique_constraints(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    path = tmp_path / "learning-book-unique.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO learning_projects (id, user_id, name, goal, description, subject, "
+            "status, created_at, updated_at) VALUES ('p-1', 'u-1', '项目', '', '', '', "
+            "'active', '2026-12-01', '2026-12-01')"
+        )
+        connection.execute(
+            "INSERT INTO learning_books (id, user_id, project_id, goal, status, "
+            "selected_resource_ids, outline_version, generation_epoch, created_at, updated_at) "
+            "VALUES ('b-1', 'u-1', 'p-1', '目标', 'outline_draft', '[]', 1, 0, "
+            "'2026-12-01', '2026-12-01')"
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "INSERT INTO learning_books (id, user_id, project_id, goal, status, "
+                "selected_resource_ids, outline_version, generation_epoch, created_at, "
+                "updated_at) VALUES ('b-2', 'u-1', 'p-1', '目标', 'outline_draft', '[]', 1, 0, "
+                "'2026-12-01', '2026-12-01')"
+            )
+        connection.execute(
+            "INSERT INTO learning_book_chapters (id, book_id, position, title, content, "
+            "citations, status, version, created_at, updated_at) VALUES ('c-1', 'b-1', 0, "
+            "'第一章', '', '[]', 'outline', 1, '2026-12-01', '2026-12-01')"
+        )
+        common = (
+            "INSERT INTO learning_book_generation_runs (id, user_id, book_id, chapter_id, "
+            "kind, status, claim_token, lease_expires_at, request_fingerprint, "
+            "client_request_id, base_outline_version, base_chapter_version, sources_snapshot, "
+            "active_outline_book_id, active_chapter_id, created_at, updated_at) VALUES "
+        )
+        connection.execute(
+            common + "('r-1', 'u-1', 'b-1', NULL, 'outline', 'running', 't-1', '2026-12-02', "
+            "'f-1', 'req-1', 1, NULL, '{}', 'b-1', NULL, '2026-12-01', '2026-12-01')"
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                common + "('r-2', 'u-1', 'b-1', NULL, 'outline', 'running', 't-2', '2026-12-02', "
+                "'f-2', 'req-2', 1, NULL, '{}', 'b-1', NULL, '2026-12-01', '2026-12-01')"
+            )
+        connection.execute(
+            common + "('r-3', 'u-1', 'b-1', 'c-1', 'chapter', 'running', 't-3', '2026-12-02', "
+            "'f-3', 'req-3', NULL, 1, '{}', NULL, 'c-1', '2026-12-01', '2026-12-01')"
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                common + "('r-4', 'u-1', 'b-1', 'c-1', 'chapter', 'running', 't-4', '2026-12-02', "
+                "'f-4', 'req-4', NULL, 1, '{}', NULL, 'c-1', '2026-12-01', '2026-12-01')"
+            )
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                common + "('r-5', 'u-1', 'b-1', NULL, 'outline', 'running', 't-5', '2026-12-02', "
+                "'f-5', 'req-1', 1, NULL, '{}', NULL, NULL, '2026-12-01', '2026-12-01')"
+            )
+        connection.commit()
+
+
+def test_learning_book_downgrade_refuses_with_data(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    path = tmp_path / "learning-book-downgrade-data.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO learning_projects (id, user_id, name, goal, description, subject, "
+            "status, created_at, updated_at) VALUES ('p-1', 'u-1', '项目', '', '', '', "
+            "'active', '2026-12-01', '2026-12-01')"
+        )
+        connection.execute(
+            "INSERT INTO learning_books (id, user_id, project_id, goal, status, "
+            "selected_resource_ids, outline_version, generation_epoch, created_at, updated_at) "
+            "VALUES ('b-1', 'u-1', 'p-1', '目标', 'outline_draft', '[]', 1, 0, "
+            "'2026-12-01', '2026-12-01')"
+        )
+        connection.commit()
+
+    # The book tables hold data, so the 0037 downgrade itself must refuse.
+    with pytest.raises(RuntimeError):
+        command.downgrade(config, "-1")
+
+    assert _version_rows(path) == ["0037_learning_books"]
+    with sqlite3.connect(path) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM learning_books").fetchone()[0] == 1
+
+
+def test_learning_book_downgrade_roundtrip_when_empty(
+    tmp_path: Path, make_alembic_config: Callable[[str], Config]
+) -> None:
+    path = tmp_path / "learning-book-downgrade-empty.db"
+    config = make_alembic_config(_database_url(path))
+    command.upgrade(config, "head")
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO mentor_exercise_drafts (id, user_id, project_id, resource_ids, "
+            "payload, status, origin, created_at, updated_at) VALUES ('d-1', 'u-1', 'p-1', "
+            "'[]', '{}', 'pending', 'mentor', '2026-12-01', '2026-12-01')"
+        )
+        connection.commit()
+
+    command.downgrade(config, "-1")
+
+    assert _version_rows(path) == ["0036_mentor_teaching_mode"]
+    assert "learning_books" not in _tables(path)
+    with sqlite3.connect(path) as connection:
+        columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(mentor_exercise_drafts)")
+        }
+        assert "book_chapter_id" not in columns
+        assert (
+            connection.execute("SELECT origin FROM mentor_exercise_drafts").fetchone()[0]
+            == "mentor"
+        )
+
+    command.upgrade(config, "head")
+    assert _version_rows(path) == ["0037_learning_books"]
