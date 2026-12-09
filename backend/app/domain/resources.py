@@ -13,17 +13,19 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from unicodedata import category as unicode_category
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, undefer
 
-from app.core.errors import InvalidInput, ResourceNotFound
+from app.core.errors import ApiError, InvalidInput, ResourceNotFound
 from app.core.time import next_updated_at, utc_now
 from app.domain.activities import record_activity
 from app.domain.knowledge import delete_node_links_for_resource
@@ -55,6 +57,12 @@ SOURCE_CHAPTER_MAX_LENGTH = 200
 SOURCE_EXCERPT_MAX_LENGTH = 20_000
 MODEL_SUMMARY_MAX_LENGTH = 20_000
 MAX_RESOURCE_FILE_BYTES = 10 * 1024 * 1024
+#: Bounded retries when a link set changes despite the resource row lock.
+_LINK_RETRIES = 3
+
+
+class _LinkRetry(Exception):
+    """A link was added by a writer that did not hold the resource row lock."""
 
 
 @dataclass(frozen=True)
@@ -401,11 +409,33 @@ class ResourceService:
         return self._to_resource(row, project_ids)
 
     async def update(self, user_id: str, resource_id: str, patch: ResourcePatch) -> Resource:
+        """Update a resource; link changes use the resource-row lock protocol."""
+        for attempt in range(_LINK_RETRIES):
+            try:
+                return await self._update_once(user_id, resource_id, patch)
+            except (_LinkRetry, OperationalError) as error:
+                await self._session.rollback()
+                if isinstance(error, OperationalError) and "locked" not in str(error).lower():
+                    raise
+                if attempt == _LINK_RETRIES - 1:
+                    raise ApiError(
+                        "资料关联正在变化，请重试。",
+                        code="resource_links_busy",
+                        status_code=503,
+                    ) from None
+                await asyncio.sleep(0.02 * (attempt + 1))
+        raise AssertionError("unreachable")
+
+    async def _update_once(self, user_id: str, resource_id: str, patch: ResourcePatch) -> Resource:
         """更新资源。
 
         `project_ids` 提供时**全量替换**关联；为 `None` 时保持原样。
         """
-        row = await self._find_row(user_id, resource_id)
+        row = (
+            await self._lock_resource_row(user_id, resource_id)
+            if patch.project_ids is not None
+            else await self._find_row(user_id, resource_id)
+        )
         current_links = tuple(sorted((await self._project_ids_for([row.id])).get(row.id, ())))
         before = (
             row.title,
@@ -455,7 +485,7 @@ class ResourceService:
 
         if patch.project_ids is not None:
             project_ids = _unique(patch.project_ids)
-            await self._lock_projects(user_id, (*current_links, *project_ids))
+            await self._lock_link_set(user_id, row.id, current_links, desired=project_ids)
             await self._assert_projects_owned(user_id, project_ids)
             await self._replace_projects(row.id, project_ids)
 
@@ -490,12 +520,29 @@ class ResourceService:
         return self._to_resource(row, links.get(row.id, ()))
 
     async def delete(self, user_id: str, resource_id: str) -> None:
-        """硬删除资源及其项目关联。
+        """Hard-delete a resource; link changes use the resource-row lock protocol."""
+        for attempt in range(_LINK_RETRIES):
+            try:
+                await self._delete_once(user_id, resource_id)
+                return
+            except (_LinkRetry, OperationalError) as error:
+                await self._session.rollback()
+                if isinstance(error, OperationalError) and "locked" not in str(error).lower():
+                    raise
+                if attempt == _LINK_RETRIES - 1:
+                    raise ApiError(
+                        "资料关联正在变化，请重试。",
+                        code="resource_links_busy",
+                        status_code=503,
+                    ) from None
+                await asyncio.sleep(0.02 * (attempt + 1))
+        raise AssertionError("unreachable")
 
-        SQLite 默认不开启外键约束，因此关联行在这里**显式**删除，不依赖级联。
-        """
-        row = await self._find_row(user_id, resource_id)
-        links = (await self._project_ids_for([row.id])).get(row.id, ())
+    async def _delete_once(self, user_id: str, resource_id: str) -> None:
+        """Delete with the row lock held; link additions cannot interleave."""
+        row = await self._lock_resource_row(user_id, resource_id)
+        links = tuple(sorted((await self._project_ids_for([row.id])).get(row.id, ())))
+        await self._lock_link_set(user_id, row.id, links)
         await record_activity(
             self._session,
             user_id=user_id,
@@ -514,6 +561,50 @@ class ResourceService:
         await self._session.commit()
 
     # ------------------------------------------------------------------ 内部
+
+    async def _lock_resource_row(self, user_id: str, resource_id: str) -> ResourceRow:
+        """Take a write lock on the resource row on SQLite and PostgreSQL.
+
+        A no-op UPDATE is used instead of ``FOR UPDATE`` so both dialects take
+        the same path: PostgreSQL locks the row, SQLite takes the write
+        transaction lock. All link additions/deletions for one resource must
+        pass through this lock, including when it currently has no links.
+        """
+        result = await self._session.execute(
+            update(ResourceRow)
+            .where(ResourceRow.id == resource_id, ResourceRow.user_id == user_id)
+            .values(updated_at=ResourceRow.updated_at)
+        )
+        if int(getattr(result, "rowcount", 0) or 0) != 1:
+            raise ResourceNotFound("资源不存在")
+        return await self._find_row(user_id, resource_id)
+
+    async def _lock_link_set(
+        self,
+        user_id: str,
+        resource_id: str,
+        current: Sequence[str],
+        *,
+        desired: Sequence[str] = (),
+    ) -> None:
+        """Lock current + desired projects in one sorted acquisition.
+
+        New links cannot appear after the resource row lock was taken. A link
+        that survives while its project row is gone means the caller raced a
+        project deletion before it committed; the whole transaction is retried.
+        """
+        union = set(current) | set(desired)
+        if union:
+            try:
+                await self._lock_projects(user_id, tuple(sorted(union)))
+            except ResourceNotFound:
+                remaining = set((await self._project_ids_for([resource_id])).get(resource_id, ()))
+                if not set(desired).issubset(remaining):
+                    raise ResourceNotFound("项目不存在") from None
+                raise _LinkRetry from None
+        remaining = set((await self._project_ids_for([resource_id])).get(resource_id, ()))
+        if remaining - union:
+            raise _LinkRetry
 
     async def _find_row(self, user_id: str, resource_id: str) -> ResourceRow:
         result = await self._session.execute(

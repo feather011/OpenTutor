@@ -1,0 +1,278 @@
+# 互动学习书首版：审计与设计验证记录
+
+日期：2026-12-09
+基线：HEAD `57f5ce0`；工作区仅有既有未跟踪资料。
+范围：只做只读代码审计与 OpenSpec 设计，不写产品代码，不启动真实模型或公网抓取。
+
+## 实际执行的检查
+
+| 检查 | 结果 |
+| --- | --- |
+| `git log -1` / `git status --short` | HEAD `57f5ce0`；无未提交修改，仅有既有未跟踪目录 |
+| `openspec list --json` | 设计前只有两个已取消 Lab 变更；无重叠的进行中变更 |
+| `openspec new change interactive-learning-book-v1` | 创建成功 |
+| `openspec validate --all --strict` | 41 passed，0 failed（归档前 40 + 本设计变更） |
+
+未运行：后端/前端测试、Playwright、真实 Provider、公网抓取。原因：本任务只交付审计与设计，
+且未修改产品代码；这些检查留到实现阶段。
+
+## 代码审计事实（路径）
+
+- 资料读取/段落：`backend/app/domain/resource_text.py:257`（load）、`:358`（segments）、`:384`（segment）；
+  TXT/Markdown/文本 PDF/网页快照；段落 id `pN`；项目关联与可读性检查。
+- 段落展开：`backend/app/api/resources.py:310` 要求 `projectId`，资源移出项目后不展开。
+- 练习来源与校验：`backend/app/domain/mentor_exercises.py:99`（有界选段）、`:223`
+  （白名单 + 服务端回填 quote，模型引文不落库）。
+- 生成运行时：`backend/app/mentor/agentscope_runtime.py:201`（无工具 complete，默认 1200 tokens/90s）。
+- 生成一致性模式：`backend/app/domain/learning_path_generation_service.py:30`（事务外调用，重读 CAS）。
+- 练习草稿：`backend/app/models/mentor.py:144`；确认条件领取 `backend/app/domain/mentor.py:1621`；
+  创建评估不传知识点 `:1737`。
+- 评估作答：`backend/app/domain/assessments.py:336`（创建）、`:475`（提交、评分、答案隐藏）。
+- 引用可用性：`backend/app/domain/source_access.py:21`（资源不在项目时隐藏 quote/sourceName）。
+- 项目删除：`backend/app/domain/projects.py:270`（显式清理，SQLite 不依赖外键级联）。
+- 知识结构：`backend/app/models/knowledge.py:46`（章节/节点，属于掌握结构）。
+- 学习路径：`backend/app/models/learning_path.py:34`（goal/steps/version/stale）。
+- 网页快照可读；网页快速练习明确不支持：`backend/app/domain/mentor.py:1460`（仅 TXT/Markdown）。
+- 阅读位置：`frontend/src/pages/reading/ReadingPage.tsx:27`（localStorage）。
+- 项目页签：`frontend/src/pages/projects/ProjectDetailPage.tsx:61`（五页签）。
+
+## 设计产物
+
+- `openspec/changes/interactive-learning-book-v1/proposal.md`
+- `openspec/changes/interactive-learning-book-v1/design.md`
+- `openspec/changes/interactive-learning-book-v1/specs/learning-book/spec.md`
+- `openspec/changes/interactive-learning-book-v1/tasks.md`
+
+## 未验证与限制
+
+- 真实模型生成章节正文的质量、长度稳定性与引用选择：未调用。
+- PostgreSQL 上新表/删除路径：未验证；设计只承诺 SQLite 实现验证，PG 另行定向。
+- 多进程生成并发：现有代码有进程锁与数据库条件更新，实际部署保证未验证。
+- 长章节移动端体验、跨设备阅读位置：未验证。
+- 已取消的交互实验室未恢复、未依赖；检索评测资产未改动。
+
+## 2026-12-09 — 复核回修（设计修订 2，未写代码、未调用模型）
+
+基线：`57f5ce0`。根据 `codex-review-followup.md` 重做静态审计并修订 proposal/design/spec/tasks；
+设计评审任务仍未勾选。
+
+### 重新核对的事实
+
+- 项目页实际有**六个**页签：`overview/resources/knowledge/tasks/assessments/learning-path`
+  （`frontend/src/components/project/project-tabs.ts:8`）；`ProjectNav` 使用 `overflow-x-auto`。
+  前一版“五个页签”的说法已更正。
+- 练习草稿的 origin 过滤存在于 `_claim_draft`、`_draft_row`、`_return_confirmed`
+  （`backend/app/domain/mentor.py:1668`、`:1799`、`:1814`）；`_complete_confirmation` 只按
+  id/user 锁行（`:1697`），`_require_sources_still_linked` 只检查资源仍属项目（`:1905`），
+  不认识书/章节；设计已要求补 origin 与书章节复核。
+- 现有生成没有数据库 active run 领取或 fencing token；学习路径只做版本 CAS
+  （`learning_path_generation_service.py:30`）。设计新增 active 唯一列、claim token、lease、
+  generation epoch 与 request fingerprint。
+- `ResourceTextService` 提供稳定段落与项目校验，但没有“生成时段落哈希”；设计新增来源快照
+  `text_sha256`，所有响应过滤未关联/哈希变化来源（`resource_text.py:257`、`source_access.py:21`）。
+- 评估创建/提交的答案隐藏、评分、知识点默认为空已核实（`assessments.py:336`、`:475`、
+  `mentor.py:1737`）；练习来源校验目前只按资源归属，设计要求按章节引用与哈希复核。
+- 未发现既有 book/chapter 表；`knowledge_chapters` 与 learning path step 语义不同
+  （`models/knowledge.py:46`、`models/learning_path.py:34`）。
+
+### 设计修订要点
+
+- 一书一项目 + 显式删除/重新开始；删除书保留独立评估/作答/题库/活动。
+- 大纲增删空章/改标题/排序；确认后结构锁定；删除含正文/预览章节保护。
+- 数据库原子领取（outline 每 book、chapter 每 chapter 各自 active 唯一）、token/lease/epoch/
+  request fingerprint；旧 worker 不得写入或释放新锁；网络调用非 exactly-once。
+- 预览独立表与版本状态机；确认携带 preview id + 当前章节版本；编辑后确认 409；放弃/重复/
+  并发有确定结果；pending 存在时第二次生成 409。
+- 来源快照/哈希、引用变化检测、所有响应过滤；正文保留不等于隐藏源内容。
+- book origin 练习隔离与跨 origin 测试；练习基于当前已核验引用，不从正文生成。
+- 锁序 project→book→chapter→run/preview/draft→assessment；项目/书/章节/资源删除边界；
+  迁移降级拒绝非空书数据。
+- 运行预算/截断、terminal run 上限、刷新恢复 active run/preview、位置键与缺失章节回退。
+
+### 实际执行的校验
+
+| 命令 | 结果 |
+| --- | --- |
+| `openspec validate interactive-learning-book-v1 --strict` | valid |
+| `openspec validate --all --strict` | 41 passed，0 failed |
+
+未运行：产品测试、Playwright、真实 Provider、公网抓取。任务 1.x（设计评审）保持未勾选；
+实现任务全部未开始。仍未提交（任务未要求提交）。
+
+## 2026-12-09 — 复核回修（设计修订 3，未写代码、未调用模型）
+
+基线：`57f5ce0`。按 Codex 复核与用户八项决定回修；设计评审任务仍未勾选。
+
+### 追加审计
+
+- `ResourceService.delete`（`resources.py:492`）当前直接删除资源与关联，**没有**先锁项目；
+  `ResourceService.update` 在替换项目关联时已对 current+new 项目按 id 排序加锁（`:458`），
+  创建带项目时也锁项目（`:364`）。设计新增：删除前按 id 排序锁定所有关联项目，与书操作共享
+  project-first 锁序；多项目排序锁与死锁风险需实现前审计。
+- 项目删除、资源更新/删除、书生成/确认的锁序因此统一为 project(s)→book→chapter→run/preview/draft
+  →resource/assessment；SQLite 与真实 PG 双连接分别验证两种提交顺序。
+- 现有 preview/run 不存在；设计新增 preview 独立表、confirmed_chapter_version 与结果摘要，
+  重复确认返回该次记录，不读后来编辑的章节。
+- request fingerprint 不含运行时哈希，重放使用首次来源快照，避免资料变化导致同一请求无法稳定重放。
+
+### 用户决定落实
+
+1. 来源竞争：资源删除加入项目优先锁协议；书操作提交前复核；双连接验证。
+2. 预览版本：编辑后旧预览可查看不可确认，提供“放弃并重新生成”。
+3. 大纲确认后：允许新增空章、改标题、排序；含正文/预览章节不可删除；章节 id/正文稳定。
+4. 删除边界：删除书保留独立评估/作答/题库/活动；项目删除沿用既有规则。
+5. 练习：同一首版后续切片；完整验收必须包含一次真实作答。
+6. 哈希：只用于学习书及书练习来源，贯穿草稿/确认/结果；不改造既有 mentor/reading 引用。
+7. 预算/保留：3000 tokens、6000 字符、20 条 run、120 秒 lease 为可配置初始值；清理保护
+   重放、待审预览与审计记录。
+8. 入口：项目内唯一“学习书”页签；保留横向滚动，390px 必须验证，不预先增加第二入口。
+
+### 实际执行的校验
+
+| 命令 | 结果 |
+| --- | --- |
+| `openspec validate interactive-learning-book-v1 --strict` | valid |
+| `openspec validate --all --strict` | 41 passed，0 failed |
+
+未运行产品测试、Playwright、真实 Provider、公网抓取。实现任务未开始；文件未提交。
+
+## 2026-12-09 — 复核回修（设计修订 4，未写代码、未调用模型）
+
+基线：`57f5ce0`。按 Codex 指出的“读关联→加锁”竞争与五项决定回修；设计评审仍未勾选。
+
+### 锁协议的关键修正
+
+- 不能信任加锁前读到的关联集合：资源原本只关联 A，另一请求新增 B 并提交后，仅锁 A 不足。
+- 协议改为“锁定候选项目→加锁后重读关联→未覆盖则安全重试”：只在新增 id 全部高于已锁最大 id 时
+  补锁；出现更低 id 则整体回滚重试，禁止在高 id 锁之后追加低 id 锁。重试有上限，耗尽返回稳定
+  冲突/繁忙，不删除任何数据。
+- 资源删除、资源更新（current+desired）、项目删除、书生成/确认/练习确认共享 project-first 锁序；
+  项目删除只锁自己的项目，书操作锁同一项目；PG 使用 READ COMMITTED + `SELECT FOR UPDATE`，
+  SQLite 整库写锁。协议是服务层约束，需双连接证明。
+- PostgreSQL 矩阵新增“删除读到 A→并发新增 B→书在 B 操作”：B>A 补锁删除后书失败/引用不可用；
+  B<A 回滚重试；另含书先锁/删除先锁、资源更新与删除、项目删除与资源删除、多项目排序锁与
+  重试耗尽。SQLite 只作条件交错证据，不冒充 PG。
+
+### 五项决定
+
+1. 资料选择：确认大纲前可改；修改使大纲 stale、依赖旧资料的运行/结果失效并需重新审核；
+   active run 期间拒绝修改；确认后固定；资源删除/移出显示失效。
+2. 引用已变化：允许打开当前段落对照，明确标注“与生成时不同”，不得当作已核验原文。
+3. 入口：项目内唯一“学习书”页签；保留横向滚动，390px 以真实浏览器结果决定是否重新设计，
+   不预先增加第二入口。
+4. 预算/lease：可配置初始值；与 Runtime 超时、慢模型与续租策略一起验证；一次调用超时/租约
+   不构成 exactly-once 保证。
+5. 运行保留：增加可配置幂等窗口（初始 30 天）；窗口外清理后同一 request id 可能再次调用模型，
+   不能同时承诺无限期重放与不重复。
+
+### 其他修正
+
+- 状态机删除“confirmed 后结构锁定”，改为可新增空章、改标题、排序，不可删除含正文/预览章节。
+- preview 记录确认版本与结果摘要；重复确认返回该次记录，不读后来编辑的当前正文。
+
+### 实际执行的校验
+
+| 命令 | 结果 |
+| --- | --- |
+| `openspec validate interactive-learning-book-v1 --strict` | valid |
+| `openspec validate --all --strict` | 41 passed，0 failed |
+
+未运行产品测试、Playwright、真实 Provider、公网抓取；未验证数据库并发。实现任务 0/50，设计评审
+未勾选；文件未提交。
+
+## 2026-12-09 — 复核回修（设计修订 5，未写代码、未调用模型）
+
+基线：`57f5ce0`。处理零关联竞争、隔离/重试边界、重放过滤、幂等窗口对齐与不静默重调模型。
+
+### 零关联资源保护
+
+- 新增资源级串行化：所有资源关联变更/删除必须先锁资源行，**即使当前零关联**；再按
+  id 升序锁项目、加锁后重读。零关联时删除先锁行，并发新增 B 等待；删除提交后更新 404；
+  更新先锁行并新增 B，则删除等待后读到 B 并锁定。
+- 锁序分两支：资源变更 resource→projects→book…；书/项目操作 project→book…。任何操作不得
+  先持项目锁再申请资源行，避免环；项目删除不锁资源行，书操作不锁资源行。
+- 资源更新/删除、项目删除、书生成/确认/练习确认纳入同一协议；重试 3 次、有界退避，耗尽返回
+  可重试 409/503，不删除部分数据。
+
+### SQLite / PostgreSQL 边界
+
+- SQLite：写事务整库串行，`FOR UPDATE` 无行语义；事件控制交错只证明协议逻辑。
+- PG：READ COMMITTED + 资源行/项目行 `SELECT FOR UPDATE`；加锁后普通 SELECT 读取已提交关联；
+  状态迁移用条件 UPDATE + rowcount；死锁/序列化失败整事务回滚重试，不重复模型调用。
+
+### 重放与来源过滤
+
+- 重放返回首次 run 身份/状态，但引用内容仍按**当前**权限与哈希过滤；资料移出/变化时不返回
+  旧 quote/sourceName，不因重放承诺暴露后来失效原文。
+
+### 保留与幂等窗口
+
+- 30 天幂等窗口内**所有请求记录**受清理保护，不只最新 request id；待审预览与非终态 run 也保护。
+  窗口外清理后同一 id 可能新调用模型，不承诺无限期重放。
+
+### 模型调用
+
+- 模型完成后结果无法保存（fencing 失配/校验失败/来源失效）时标记 failed/superseded，不静默重调；
+  用户重试必须新 request id，并提示可能再次计费。
+
+### 测试矩阵
+
+- PG 双连接新增：零关联并发新增 B；删除 A→新增 B→书在 B；项目删除交错；书先提交/资源先删除；
+  资源更新/删除、项目删除/资源删除两种顺序；`pg_blocking_pids` 真实等待、最终关联/书/预览/评估
+  状态与零孤儿。SQLite 只作条件交错。
+
+### 实际执行的校验
+
+| 命令 | 结果 |
+| --- | --- |
+| `openspec validate interactive-learning-book-v1 --strict` | valid |
+| `openspec validate --all --strict` | 41 passed，0 failed |
+
+未运行产品测试、Playwright、真实 Provider、公网抓取，也未验证数据库并发；实现任务 0/51，设计评审
+未勾选；文件未提交。
+
+## 2026-12-09 — 资源关联/删除锁协议切片（实现与验证）
+
+范围：只实现资源关联/删除锁协议，不实现学习书页面或模型生成。
+代码：`backend/app/domain/resources.py`（资源行锁、项目锁/重读、3 次重试、503 可重试）、
+新增 `tests/test_resource_link_locks.py`、`tests/test_resource_link_locks_postgres.py`。
+
+### 实现要点
+
+- 资源关联更新/删除先执行 `UPDATE resources SET updated_at = updated_at WHERE id/user`（rowcount=1）
+  作为跨 SQLite/PG 的资源行锁；零关联也不跳过。
+- 之后按 id 升序锁项目并重读关联；资源行锁保证加锁后不会新增关联，项目删除只会减少；
+  项目缺失或出现未锁项目时整体回滚重试。
+- 更新锁 current∪desired；desired 项目被删除返回 404；删除清理关联/节点关联/资源。
+- SQLite 的 `database is locked` 按有界重试处理；重试耗尽返回 `resource_links_busy` 503，
+  不删除部分数据。
+- 项目删除保持 project-first，不锁资源行；书操作未实现。
+
+### 实际命令与结果
+
+SQLite 定向：
+
+| 命令 | 结果 |
+| --- | --- |
+| `uv run pytest tests/test_resource_link_locks.py -q` | 6 passed |
+| `uv run pytest tests/test_resources_api.py tests/test_projects_api.py tests/test_projects_service.py tests/test_projects_delete.py tests/test_project_relations.py tests/test_project_transactions.py tests/test_resource_link_locks.py -q` | 99 passed |
+| `uv run pytest tests -q` | **930 collected，920 passed，10 skipped**（exit 0；3 项既有跳过 + 7 项 PG 定向在无 `OT_TEST_POSTGRES_URL` 时跳过） |
+| `uv run ruff check .` / `ruff format --check .` / `mypy app tests` | 通过（227 files；188 source files） |
+
+PostgreSQL 18 定向（临时容器 `opentutor-v2-pg-linklocks`，每例独立库，迁移 head）：
+
+| 命令 | 结果 |
+| --- | --- |
+| `OT_TEST_POSTGRES_URL=postgresql://... uv run pytest tests/test_resource_link_locks_postgres.py -q` | **7 passed** |
+
+覆盖：零关联删除先锁→并发新增 B `pg_blocking_pids` 等待→删除后更新 404；新增先锁→删除等待→删除移除新关联；
+删除读 A→并发新增 A+B→删除先提交、更新 404；资源删除持项目锁→项目删除等待；项目删除后资源删除；
+跨项目更新 desired 项目已删除 404；PG FK 级联删除关联无孤儿。最终资源/关联计数为 0，
+无死锁或超时。
+
+### 未验证 / 边界
+
+- 学习书页面、书操作在 B 的锁等待矩阵尚未实现；9.6 保留未完成。
+- SQLite 只证明协议逻辑与条件交错，真实行锁等待由 PG 定向证明；不是 PG 全量。
+- 未运行前端/Playwright（本切片无前端）；设计评审任务仍未勾选，不将整体设计标为通过。
+- 临时 PG 容器 `opentutor-v2-pg-linklocks` 已删除，容器内无 `opentutor_test_%` 残留库；未 push/merge。
