@@ -1,0 +1,128 @@
+{
+  "run_id": "20261209T051207Z",
+  "started_at": "2026-12-09T05:12:07.016432+00:00",
+  "turns": [
+    {
+      "kind": "comparison",
+      "mode": "auto",
+      "question": "Q1",
+      "content": "根据资料，判别式 Δ 小于 0 时方程的实数根情况是什么？请解释为什么。",
+      "session": "7a8faab7-8d42-4820-9b08-0a0c5bbbed0d",
+      "history_before": 0,
+      "seconds": 0.3,
+      "answer": "（模型：fake-model）\n\n根据资料原文：判别式来自求根公式 x = (−b ± √Δ) / (2a)。当 Δ < 0 时，√Δ 在实数范围内不存在，\n因此方程没有实数根；它的两个根是一对共轭复数。",
+      "events": [
+        "message_start",
+        "text_delta",
+        "text_delta",
+        "message_end"
+      ],
+      "final": {
+        "messageId": "6d7118de-0d7c-46f6-baf1-e56da5344785",
+        "status": "complete",
+        "completedAt": "2026-12-09T05:12:07.942535+00:00"
+      }
+    }
+  ],
+  "refresh": null,
+  "retry": null,
+  "no_evidence": null,
+  "suggestion": null,
+  "recovery": [
+    {
+      "kind": "project",
+      "id": "e9d7b916-99aa-4361-99df-bd5c29b04b68"
+    },
+    {
+      "kind": "resource",
+      "id": "812db4b0-6c36-4fef-afa3-13b236d50e47"
+    },
+    {
+      "kind": "credential",
+      "id": "1e936839-51a4-445f-b99e-40e94e59c1f4"
+    },
+    {
+      "kind": "session",
+      "id": "7a8faab7-8d42-4820-9b08-0a0c5bbbed0d"
+    }
+  ],
+  "cleanup": {
+    "before": null,
+    "attempts": [],
+    "after": null,
+    "errors": []
+  },
+  "errors": [
+    {
+      "stage": "run",
+      "type": "DriverError",
+      "message": "simulated failure after the model stream was saved"
+    }
+  ],
+  "setup": {
+    "provider_type": "fake_credential",
+    "model": "fake-model",
+    "base_url": "http://127.0.0.1:8021/api",
+    "project_id": "e9d7b916-99aa-4361-99df-bd5c29b04b68",
+    "resource_id": "812db4b0-6c36-4fef-afa3-13b236d50e47"
+  },
+  "activations": [
+    "1e936839-51a4-445f-b99e-40e94e59c1f4"
+  ],
+  "recovery_cleanup": {
+    "before": {
+      "sessions": {
+        "7a8faab7-8d42-4820-9b08-0a0c5bbbed0d": 200
+      },
+      "credentials": {
+        "1e936839-51a4-445f-b99e-40e94e59c1f4": true
+      },
+      "resources": {
+        "812db4b0-6c36-4fef-afa3-13b236d50e47": 200
+      },
+      "projects": {
+        "e9d7b916-99aa-4361-99df-bd5c29b04b68": 200
+      }
+    },
+    "attempts": [
+      {
+        "kind": "session",
+        "id": "7a8faab7-8d42-4820-9b08-0a0c5bbbed0d",
+        "status": 204
+      },
+      {
+        "kind": "credential",
+        "id": "1e936839-51a4-445f-b99e-40e94e59c1f4",
+        "status": 204
+      },
+      {
+        "kind": "resource",
+        "id": "812db4b0-6c36-4fef-afa3-13b236d50e47",
+        "status": 204
+      },
+      {
+        "kind": "project",
+        "id": "e9d7b916-99aa-4361-99df-bd5c29b04b68",
+        "status": 204
+      }
+    ],
+    "after": {
+      "sessions": {
+        "7a8faab7-8d42-4820-9b08-0a0c5bbbed0d": 404
+      },
+      "credentials": {
+        "1e936839-51a4-445f-b99e-40e94e59c1f4": false
+      },
+      "resources": {
+        "812db4b0-6c36-4fef-afa3-13b236d50e47": 404
+      },
+      "projects": {
+        "e9d7b916-99aa-4361-99df-bd5c29b04b68": 404
+      }
+    },
+    "errors": []
+  },
+  "redaction_report": {
+    "replacements": 0
+  }
+}

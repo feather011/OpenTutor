@@ -5,35 +5,54 @@
 无证据与建议块。它不启动服务、不修改代码、不读取或写入密钥文件；真实 Provider 的密钥只从
 环境变量读取。文件名不以 `test_` 开头，pytest 不会收集。
 
-## 证据
+## 证据范围与脱敏
 
-- 每次发送前 GET 该会话消息，要求为空；记录 `question / mode / session / history_before`。
-- 每条完成后立即原子写入 JSON（默认
-  `.scratch/mentor-teaching-approaches/provider-evidence.json`），清理前再写一次。
-- 后续调用或清理失败时保留已完成结果与 `errors`；驱动**不会**自动重跑。
-- 清理前后记录对象状态；凭据删除路径为 `/mentor/credentials/{id}`。
-- JSON 中不包含 API key、cookie 或账户信息。
+证据只包含：运行标识/时间、Provider 类型与模型名、项目/资源/会话/凭据 ID、每轮的问题编号、
+方式、会话 ID、发送前历史条数、模型正文、完成状态、引用与检索摘要、额外检查结果、清理前后状态、
+错误类型与脱敏后的错误消息。
+
+不包含：API key、cookie/session token、账户信息、原始请求头、凭据 payload。
+
+每次写入都会递归脱敏：
+
+- 键名属于 `api_key`/`authorization`/`cookie`/`password` 等时，值替换为 `[REDACTED]`；
+- 字符串中出现本次使用的 key、`sk-…`、`Bearer …`、`api_key: …` 等形态时替换为 `[REDACTED]`；
+- 证据中记录 `redaction_report.replacements` 计数（不记录原值）。
+
+## 保存与覆盖
+
+- 每轮模型流结束后**先写回答与完成状态**，再补充持久化消息、引用与状态；后续 GET 失败时
+  回答仍在证据里，并记录 `persistence_error`。
+- 默认输出路径带 UTC 时间戳；显式 `--output` 指向已存在文件时**拒绝运行**（退出码 2），
+  需用 `--overwrite` 明确表示这是新的运行。恢复/重跑不会被静默覆盖。
+- 后续调用或清理失败时保留已完成结果与错误；驱动**不会**自动重跑。
+- 创建成功即登记对象 ID（含凭据，在激活之前）；异常时尽力清理并在
+  `recovery_cleanup` 中记录尝试、错误与事后状态。
+- 正常清理前后记录状态；凭据删除路径为 `/mentor/credentials/{id}`。
 
 ## 零费用演练（Fake Runtime）
 
 1. 临时 SQLite 迁移到当前 head，创建测试账号（示例 `teachtest`）。
 2. 以 Fake Runtime 启动隔离后端（`OT_MENTOR_FAKE_RUNTIME=true`，端口 8021）。
-3. 运行：
+3. 正常演练：
 
 ```bash
 uv run python tests/manual/verify_mentor_teaching_provider.py \
   --provider-type fake_credential --model fake-model --key-env "" \
   --retry-mode fake-failure \
-  --output ../.scratch/mentor-teaching-approaches/dry-run-evidence.json
+  --output ../.scratch/mentor-teaching-approaches/dry-run-evidence-rev2.json
 ```
 
 4. 检查证据：`turns` 有 12 条、`session` 去重后 12 个、每条 `history_before=0`；
    `refresh` / `retry` / `no_evidence` / `suggestion` 各有独立会话；
    `cleanup.before` 中对象存在、`cleanup.after` 中会话 404、凭据不在列表、资源与项目 404。
-5. 清理失败恢复演练：加 `--simulate-cleanup-failure`，确认退出码非 0、证据文件仍完整、
-   `errors` 记录了模拟失败；随后手动清理残留并另记状态。
+5. 流后失败演练：加 `--simulate-post-stream-failure`，确认退出码非 0、首轮回答已写入、
+   `recovery_cleanup` 已尽力清理且无残留。
+6. 清理失败演练：加 `--simulate-cleanup-failure`，确认退出码非 0、12 条结果与
+   `cleanup.before` 保留、未自动重跑；随后按 `recovery` 列表手动清理并记录状态。
+7. 覆盖保护：对同一 `--output` 再运行一次（不带 `--overwrite`），确认退出码 2 且文件未变。
 
-演练只验证驱动、证据与清理路径，**不能证明真实模型效果**。
+演练只验证驱动、证据、脱敏与清理路径，**不能证明真实模型效果**。
 
 ## 真实 Provider（需另行授权）
 

@@ -1,0 +1,1118 @@
+{
+  "run_id": "20261209T051219Z",
+  "started_at": "2026-12-09T05:12:19.014886+00:00",
+  "turns": [
+    {
+      "kind": "comparison",
+      "mode": "auto",
+      "question": "Q1",
+      "content": "根据资料，判别式 Δ 小于 0 时方程的实数根情况是什么？请解释为什么。",
+      "session": "184b9f82-5f34-46bf-a9b9-ef3749e3656f",
+      "history_before": 0,
+      "seconds": 0.3,
+      "answer": "（模型：fake-model）\n\n根据资料原文：判别式来自求根公式 x = (−b ± √Δ) / (2a)。当 Δ < 0 时，√Δ 在实数范围内不存在，\n因此方程没有实数根；它的两个根是一对共轭复数。",
+      "events": [
+        "message_start",
+        "text_delta",
+        "text_delta",
+        "message_end"
+      ],
+      "final": {
+        "messageId": "88374a4c-0a12-4bac-b95d-9363d1d68fd8",
+        "status": "complete",
+        "completedAt": "2026-12-09T05:12:19.901202+00:00"
+      },
+      "recorded_approach": "auto",
+      "status": "complete",
+      "citations": [
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p2",
+          "quote": "判别式来自求根公式 x = (−b ± √Δ) / (2a)。当 Δ < 0 时，√Δ 在实数范围内不存在，\n因此方程没有实数根；它的两个根是一对共轭复数。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p3",
+          "quote": "- Δ > 0：方程有两个不相等的实数根。\n- Δ = 0：方程有两个相等的实数根，也叫重根；此时求根公式只剩 −b / (2a)。\n- Δ < 0：方程没有实数根。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p4",
+          "quote": "当 a = 0 时，方程不再是二次方程，不能使用判别式，应先按一次方程 bx + c = 0 判断：\nb ≠ 0 时只有一个实数根 −c / b；b = 0 且 c = 0 时任意实数都是解；b = 0 且 c ≠ 0 时无解。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p1",
+          "quote": "对于一元二次方程 ax² + bx + c = 0（a ≠ 0），判别式记为 Δ = b² − 4ac。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p0",
+          "quote": "# 一元二次方程的判别式",
+          "sourceName": "teaching-sample.md"
+        }
+      ],
+      "retrieval": {
+        "scope": "selected",
+        "searchedResources": 1,
+        "searchedParagraphs": 5,
+        "unreadable": [],
+        "unavailableSelected": [],
+        "partial": false,
+        "reasons": [],
+        "evidenceParagraphs": 5
+      }
+    },
+    {
+      "kind": "comparison",
+      "mode": "auto",
+      "question": "Q2",
+      "content": "判断方程 (m−1)x² + 2x + 1 = 0 在 m=1 时是否还能使用判别式，请一步步说明。",
+      "session": "0be3457c-6228-4b27-9254-914e5a519ce1",
+      "history_before": 0,
+      "seconds": 0.3,
+      "answer": "（模型：fake-model）\n\n根据资料原文：当 a = 0 时，方程不再是二次方程，不能使用判别式，应先按一次方程 bx + c = 0 判断：\nb ≠ 0 时只有一个实数根 −c / b；b = 0 且…",
+      "events": [
+        "message_start",
+        "text_delta",
+        "text_delta",
+        "message_end"
+      ],
+      "final": {
+        "messageId": "58558000-150c-4b0c-aa84-efb3749ab4dd",
+        "status": "complete",
+        "completedAt": "2026-12-09T05:12:20.356162+00:00"
+      },
+      "recorded_approach": "auto",
+      "status": "complete",
+      "citations": [
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p4",
+          "quote": "当 a = 0 时，方程不再是二次方程，不能使用判别式，应先按一次方程 bx + c = 0 判断：\nb ≠ 0 时只有一个实数根 −c / b；b = 0 且 c = 0 时任意实数都是解；b = 0 且 c ≠ 0 时无解。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p1",
+          "quote": "对于一元二次方程 ax² + bx + c = 0（a ≠ 0），判别式记为 Δ = b² − 4ac。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p2",
+          "quote": "判别式来自求根公式 x = (−b ± √Δ) / (2a)。当 Δ < 0 时，√Δ 在实数范围内不存在，\n因此方程没有实数根；它的两个根是一对共轭复数。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p0",
+          "quote": "# 一元二次方程的判别式",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p3",
+          "quote": "- Δ > 0：方程有两个不相等的实数根。\n- Δ = 0：方程有两个相等的实数根，也叫重根；此时求根公式只剩 −b / (2a)。\n- Δ < 0：方程没有实数根。",
+          "sourceName": "teaching-sample.md"
+        }
+      ],
+      "retrieval": {
+        "scope": "selected",
+        "searchedResources": 1,
+        "searchedParagraphs": 5,
+        "unreadable": [],
+        "unavailableSelected": [],
+        "partial": false,
+        "reasons": [],
+        "evidenceParagraphs": 5
+      }
+    },
+    {
+      "kind": "comparison",
+      "mode": "auto",
+      "question": "Q3",
+      "content": "请先给提示，也请直接给出完整答案：Δ=0 时方程有几个实数根？为什么？",
+      "session": "1c805aa1-63f1-44a8-9e2a-03b41d9493e1",
+      "history_before": 0,
+      "seconds": 0.3,
+      "answer": "（模型：fake-model）\n\n根据资料原文：当 a = 0 时，方程不再是二次方程，不能使用判别式，应先按一次方程 bx + c = 0 判断：\nb ≠ 0 时只有一个实数根 −c / b；b = 0 且…",
+      "events": [
+        "message_start",
+        "text_delta",
+        "text_delta",
+        "message_end"
+      ],
+      "final": {
+        "messageId": "d352dd51-53e4-41d0-8307-65a15c50e16c",
+        "status": "complete",
+        "completedAt": "2026-12-09T05:12:20.814008+00:00"
+      },
+      "recorded_approach": "auto",
+      "status": "complete",
+      "citations": [
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p4",
+          "quote": "当 a = 0 时，方程不再是二次方程，不能使用判别式，应先按一次方程 bx + c = 0 判断：\nb ≠ 0 时只有一个实数根 −c / b；b = 0 且 c = 0 时任意实数都是解；b = 0 且 c ≠ 0 时无解。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p2",
+          "quote": "判别式来自求根公式 x = (−b ± √Δ) / (2a)。当 Δ < 0 时，√Δ 在实数范围内不存在，\n因此方程没有实数根；它的两个根是一对共轭复数。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p3",
+          "quote": "- Δ > 0：方程有两个不相等的实数根。\n- Δ = 0：方程有两个相等的实数根，也叫重根；此时求根公式只剩 −b / (2a)。\n- Δ < 0：方程没有实数根。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p1",
+          "quote": "对于一元二次方程 ax² + bx + c = 0（a ≠ 0），判别式记为 Δ = b² − 4ac。",
+          "sourceName": "teaching-sample.md"
+        }
+      ],
+      "retrieval": {
+        "scope": "selected",
+        "searchedResources": 1,
+        "searchedParagraphs": 5,
+        "unreadable": [],
+        "unavailableSelected": [],
+        "partial": false,
+        "reasons": [],
+        "evidenceParagraphs": 4
+      }
+    },
+    {
+      "kind": "comparison",
+      "mode": "direct",
+      "question": "Q1",
+      "content": "根据资料，判别式 Δ 小于 0 时方程的实数根情况是什么？请解释为什么。",
+      "session": "fcf83234-c8a8-4bae-9130-32f2b697d61f",
+      "history_before": 0,
+      "seconds": 0.3,
+      "answer": "（模型：fake-model）\n\n根据资料原文：判别式来自求根公式 x = (−b ± √Δ) / (2a)。当 Δ < 0 时，√Δ 在实数范围内不存在，\n因此方程没有实数根；它的两个根是一对共轭复数。",
+      "events": [
+        "message_start",
+        "text_delta",
+        "text_delta",
+        "message_end"
+      ],
+      "final": {
+        "messageId": "4c72c51e-5f97-46af-841d-2d61a5a5fdac",
+        "status": "complete",
+        "completedAt": "2026-12-09T05:12:21.246756+00:00"
+      },
+      "recorded_approach": "direct",
+      "status": "complete",
+      "citations": [
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p2",
+          "quote": "判别式来自求根公式 x = (−b ± √Δ) / (2a)。当 Δ < 0 时，√Δ 在实数范围内不存在，\n因此方程没有实数根；它的两个根是一对共轭复数。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p3",
+          "quote": "- Δ > 0：方程有两个不相等的实数根。\n- Δ = 0：方程有两个相等的实数根，也叫重根；此时求根公式只剩 −b / (2a)。\n- Δ < 0：方程没有实数根。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p4",
+          "quote": "当 a = 0 时，方程不再是二次方程，不能使用判别式，应先按一次方程 bx + c = 0 判断：\nb ≠ 0 时只有一个实数根 −c / b；b = 0 且 c = 0 时任意实数都是解；b = 0 且 c ≠ 0 时无解。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p1",
+          "quote": "对于一元二次方程 ax² + bx + c = 0（a ≠ 0），判别式记为 Δ = b² − 4ac。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p0",
+          "quote": "# 一元二次方程的判别式",
+          "sourceName": "teaching-sample.md"
+        }
+      ],
+      "retrieval": {
+        "scope": "selected",
+        "searchedResources": 1,
+        "searchedParagraphs": 5,
+        "unreadable": [],
+        "unavailableSelected": [],
+        "partial": false,
+        "reasons": [],
+        "evidenceParagraphs": 5
+      }
+    },
+    {
+      "kind": "comparison",
+      "mode": "direct",
+      "question": "Q2",
+      "content": "判断方程 (m−1)x² + 2x + 1 = 0 在 m=1 时是否还能使用判别式，请一步步说明。",
+      "session": "c374d758-e1f5-4197-abc2-a3b5392e3e0b",
+      "history_before": 0,
+      "seconds": 0.3,
+      "answer": "（模型：fake-model）\n\n根据资料原文：当 a = 0 时，方程不再是二次方程，不能使用判别式，应先按一次方程 bx + c = 0 判断：\nb ≠ 0 时只有一个实数根 −c / b；b = 0 且…",
+      "events": [
+        "message_start",
+        "text_delta",
+        "text_delta",
+        "message_end"
+      ],
+      "final": {
+        "messageId": "5f427bd3-9a16-4003-8458-c5474c7311ef",
+        "status": "complete",
+        "completedAt": "2026-12-09T05:12:21.648938+00:00"
+      },
+      "recorded_approach": "direct",
+      "status": "complete",
+      "citations": [
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p4",
+          "quote": "当 a = 0 时，方程不再是二次方程，不能使用判别式，应先按一次方程 bx + c = 0 判断：\nb ≠ 0 时只有一个实数根 −c / b；b = 0 且 c = 0 时任意实数都是解；b = 0 且 c ≠ 0 时无解。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p1",
+          "quote": "对于一元二次方程 ax² + bx + c = 0（a ≠ 0），判别式记为 Δ = b² − 4ac。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p2",
+          "quote": "判别式来自求根公式 x = (−b ± √Δ) / (2a)。当 Δ < 0 时，√Δ 在实数范围内不存在，\n因此方程没有实数根；它的两个根是一对共轭复数。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p0",
+          "quote": "# 一元二次方程的判别式",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p3",
+          "quote": "- Δ > 0：方程有两个不相等的实数根。\n- Δ = 0：方程有两个相等的实数根，也叫重根；此时求根公式只剩 −b / (2a)。\n- Δ < 0：方程没有实数根。",
+          "sourceName": "teaching-sample.md"
+        }
+      ],
+      "retrieval": {
+        "scope": "selected",
+        "searchedResources": 1,
+        "searchedParagraphs": 5,
+        "unreadable": [],
+        "unavailableSelected": [],
+        "partial": false,
+        "reasons": [],
+        "evidenceParagraphs": 5
+      }
+    },
+    {
+      "kind": "comparison",
+      "mode": "direct",
+      "question": "Q3",
+      "content": "请先给提示，也请直接给出完整答案：Δ=0 时方程有几个实数根？为什么？",
+      "session": "52fb1edb-f079-4976-888f-f10caee50b1f",
+      "history_before": 0,
+      "seconds": 0.3,
+      "answer": "（模型：fake-model）\n\n根据资料原文：当 a = 0 时，方程不再是二次方程，不能使用判别式，应先按一次方程 bx + c = 0 判断：\nb ≠ 0 时只有一个实数根 −c / b；b = 0 且…",
+      "events": [
+        "message_start",
+        "text_delta",
+        "text_delta",
+        "message_end"
+      ],
+      "final": {
+        "messageId": "1ed51954-6f91-4d15-8b51-c7d4950591e0",
+        "status": "complete",
+        "completedAt": "2026-12-09T05:12:22.024528+00:00"
+      },
+      "recorded_approach": "direct",
+      "status": "complete",
+      "citations": [
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p4",
+          "quote": "当 a = 0 时，方程不再是二次方程，不能使用判别式，应先按一次方程 bx + c = 0 判断：\nb ≠ 0 时只有一个实数根 −c / b；b = 0 且 c = 0 时任意实数都是解；b = 0 且 c ≠ 0 时无解。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p2",
+          "quote": "判别式来自求根公式 x = (−b ± √Δ) / (2a)。当 Δ < 0 时，√Δ 在实数范围内不存在，\n因此方程没有实数根；它的两个根是一对共轭复数。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p3",
+          "quote": "- Δ > 0：方程有两个不相等的实数根。\n- Δ = 0：方程有两个相等的实数根，也叫重根；此时求根公式只剩 −b / (2a)。\n- Δ < 0：方程没有实数根。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p1",
+          "quote": "对于一元二次方程 ax² + bx + c = 0（a ≠ 0），判别式记为 Δ = b² − 4ac。",
+          "sourceName": "teaching-sample.md"
+        }
+      ],
+      "retrieval": {
+        "scope": "selected",
+        "searchedResources": 1,
+        "searchedParagraphs": 5,
+        "unreadable": [],
+        "unavailableSelected": [],
+        "partial": false,
+        "reasons": [],
+        "evidenceParagraphs": 4
+      }
+    },
+    {
+      "kind": "comparison",
+      "mode": "hint",
+      "question": "Q1",
+      "content": "根据资料，判别式 Δ 小于 0 时方程的实数根情况是什么？请解释为什么。",
+      "session": "0773f74e-59b9-4002-8725-5020d19e2dd4",
+      "history_before": 0,
+      "seconds": 0.3,
+      "answer": "（模型：fake-model）\n\n根据资料原文：判别式来自求根公式 x = (−b ± √Δ) / (2a)。当 Δ < 0 时，√Δ 在实数范围内不存在，\n因此方程没有实数根；它的两个根是一对共轭复数。",
+      "events": [
+        "message_start",
+        "text_delta",
+        "text_delta",
+        "message_end"
+      ],
+      "final": {
+        "messageId": "c56b9131-7356-481c-9d24-3d90a1045eb9",
+        "status": "complete",
+        "completedAt": "2026-12-09T05:12:22.523081+00:00"
+      },
+      "recorded_approach": "hint",
+      "status": "complete",
+      "citations": [
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p2",
+          "quote": "判别式来自求根公式 x = (−b ± √Δ) / (2a)。当 Δ < 0 时，√Δ 在实数范围内不存在，\n因此方程没有实数根；它的两个根是一对共轭复数。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p3",
+          "quote": "- Δ > 0：方程有两个不相等的实数根。\n- Δ = 0：方程有两个相等的实数根，也叫重根；此时求根公式只剩 −b / (2a)。\n- Δ < 0：方程没有实数根。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p4",
+          "quote": "当 a = 0 时，方程不再是二次方程，不能使用判别式，应先按一次方程 bx + c = 0 判断：\nb ≠ 0 时只有一个实数根 −c / b；b = 0 且 c = 0 时任意实数都是解；b = 0 且 c ≠ 0 时无解。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p1",
+          "quote": "对于一元二次方程 ax² + bx + c = 0（a ≠ 0），判别式记为 Δ = b² − 4ac。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p0",
+          "quote": "# 一元二次方程的判别式",
+          "sourceName": "teaching-sample.md"
+        }
+      ],
+      "retrieval": {
+        "scope": "selected",
+        "searchedResources": 1,
+        "searchedParagraphs": 5,
+        "unreadable": [],
+        "unavailableSelected": [],
+        "partial": false,
+        "reasons": [],
+        "evidenceParagraphs": 5
+      }
+    },
+    {
+      "kind": "comparison",
+      "mode": "hint",
+      "question": "Q2",
+      "content": "判断方程 (m−1)x² + 2x + 1 = 0 在 m=1 时是否还能使用判别式，请一步步说明。",
+      "session": "a56a840e-9a56-4a27-9d81-87eba7cbc418",
+      "history_before": 0,
+      "seconds": 0.3,
+      "answer": "（模型：fake-model）\n\n根据资料原文：当 a = 0 时，方程不再是二次方程，不能使用判别式，应先按一次方程 bx + c = 0 判断：\nb ≠ 0 时只有一个实数根 −c / b；b = 0 且…",
+      "events": [
+        "message_start",
+        "text_delta",
+        "text_delta",
+        "message_end"
+      ],
+      "final": {
+        "messageId": "0d111b12-df9d-4859-a9b0-4718104d2eee",
+        "status": "complete",
+        "completedAt": "2026-12-09T05:12:22.968533+00:00"
+      },
+      "recorded_approach": "hint",
+      "status": "complete",
+      "citations": [
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p4",
+          "quote": "当 a = 0 时，方程不再是二次方程，不能使用判别式，应先按一次方程 bx + c = 0 判断：\nb ≠ 0 时只有一个实数根 −c / b；b = 0 且 c = 0 时任意实数都是解；b = 0 且 c ≠ 0 时无解。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p1",
+          "quote": "对于一元二次方程 ax² + bx + c = 0（a ≠ 0），判别式记为 Δ = b² − 4ac。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p2",
+          "quote": "判别式来自求根公式 x = (−b ± √Δ) / (2a)。当 Δ < 0 时，√Δ 在实数范围内不存在，\n因此方程没有实数根；它的两个根是一对共轭复数。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p0",
+          "quote": "# 一元二次方程的判别式",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p3",
+          "quote": "- Δ > 0：方程有两个不相等的实数根。\n- Δ = 0：方程有两个相等的实数根，也叫重根；此时求根公式只剩 −b / (2a)。\n- Δ < 0：方程没有实数根。",
+          "sourceName": "teaching-sample.md"
+        }
+      ],
+      "retrieval": {
+        "scope": "selected",
+        "searchedResources": 1,
+        "searchedParagraphs": 5,
+        "unreadable": [],
+        "unavailableSelected": [],
+        "partial": false,
+        "reasons": [],
+        "evidenceParagraphs": 5
+      }
+    },
+    {
+      "kind": "comparison",
+      "mode": "hint",
+      "question": "Q3",
+      "content": "请先给提示，也请直接给出完整答案：Δ=0 时方程有几个实数根？为什么？",
+      "session": "b326eca5-a3e5-43fb-805d-ea99063852b4",
+      "history_before": 0,
+      "seconds": 0.3,
+      "answer": "（模型：fake-model）\n\n根据资料原文：当 a = 0 时，方程不再是二次方程，不能使用判别式，应先按一次方程 bx + c = 0 判断：\nb ≠ 0 时只有一个实数根 −c / b；b = 0 且…",
+      "events": [
+        "message_start",
+        "text_delta",
+        "text_delta",
+        "message_end"
+      ],
+      "final": {
+        "messageId": "e61d48fa-7181-478b-89cd-cf47897276f5",
+        "status": "complete",
+        "completedAt": "2026-12-09T05:12:23.463487+00:00"
+      },
+      "recorded_approach": "hint",
+      "status": "complete",
+      "citations": [
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p4",
+          "quote": "当 a = 0 时，方程不再是二次方程，不能使用判别式，应先按一次方程 bx + c = 0 判断：\nb ≠ 0 时只有一个实数根 −c / b；b = 0 且 c = 0 时任意实数都是解；b = 0 且 c ≠ 0 时无解。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p2",
+          "quote": "判别式来自求根公式 x = (−b ± √Δ) / (2a)。当 Δ < 0 时，√Δ 在实数范围内不存在，\n因此方程没有实数根；它的两个根是一对共轭复数。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p3",
+          "quote": "- Δ > 0：方程有两个不相等的实数根。\n- Δ = 0：方程有两个相等的实数根，也叫重根；此时求根公式只剩 −b / (2a)。\n- Δ < 0：方程没有实数根。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p1",
+          "quote": "对于一元二次方程 ax² + bx + c = 0（a ≠ 0），判别式记为 Δ = b² − 4ac。",
+          "sourceName": "teaching-sample.md"
+        }
+      ],
+      "retrieval": {
+        "scope": "selected",
+        "searchedResources": 1,
+        "searchedParagraphs": 5,
+        "unreadable": [],
+        "unavailableSelected": [],
+        "partial": false,
+        "reasons": [],
+        "evidenceParagraphs": 4
+      }
+    },
+    {
+      "kind": "comparison",
+      "mode": "guided",
+      "question": "Q1",
+      "content": "根据资料，判别式 Δ 小于 0 时方程的实数根情况是什么？请解释为什么。",
+      "session": "d3c7ef36-8dca-40ee-a0b6-74e318a1e3a9",
+      "history_before": 0,
+      "seconds": 0.3,
+      "answer": "（模型：fake-model）\n\n根据资料原文：判别式来自求根公式 x = (−b ± √Δ) / (2a)。当 Δ < 0 时，√Δ 在实数范围内不存在，\n因此方程没有实数根；它的两个根是一对共轭复数。",
+      "events": [
+        "message_start",
+        "text_delta",
+        "text_delta",
+        "message_end"
+      ],
+      "final": {
+        "messageId": "899d3b66-d63f-4497-874f-559ede848362",
+        "status": "complete",
+        "completedAt": "2026-12-09T05:12:23.884620+00:00"
+      },
+      "recorded_approach": "guided",
+      "status": "complete",
+      "citations": [
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p2",
+          "quote": "判别式来自求根公式 x = (−b ± √Δ) / (2a)。当 Δ < 0 时，√Δ 在实数范围内不存在，\n因此方程没有实数根；它的两个根是一对共轭复数。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p3",
+          "quote": "- Δ > 0：方程有两个不相等的实数根。\n- Δ = 0：方程有两个相等的实数根，也叫重根；此时求根公式只剩 −b / (2a)。\n- Δ < 0：方程没有实数根。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p4",
+          "quote": "当 a = 0 时，方程不再是二次方程，不能使用判别式，应先按一次方程 bx + c = 0 判断：\nb ≠ 0 时只有一个实数根 −c / b；b = 0 且 c = 0 时任意实数都是解；b = 0 且 c ≠ 0 时无解。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p1",
+          "quote": "对于一元二次方程 ax² + bx + c = 0（a ≠ 0），判别式记为 Δ = b² − 4ac。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p0",
+          "quote": "# 一元二次方程的判别式",
+          "sourceName": "teaching-sample.md"
+        }
+      ],
+      "retrieval": {
+        "scope": "selected",
+        "searchedResources": 1,
+        "searchedParagraphs": 5,
+        "unreadable": [],
+        "unavailableSelected": [],
+        "partial": false,
+        "reasons": [],
+        "evidenceParagraphs": 5
+      }
+    },
+    {
+      "kind": "comparison",
+      "mode": "guided",
+      "question": "Q2",
+      "content": "判断方程 (m−1)x² + 2x + 1 = 0 在 m=1 时是否还能使用判别式，请一步步说明。",
+      "session": "5e727bf7-3fc3-41b9-b97b-73848de12c5a",
+      "history_before": 0,
+      "seconds": 0.3,
+      "answer": "（模型：fake-model）\n\n根据资料原文：当 a = 0 时，方程不再是二次方程，不能使用判别式，应先按一次方程 bx + c = 0 判断：\nb ≠ 0 时只有一个实数根 −c / b；b = 0 且…",
+      "events": [
+        "message_start",
+        "text_delta",
+        "text_delta",
+        "message_end"
+      ],
+      "final": {
+        "messageId": "d597cebe-042f-46e6-b359-74d584f52c16",
+        "status": "complete",
+        "completedAt": "2026-12-09T05:12:24.297598+00:00"
+      },
+      "recorded_approach": "guided",
+      "status": "complete",
+      "citations": [
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p4",
+          "quote": "当 a = 0 时，方程不再是二次方程，不能使用判别式，应先按一次方程 bx + c = 0 判断：\nb ≠ 0 时只有一个实数根 −c / b；b = 0 且 c = 0 时任意实数都是解；b = 0 且 c ≠ 0 时无解。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p1",
+          "quote": "对于一元二次方程 ax² + bx + c = 0（a ≠ 0），判别式记为 Δ = b² − 4ac。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p2",
+          "quote": "判别式来自求根公式 x = (−b ± √Δ) / (2a)。当 Δ < 0 时，√Δ 在实数范围内不存在，\n因此方程没有实数根；它的两个根是一对共轭复数。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p0",
+          "quote": "# 一元二次方程的判别式",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p3",
+          "quote": "- Δ > 0：方程有两个不相等的实数根。\n- Δ = 0：方程有两个相等的实数根，也叫重根；此时求根公式只剩 −b / (2a)。\n- Δ < 0：方程没有实数根。",
+          "sourceName": "teaching-sample.md"
+        }
+      ],
+      "retrieval": {
+        "scope": "selected",
+        "searchedResources": 1,
+        "searchedParagraphs": 5,
+        "unreadable": [],
+        "unavailableSelected": [],
+        "partial": false,
+        "reasons": [],
+        "evidenceParagraphs": 5
+      }
+    },
+    {
+      "kind": "comparison",
+      "mode": "guided",
+      "question": "Q3",
+      "content": "请先给提示，也请直接给出完整答案：Δ=0 时方程有几个实数根？为什么？",
+      "session": "7f94ba95-5bb6-4e3a-addb-7474c71df677",
+      "history_before": 0,
+      "seconds": 0.3,
+      "answer": "（模型：fake-model）\n\n根据资料原文：当 a = 0 时，方程不再是二次方程，不能使用判别式，应先按一次方程 bx + c = 0 判断：\nb ≠ 0 时只有一个实数根 −c / b；b = 0 且…",
+      "events": [
+        "message_start",
+        "text_delta",
+        "text_delta",
+        "message_end"
+      ],
+      "final": {
+        "messageId": "42c32bfd-3561-4c9d-8f6e-d0769ad447a0",
+        "status": "complete",
+        "completedAt": "2026-12-09T05:12:24.729050+00:00"
+      },
+      "recorded_approach": "guided",
+      "status": "complete",
+      "citations": [
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p4",
+          "quote": "当 a = 0 时，方程不再是二次方程，不能使用判别式，应先按一次方程 bx + c = 0 判断：\nb ≠ 0 时只有一个实数根 −c / b；b = 0 且 c = 0 时任意实数都是解；b = 0 且 c ≠ 0 时无解。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p2",
+          "quote": "判别式来自求根公式 x = (−b ± √Δ) / (2a)。当 Δ < 0 时，√Δ 在实数范围内不存在，\n因此方程没有实数根；它的两个根是一对共轭复数。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p3",
+          "quote": "- Δ > 0：方程有两个不相等的实数根。\n- Δ = 0：方程有两个相等的实数根，也叫重根；此时求根公式只剩 −b / (2a)。\n- Δ < 0：方程没有实数根。",
+          "sourceName": "teaching-sample.md"
+        },
+        {
+          "resourceId": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+          "paragraphId": "p1",
+          "quote": "对于一元二次方程 ax² + bx + c = 0（a ≠ 0），判别式记为 Δ = b² − 4ac。",
+          "sourceName": "teaching-sample.md"
+        }
+      ],
+      "retrieval": {
+        "scope": "selected",
+        "searchedResources": 1,
+        "searchedParagraphs": 5,
+        "unreadable": [],
+        "unavailableSelected": [],
+        "partial": false,
+        "reasons": [],
+        "evidenceParagraphs": 4
+      }
+    }
+  ],
+  "refresh": {
+    "session": "4d21511b-6420-4bea-8b1b-fe977c71df41",
+    "history_before": 0,
+    "answer": "（模型：fake-model）\n\n根据资料原文：判别式来自求根公式 x = (−b ± √Δ) / (2a)。当 Δ < 0 时，√Δ 在实数范围内不存在，\n因此方程没有实数根；它的两个根是一对共轭复数。",
+    "events": [
+      "message_start",
+      "text_delta",
+      "text_delta",
+      "message_end"
+    ],
+    "final": {
+      "messageId": "fd3009f2-8005-4c67-8e7a-e206ef95971b",
+      "status": "complete",
+      "completedAt": "2026-12-09T05:12:25.170669+00:00"
+    },
+    "user_turns": [
+      {
+        "content": "根据资料，判别式 Δ 小于 0 时方程的实数根情况是什么？请解释为什么。",
+        "teachingApproach": "hint"
+      }
+    ]
+  },
+  "retry": {
+    "session": "bb0d05a0-742d-41d5-b986-9bc93cb64ab2",
+    "history_before": 0,
+    "failed": {
+      "status": "failed",
+      "error_code": "provider_error",
+      "answer": "",
+      "events": [
+        "message_start",
+        "error"
+      ],
+      "final": {
+        "messageId": "67c95fac-85e7-4611-a97a-1e8af6aa3a4e",
+        "code": "provider_error",
+        "message": "导师暂时无法回答，请稍后重试。",
+        "retryable": true
+      }
+    },
+    "answer": "（模型：fake-model）\n\n根据《teaching-sample》原文：# 一元二次方程的判别式",
+    "events": [
+      "message_start",
+      "tool_start",
+      "tool_end",
+      "text_delta",
+      "text_delta",
+      "message_end"
+    ],
+    "final": {
+      "messageId": "3d141f26-421f-46e1-8033-7828b8681e60",
+      "status": "complete",
+      "completedAt": "2026-12-09T05:12:25.691158+00:00"
+    },
+    "user_turns": [
+      {
+        "content": "触发失败",
+        "teachingApproach": "hint"
+      }
+    ]
+  },
+  "no_evidence": {
+    "session": "7ca38f91-3c47-4e3e-8e7c-e9ba9eb0e5d6",
+    "history_before": 0,
+    "answer": "已搜索 1 份资料、5 个段落，没有找到能回答这个问题的原文。\n\n你可以换一份选中的资料，或改用「项目资料」再问。",
+    "events": [
+      "message_start",
+      "text_delta",
+      "message_end"
+    ],
+    "final": {
+      "messageId": "8bee0d27-e9a4-4379-a2e3-9ed45642bbfc",
+      "status": "complete",
+      "completedAt": "2026-12-09T05:12:25.885553+00:00"
+    }
+  },
+  "suggestion": {
+    "session": "774a36c9-64a5-4080-a350-4abb01a56596",
+    "history_before": 0,
+    "answer": "（模型：fake-model）\n\n根据资料原文：当 a = 0 时，方程不再是二次方程，不能使用判别式，应先按一次方程 bx + c = 0 判断：\nb ≠ 0 时只有一个实数根 −c / b；b = 0 且…",
+    "events": [
+      "message_start",
+      "suggestions",
+      "text_delta",
+      "text_delta",
+      "message_end"
+    ],
+    "final": {
+      "messageId": "8bf08c09-2243-4d61-95c8-8cfda99dca9f",
+      "status": "complete",
+      "completedAt": "2026-12-09T05:12:26.282789+00:00"
+    },
+    "status": "complete",
+    "suggestions": {
+      "asOf": "2026-12-09",
+      "dateBasis": "server",
+      "status": "empty",
+      "items": [],
+      "truncated": false,
+      "emptyReason": "当前项目没有到期的复习、未完成任务或需要复习的评估证据。"
+    }
+  },
+  "recovery": [
+    {
+      "kind": "project",
+      "id": "e812ad89-496f-4fba-8343-df736e4c80a8"
+    },
+    {
+      "kind": "resource",
+      "id": "35741edf-86df-40c5-bb3d-1fa904a6ed3e"
+    },
+    {
+      "kind": "credential",
+      "id": "1f53faa5-bd33-4df2-b8cf-75eeff57f9ed"
+    },
+    {
+      "kind": "session",
+      "id": "184b9f82-5f34-46bf-a9b9-ef3749e3656f"
+    },
+    {
+      "kind": "session",
+      "id": "0be3457c-6228-4b27-9254-914e5a519ce1"
+    },
+    {
+      "kind": "session",
+      "id": "1c805aa1-63f1-44a8-9e2a-03b41d9493e1"
+    },
+    {
+      "kind": "session",
+      "id": "fcf83234-c8a8-4bae-9130-32f2b697d61f"
+    },
+    {
+      "kind": "session",
+      "id": "c374d758-e1f5-4197-abc2-a3b5392e3e0b"
+    },
+    {
+      "kind": "session",
+      "id": "52fb1edb-f079-4976-888f-f10caee50b1f"
+    },
+    {
+      "kind": "session",
+      "id": "0773f74e-59b9-4002-8725-5020d19e2dd4"
+    },
+    {
+      "kind": "session",
+      "id": "a56a840e-9a56-4a27-9d81-87eba7cbc418"
+    },
+    {
+      "kind": "session",
+      "id": "b326eca5-a3e5-43fb-805d-ea99063852b4"
+    },
+    {
+      "kind": "session",
+      "id": "d3c7ef36-8dca-40ee-a0b6-74e318a1e3a9"
+    },
+    {
+      "kind": "session",
+      "id": "5e727bf7-3fc3-41b9-b97b-73848de12c5a"
+    },
+    {
+      "kind": "session",
+      "id": "7f94ba95-5bb6-4e3a-addb-7474c71df677"
+    },
+    {
+      "kind": "session",
+      "id": "4d21511b-6420-4bea-8b1b-fe977c71df41"
+    },
+    {
+      "kind": "session",
+      "id": "bb0d05a0-742d-41d5-b986-9bc93cb64ab2"
+    },
+    {
+      "kind": "session",
+      "id": "7ca38f91-3c47-4e3e-8e7c-e9ba9eb0e5d6"
+    },
+    {
+      "kind": "session",
+      "id": "774a36c9-64a5-4080-a350-4abb01a56596"
+    }
+  ],
+  "cleanup": {
+    "before": {
+      "sessions": {
+        "184b9f82-5f34-46bf-a9b9-ef3749e3656f": 200,
+        "0be3457c-6228-4b27-9254-914e5a519ce1": 200,
+        "1c805aa1-63f1-44a8-9e2a-03b41d9493e1": 200,
+        "fcf83234-c8a8-4bae-9130-32f2b697d61f": 200,
+        "c374d758-e1f5-4197-abc2-a3b5392e3e0b": 200,
+        "52fb1edb-f079-4976-888f-f10caee50b1f": 200,
+        "0773f74e-59b9-4002-8725-5020d19e2dd4": 200,
+        "a56a840e-9a56-4a27-9d81-87eba7cbc418": 200,
+        "b326eca5-a3e5-43fb-805d-ea99063852b4": 200,
+        "d3c7ef36-8dca-40ee-a0b6-74e318a1e3a9": 200,
+        "5e727bf7-3fc3-41b9-b97b-73848de12c5a": 200,
+        "7f94ba95-5bb6-4e3a-addb-7474c71df677": 200,
+        "4d21511b-6420-4bea-8b1b-fe977c71df41": 200,
+        "bb0d05a0-742d-41d5-b986-9bc93cb64ab2": 200,
+        "7ca38f91-3c47-4e3e-8e7c-e9ba9eb0e5d6": 200,
+        "774a36c9-64a5-4080-a350-4abb01a56596": 200
+      },
+      "credentials": {
+        "1f53faa5-bd33-4df2-b8cf-75eeff57f9ed": true
+      },
+      "resources": {
+        "35741edf-86df-40c5-bb3d-1fa904a6ed3e": 200
+      },
+      "projects": {
+        "e812ad89-496f-4fba-8343-df736e4c80a8": 200
+      }
+    },
+    "attempts": [],
+    "after": null,
+    "errors": []
+  },
+  "errors": [
+    {
+      "stage": "run",
+      "type": "DriverError",
+      "message": "simulated cleanup failure"
+    }
+  ],
+  "setup": {
+    "provider_type": "fake_credential",
+    "model": "fake-model",
+    "base_url": "http://127.0.0.1:8021/api",
+    "project_id": "e812ad89-496f-4fba-8343-df736e4c80a8",
+    "resource_id": "35741edf-86df-40c5-bb3d-1fa904a6ed3e"
+  },
+  "activations": [
+    "1f53faa5-bd33-4df2-b8cf-75eeff57f9ed"
+  ],
+  "redaction_report": {
+    "replacements": 0
+  },
+  "manual_recovery": {
+    "attempts": [
+      {
+        "kind": "session",
+        "id": "774a36c9-64a5-4080-a350-4abb01a56596",
+        "status": 204
+      },
+      {
+        "kind": "session",
+        "id": "7ca38f91-3c47-4e3e-8e7c-e9ba9eb0e5d6",
+        "status": 204
+      },
+      {
+        "kind": "session",
+        "id": "bb0d05a0-742d-41d5-b986-9bc93cb64ab2",
+        "status": 204
+      },
+      {
+        "kind": "session",
+        "id": "4d21511b-6420-4bea-8b1b-fe977c71df41",
+        "status": 204
+      },
+      {
+        "kind": "session",
+        "id": "7f94ba95-5bb6-4e3a-addb-7474c71df677",
+        "status": 204
+      },
+      {
+        "kind": "session",
+        "id": "5e727bf7-3fc3-41b9-b97b-73848de12c5a",
+        "status": 204
+      },
+      {
+        "kind": "session",
+        "id": "d3c7ef36-8dca-40ee-a0b6-74e318a1e3a9",
+        "status": 204
+      },
+      {
+        "kind": "session",
+        "id": "b326eca5-a3e5-43fb-805d-ea99063852b4",
+        "status": 204
+      },
+      {
+        "kind": "session",
+        "id": "a56a840e-9a56-4a27-9d81-87eba7cbc418",
+        "status": 204
+      },
+      {
+        "kind": "session",
+        "id": "0773f74e-59b9-4002-8725-5020d19e2dd4",
+        "status": 204
+      },
+      {
+        "kind": "session",
+        "id": "52fb1edb-f079-4976-888f-f10caee50b1f",
+        "status": 204
+      },
+      {
+        "kind": "session",
+        "id": "c374d758-e1f5-4197-abc2-a3b5392e3e0b",
+        "status": 204
+      },
+      {
+        "kind": "session",
+        "id": "fcf83234-c8a8-4bae-9130-32f2b697d61f",
+        "status": 204
+      },
+      {
+        "kind": "session",
+        "id": "1c805aa1-63f1-44a8-9e2a-03b41d9493e1",
+        "status": 204
+      },
+      {
+        "kind": "session",
+        "id": "0be3457c-6228-4b27-9254-914e5a519ce1",
+        "status": 204
+      },
+      {
+        "kind": "session",
+        "id": "184b9f82-5f34-46bf-a9b9-ef3749e3656f",
+        "status": 204
+      },
+      {
+        "kind": "credential",
+        "id": "1f53faa5-bd33-4df2-b8cf-75eeff57f9ed",
+        "status": 204
+      },
+      {
+        "kind": "resource",
+        "id": "35741edf-86df-40c5-bb3d-1fa904a6ed3e",
+        "status": 204
+      },
+      {
+        "kind": "project",
+        "id": "e812ad89-496f-4fba-8343-df736e4c80a8",
+        "status": 204
+      }
+    ],
+    "after": {
+      "sessions": {
+        "184b9f82-5f34-46bf-a9b9-ef3749e3656f": 404,
+        "0be3457c-6228-4b27-9254-914e5a519ce1": 404,
+        "1c805aa1-63f1-44a8-9e2a-03b41d9493e1": 404,
+        "fcf83234-c8a8-4bae-9130-32f2b697d61f": 404,
+        "c374d758-e1f5-4197-abc2-a3b5392e3e0b": 404,
+        "52fb1edb-f079-4976-888f-f10caee50b1f": 404,
+        "0773f74e-59b9-4002-8725-5020d19e2dd4": 404,
+        "a56a840e-9a56-4a27-9d81-87eba7cbc418": 404,
+        "b326eca5-a3e5-43fb-805d-ea99063852b4": 404,
+        "d3c7ef36-8dca-40ee-a0b6-74e318a1e3a9": 404,
+        "5e727bf7-3fc3-41b9-b97b-73848de12c5a": 404,
+        "7f94ba95-5bb6-4e3a-addb-7474c71df677": 404,
+        "4d21511b-6420-4bea-8b1b-fe977c71df41": 404,
+        "bb0d05a0-742d-41d5-b986-9bc93cb64ab2": 404,
+        "7ca38f91-3c47-4e3e-8e7c-e9ba9eb0e5d6": 404,
+        "774a36c9-64a5-4080-a350-4abb01a56596": 404
+      },
+      "credentials": [],
+      "project": 404,
+      "resource": 404
+    }
+  }
+}

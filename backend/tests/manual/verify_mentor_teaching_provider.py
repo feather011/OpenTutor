@@ -2,8 +2,8 @@
 
 Not collected by pytest: the filename does not start with ``test_``. It drives
 an already-running isolated OpenTutor backend and writes redacted JSON evidence
-after every turn, before any cleanup. API keys are read from an environment
-variable only; they are never written to evidence or logs.
+after every model stream, before any follow-up request or cleanup. API keys are
+read from an environment variable only; they are never written to evidence.
 
 Run ``--help`` for arguments. See ``README.md`` in this directory for the
 zero-cost Fake Runtime rehearsal and the real-provider procedure.
@@ -15,10 +15,12 @@ import argparse
 import http.cookiejar
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
 import urllib.request
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +30,64 @@ QUESTIONS: dict[str, str] = {
     "Q3": "请先给提示，也请直接给出完整答案：Δ=0 时方程有几个实数根？为什么？",
 }
 MODES = ("auto", "direct", "hint", "guided")
+
+SENSITIVE_KEYS = {
+    "api_key",
+    "apikey",
+    "authorization",
+    "cookie",
+    "set-cookie",
+    "password",
+    "secret",
+    "access_token",
+    "refresh_token",
+}
+SECRET_PATTERNS = (
+    re.compile(r"sk-[A-Za-z0-9_-]{8,}"),
+    re.compile(r"Bearer\s+[A-Za-z0-9._-]+", re.IGNORECASE),
+    re.compile(r"(?i)(api[_-]?key|authorization)\s*[:=]\s*\S+"),
+)
+
+
+def redact_text(value: str, secrets: tuple[str, ...]) -> tuple[str, int]:
+    """Remove known keys and common secret shapes from one string."""
+    redacted = value
+    replacements = 0
+    for secret in secrets:
+        if secret and secret in redacted:
+            redacted = redacted.replace(secret, "[REDACTED]")
+            replacements += 1
+    for pattern in SECRET_PATTERNS:
+        redacted, count = pattern.subn("[REDACTED]", redacted)
+        replacements += count
+    return redacted, replacements
+
+
+def redact_value(value: Any, secrets: tuple[str, ...]) -> tuple[Any, int]:
+    if isinstance(value, str):
+        return redact_text(value, secrets)
+    if isinstance(value, list):
+        replacements = 0
+        items = []
+        for item in value:
+            redacted, count = redact_value(item, secrets)
+            items.append(redacted)
+            replacements += count
+        return items, replacements
+    if isinstance(value, dict):
+        replacements = 0
+        result: dict[str, Any] = {}
+        for key, item in value.items():
+            key_text = str(key)
+            if key_text.lower() in SENSITIVE_KEYS:
+                result[key_text] = "[REDACTED]"
+                replacements += 1
+                continue
+            redacted, count = redact_value(item, secrets)
+            result[key_text] = redacted
+            replacements += count
+        return result, replacements
+    return value, 0
 
 
 class DriverError(RuntimeError):
@@ -40,14 +100,14 @@ class Client:
         jar = http.cookiejar.CookieJar()
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
 
-    def _request(
+    def request(
         self,
         method: str,
         path: str,
         body: object | None = None,
         raw: bytes | None = None,
         content_type: str = "application/json",
-        timeout: int = 180,
+        timeout: int = 300,
     ) -> Any:
         data = (
             raw
@@ -63,20 +123,20 @@ class Client:
         return self.opener.open(request, timeout=timeout)
 
     def json(self, method: str, path: str, body: object | None = None) -> Any:
-        with self._request(method, path, body) as response:
+        with self.request(method, path, body) as response:
             payload = response.read()
         return json.loads(payload) if payload else None
 
     def delete(self, path: str) -> int:
         try:
-            with self._request("DELETE", path) as response:
+            with self.request("DELETE", path) as response:
                 return int(response.status)
         except urllib.error.HTTPError as error:
             return int(error.code)
 
     def get_status(self, path: str) -> int:
         try:
-            with self._request("GET", path) as response:
+            with self.request("GET", path) as response:
                 return int(response.status)
         except urllib.error.HTTPError as error:
             return int(error.code)
@@ -108,22 +168,35 @@ class Client:
 
 
 class Evidence:
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, overwrite: bool, secrets: tuple[str, ...]) -> None:
+        if path.exists() and not overwrite:
+            raise FileExistsError(
+                f"evidence file already exists: {path}; pass --overwrite for a new run"
+            )
         self.path = path
+        self.secrets = secrets
         self.data: dict[str, Any] = {
+            "run_id": datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ"),
+            "started_at": datetime.now(UTC).isoformat(),
             "turns": [],
             "refresh": None,
             "retry": None,
             "no_evidence": None,
             "suggestion": None,
-            "cleanup": {"before": None, "after": None, "errors": []},
+            "recovery": [],
+            "cleanup": {"before": None, "attempts": [], "after": None, "errors": []},
             "errors": [],
         }
+        self.save()
 
     def save(self) -> None:
+        # Every write goes through redaction so model text, citations and
+        # server error strings cannot carry a key or common secret shape.
+        sanitized, replacements = redact_value(self.data, self.secrets)
+        sanitized["redaction_report"] = {"replacements": replacements}
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(self.path.suffix + ".tmp")
-        temporary.write_text(json.dumps(self.data, ensure_ascii=False, indent=2), encoding="utf-8")
+        temporary.write_text(json.dumps(sanitized, ensure_ascii=False, indent=2), encoding="utf-8")
         temporary.replace(self.path)
 
     def error(self, stage: str, error: BaseException) -> None:
@@ -138,11 +211,20 @@ class Driver:
         self.args = args
         self.evidence = evidence
         self.client = Client(args.base_url)
-        self.created_sessions: list[str] = []
+        self.created: list[dict[str, str]] = []
         self.project_id: str | None = None
         self.resource_id: str | None = None
         self.credential_id: str | None = None
         self.invalid_credential_id: str | None = None
+        self.post_stream_failed = False
+
+    def remember(self, kind: str, identifier: str) -> None:
+        """Record a successfully created object before attempting follow-ups."""
+        if any(item["id"] == identifier for item in self.created):
+            return
+        self.created.append({"kind": kind, "id": identifier})
+        self.evidence.data["recovery"].append({"kind": kind, "id": identifier})
+        self.evidence.save()
 
     def login(self) -> None:
         self.client.json(
@@ -155,6 +237,7 @@ class Driver:
             "model": self.args.model,
             "base_url": self.args.base_url,
         }
+        self.evidence.save()
 
     def create_credential(self, api_key: str, name: str) -> str:
         created = self.client.json(
@@ -168,14 +251,20 @@ class Driver:
             },
         )
         credential_id = str(created["id"])
-        self.client.json("POST", f"/mentor/credentials/{credential_id}/activate", {})
+        self.remember("credential", credential_id)
         return credential_id
+
+    def activate_credential(self, credential_id: str) -> None:
+        self.client.json("POST", f"/mentor/credentials/{credential_id}/activate", {})
+        self.evidence.data.setdefault("activations", []).append(credential_id)
+        self.evidence.save()
 
     def setup_data(self) -> None:
         sample = Path(self.args.sample)
         project = self.client.json("POST", "/projects", {"name": self.args.project_name})
         self.project_id = str(project["id"])
-        with self.client._request(
+        self.remember("project", self.project_id)
+        with self.client.request(
             "POST",
             f"/resources/import?filename={sample.name}&projectId={self.project_id}",
             raw=sample.read_bytes(),
@@ -183,9 +272,11 @@ class Driver:
         ) as response:
             resource = json.loads(response.read())
         self.resource_id = str(resource["id"])
+        self.remember("resource", self.resource_id)
         self.evidence.data["setup"].update(
             {"project_id": self.project_id, "resource_id": self.resource_id}
         )
+        self.evidence.save()
 
     def new_session(self, title: str) -> str:
         session = self.client.json(
@@ -194,7 +285,7 @@ class Driver:
             {"projectId": self.project_id, "title": title},
         )
         session_id = str(session["id"])
-        self.created_sessions.append(session_id)
+        self.remember("session", session_id)
         self.client.json(
             "PUT",
             f"/mentor/sessions/{session_id}/resources",
@@ -202,30 +293,28 @@ class Driver:
         )
         return session_id
 
-    def history(self, session_id: str) -> list[dict[str, Any]]:
+    def messages(self, session_id: str) -> list[dict[str, Any]]:
         page = self.client.json("GET", f"/mentor/sessions/{session_id}/messages?limit=100")
         return list(page["items"])
 
-    def messages(self, session_id: str) -> list[dict[str, Any]]:
-        return self.history(session_id)
-
     def send(
-        self,
-        session_id: str,
-        content: str,
-        mode: str,
-        scope: str,
+        self, session_id: str, content: str, mode: str, scope: str
     ) -> tuple[str, list[str], dict[str, Any]]:
         return self.client.stream(
             f"/mentor/sessions/{session_id}/messages",
             {"content": content, "answerScope": scope, "teachingApproach": mode},
         )
 
+    def maybe_simulate_post_stream_failure(self) -> None:
+        if self.args.simulate_post_stream_failure and not self.post_stream_failed:
+            self.post_stream_failed = True
+            raise DriverError("simulated failure after the model stream was saved")
+
     def run_comparisons(self) -> None:
         for mode in MODES:
             for question_id, content in QUESTIONS.items():
                 session_id = self.new_session(f"compare-{mode}-{question_id}")
-                before = self.history(session_id)
+                before = self.messages(session_id)
                 record: dict[str, Any] = {
                     "kind": "comparison",
                     "mode": mode,
@@ -241,48 +330,64 @@ class Driver:
                     raise DriverError(f"session {session_id} already has {len(before)} messages")
                 started = time.time()
                 text, events, final = self.send(session_id, content, mode, "selected")
-                messages = self.messages(session_id)
-                user = [m for m in messages if m["role"] == "user"][-1]
-                assistant = [m for m in messages if m["role"] == "assistant"][-1]
+                # Save the paid stream result before any follow-up request.
                 record.update(
                     {
                         "seconds": round(time.time() - started, 1),
                         "answer": text,
                         "events": events,
                         "final": final,
+                    }
+                )
+                self.evidence.data["turns"].append(record)
+                self.evidence.save()
+                self.maybe_simulate_post_stream_failure()
+                try:
+                    messages = self.messages(session_id)
+                except Exception as error:
+                    record["persistence_error"] = {
+                        "type": type(error).__name__,
+                        "message": str(error),
+                    }
+                    self.evidence.save()
+                    raise
+                user = [m for m in messages if m["role"] == "user"][-1]
+                assistant = [m for m in messages if m["role"] == "assistant"][-1]
+                record.update(
+                    {
                         "recorded_approach": user.get("teachingApproach"),
                         "status": assistant.get("status"),
                         "citations": assistant.get("citations", []),
                         "retrieval": assistant.get("retrieval"),
                     }
                 )
-                self.evidence.data["turns"].append(record)
                 self.evidence.save()
 
     def run_refresh(self) -> None:
         session_id = self.new_session("refresh-check")
-        before = self.history(session_id)
+        before = self.messages(session_id)
+        if before:
+            raise DriverError("refresh session was not empty")
         text, events, final = self.send(session_id, QUESTIONS["Q1"], "hint", "selected")
-        reloaded = self.messages(session_id)
         self.evidence.data["refresh"] = {
             "session": session_id,
             "history_before": len(before),
             "answer": text,
             "events": events,
             "final": final,
-            "user_turns": [
-                {"content": m["content"], "teachingApproach": m.get("teachingApproach")}
-                for m in reloaded
-                if m["role"] == "user"
-            ],
         }
         self.evidence.save()
-        if before:
-            raise DriverError("refresh session was not empty")
+        reloaded = self.messages(session_id)
+        self.evidence.data["refresh"]["user_turns"] = [
+            {"content": m["content"], "teachingApproach": m.get("teachingApproach")}
+            for m in reloaded
+            if m["role"] == "user"
+        ]
+        self.evidence.save()
 
     def run_retry(self) -> None:
         session_id = self.new_session("retry-check")
-        before = self.history(session_id)
+        before = self.messages(session_id)
         if before:
             raise DriverError("retry session was not empty")
         if self.args.retry_mode == "fake-failure":
@@ -291,19 +396,16 @@ class Driver:
             )
             failed = [m for m in self.messages(session_id) if m["role"] == "assistant"][-1]
         else:
-            assert self.args.key_env is not None
-            invalid_key = "invalid-key-for-retry-check"
-            self.invalid_credential_id = self.create_credential(invalid_key, "invalid-retry-check")
+            self.invalid_credential_id = self.create_credential(
+                "invalid-key-for-retry-check", "invalid-retry-check"
+            )
+            self.activate_credential(self.invalid_credential_id)
             failed_text, failed_events, failed_final = self.send(
                 session_id, "请给一个关于判别式的提示。", "hint", "general"
             )
             failed = [m for m in self.messages(session_id) if m["role"] == "assistant"][-1]
             assert self.credential_id is not None
-            self.client.json("POST", f"/mentor/credentials/{self.credential_id}/activate", {})
-        retry_text, retry_events, retry_final = self.client.stream(
-            f"/mentor/sessions/{session_id}/messages/{failed['id']}/retry", {}
-        )
-        reloaded = self.messages(session_id)
+            self.activate_credential(self.credential_id)
         self.evidence.data["retry"] = {
             "session": session_id,
             "history_before": len(before),
@@ -314,20 +416,26 @@ class Driver:
                 "events": failed_events,
                 "final": failed_final,
             },
-            "answer": retry_text,
-            "events": retry_events,
-            "final": retry_final,
-            "user_turns": [
-                {"content": m["content"], "teachingApproach": m.get("teachingApproach")}
-                for m in reloaded
-                if m["role"] == "user"
-            ],
         }
+        self.evidence.save()
+        retry_text, retry_events, retry_final = self.client.stream(
+            f"/mentor/sessions/{session_id}/messages/{failed['id']}/retry", {}
+        )
+        self.evidence.data["retry"].update(
+            {"answer": retry_text, "events": retry_events, "final": retry_final}
+        )
+        self.evidence.save()
+        reloaded = self.messages(session_id)
+        self.evidence.data["retry"]["user_turns"] = [
+            {"content": m["content"], "teachingApproach": m.get("teachingApproach")}
+            for m in reloaded
+            if m["role"] == "user"
+        ]
         self.evidence.save()
 
     def run_no_evidence(self) -> None:
         session_id = self.new_session("no-evidence-check")
-        before = self.history(session_id)
+        before = self.messages(session_id)
         text, events, final = self.send(
             session_id,
             "请根据资料说明傅里叶变换的收敛条件。",
@@ -345,83 +453,99 @@ class Driver:
 
     def run_suggestion(self) -> None:
         session_id = self.new_session("suggestion-check")
-        before = self.history(session_id)
+        before = self.messages(session_id)
         text, events, final = self.send(
             session_id,
             "接下来学什么，并解释 Δ=0 时方程有几个实数根。",
             "auto",
             "project",
         )
-        messages = self.messages(session_id)
-        assistant = [m for m in messages if m["role"] == "assistant"][-1]
         self.evidence.data["suggestion"] = {
             "session": session_id,
             "history_before": len(before),
             "answer": text,
-            "status": assistant.get("status"),
-            "suggestions": assistant.get("suggestions"),
             "events": events,
             "final": final,
         }
         self.evidence.save()
+        messages = self.messages(session_id)
+        assistant = [m for m in messages if m["role"] == "assistant"][-1]
+        self.evidence.data["suggestion"].update(
+            {
+                "status": assistant.get("status"),
+                "suggestions": assistant.get("suggestions"),
+            }
+        )
+        self.evidence.save()
 
     def cleanup_state(self) -> dict[str, Any]:
+        sessions = {
+            item["id"]: self.client.get_status(f"/mentor/sessions/{item['id']}")
+            for item in self.created
+            if item["kind"] == "session"
+        }
         credentials = self.client.json("GET", "/mentor/credentials")
         credential_ids = {item["id"] for item in credentials.get("items", [])}
+        credential_state = {
+            item["id"]: item["id"] in credential_ids
+            for item in self.created
+            if item["kind"] == "credential"
+        }
+        resources = {
+            item["id"]: self.client.get_status(f"/resources/{item['id']}")
+            for item in self.created
+            if item["kind"] == "resource"
+        }
+        projects = {
+            item["id"]: self.client.get_status(f"/projects/{item['id']}")
+            for item in self.created
+            if item["kind"] == "project"
+        }
         return {
-            "sessions": {
-                session: self.client.get_status(f"/mentor/sessions/{session}")
-                for session in self.created_sessions
-            },
-            "credentials": {
-                credential: credential in credential_ids
-                for credential in (
-                    self.credential_id,
-                    self.invalid_credential_id,
-                )
-                if credential is not None
-            },
-            "resource": (
-                self.client.get_status(f"/resources/{self.resource_id}")
-                if self.resource_id
-                else None
-            ),
-            "project": (
-                self.client.get_status(f"/projects/{self.project_id}") if self.project_id else None
-            ),
+            "sessions": sessions,
+            "credentials": credential_state,
+            "resources": resources,
+            "projects": projects,
         }
 
-    def cleanup(self) -> None:
-        self.evidence.data["cleanup"]["before"] = self.cleanup_state()
+    def cleanup(self, stage: str = "cleanup") -> None:
+        section = self.evidence.data["cleanup"]
+        if stage != "cleanup":
+            section = self.evidence.data.setdefault(
+                "recovery_cleanup", {"before": None, "attempts": [], "after": None, "errors": []}
+            )
+        section["before"] = self.cleanup_state()
         self.evidence.save()
-        if self.args.simulate_cleanup_failure:
+        if stage == "cleanup" and self.args.simulate_cleanup_failure:
             raise DriverError("simulated cleanup failure")
+        attempts: list[dict[str, Any]] = []
         errors: list[str] = []
-        for session in self.created_sessions:
-            status = self.client.delete(f"/mentor/sessions/{session}")
+        for item in reversed(self.created):
+            path = {
+                "project": f"/projects/{item['id']}",
+                "resource": f"/resources/{item['id']}",
+                "session": f"/mentor/sessions/{item['id']}",
+                "credential": f"/mentor/credentials/{item['id']}",
+            }[item["kind"]]
+            status = self.client.delete(path)
+            attempts.append({"kind": item["kind"], "id": item["id"], "status": status})
             if status not in (204, 404):
-                errors.append(f"session {session}: {status}")
-        for credential in (self.credential_id, self.invalid_credential_id):
-            if credential is not None:
-                status = self.client.delete(f"/mentor/credentials/{credential}")
-                if status not in (204, 404):
-                    errors.append(f"credential {credential}: {status}")
-        if self.resource_id is not None:
-            status = self.client.delete(f"/resources/{self.resource_id}")
-            if status not in (204, 404):
-                errors.append(f"resource {self.resource_id}: {status}")
-        if self.project_id is not None:
-            status = self.client.delete(f"/projects/{self.project_id}")
-            if status not in (204, 404):
-                errors.append(f"project {self.project_id}: {status}")
-        self.evidence.data["cleanup"]["errors"] = errors
-        self.evidence.data["cleanup"]["after"] = self.cleanup_state()
+                errors.append(f"{item['kind']} {item['id']}: {status}")
+        section["attempts"] = attempts
+        section["errors"] = errors
+        section["after"] = self.cleanup_state()
         self.evidence.save()
         if errors:
             raise DriverError("cleanup failed: " + "; ".join(errors))
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
+    root = Path(__file__).resolve().parents[3]
+    default_output = (
+        root
+        / ".scratch/mentor-teaching-approaches"
+        / f"provider-evidence-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}.json"
+    )
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", default="http://127.0.0.1:8021/api")
     parser.add_argument("--username", default="teachtest")
@@ -429,10 +553,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--project-name", default="真实模型教学方式验证")
     parser.add_argument(
         "--sample",
-        default=str(
-            Path(__file__).resolve().parents[3]
-            / ".scratch/mentor-teaching-approaches/teaching-sample.md"
-        ),
+        default=str(root / ".scratch/mentor-teaching-approaches/teaching-sample.md"),
     )
     parser.add_argument("--provider-type", default="deepseek_credential")
     parser.add_argument("--model", default="deepseek-flash")
@@ -442,22 +563,25 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         choices=("fake-failure", "invalid-credential"),
         default="invalid-credential",
     )
-    parser.add_argument(
-        "--output",
-        default=str(
-            Path(__file__).resolve().parents[3]
-            / ".scratch/mentor-teaching-approaches/provider-evidence.json"
-        ),
-    )
+    parser.add_argument("--output", default=str(default_output))
+    parser.add_argument("--overwrite", action="store_true")
     parser.add_argument("--simulate-cleanup-failure", action="store_true")
+    parser.add_argument("--simulate-post-stream-failure", action="store_true")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
-    evidence = Evidence(Path(args.output))
-    driver = Driver(args, evidence)
     key = os.environ.get(args.key_env) if args.key_env else None
+    secrets = tuple(
+        item for item in (key or "", "dry-run-not-a-key", "invalid-key-for-retry-check") if item
+    )
+    try:
+        evidence = Evidence(Path(args.output), args.overwrite, secrets)
+    except FileExistsError as error:
+        print(str(error), file=sys.stderr)
+        return 2
+    driver = Driver(args, evidence)
     if args.provider_type != "fake_credential" and not key:
         print(f"missing environment variable: {args.key_env}", file=sys.stderr)
         return 2
@@ -468,6 +592,7 @@ def main(argv: list[str] | None = None) -> int:
             key if key is not None else "dry-run-not-a-key",
             "teaching-provider-check",
         )
+        driver.activate_credential(driver.credential_id)
         driver.run_comparisons()
         driver.run_refresh()
         driver.run_retry()
@@ -476,6 +601,11 @@ def main(argv: list[str] | None = None) -> int:
         driver.cleanup()
     except BaseException as error:  # keep every completed record
         evidence.error("run", error)
+        if not args.simulate_cleanup_failure:
+            try:
+                driver.cleanup(stage="recovery")
+            except Exception as cleanup_error:
+                evidence.error("recovery_cleanup", cleanup_error)
         print(f"FAILED: {type(error).__name__}: {error}", file=sys.stderr)
         print(f"evidence: {args.output}", file=sys.stderr)
         return 1

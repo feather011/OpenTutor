@@ -206,3 +206,29 @@ Active 的 `deepseek-flash`。密钥只从本机环境变量读取，未输出�
   `dry-run-cleanup-failure.json`。Fake Runtime 结果不代表真实模型效果。
 - 真实执行预计 15 次模型调用；上次 DeepSeek `deepseek-flash` 观测累计 0.06 CNY、余额 4.87 CNY，
   实际费用与余额更新仍有不确定性。6.5 仍未完成，未发起真实调用。
+
+## 2026-12-09 — 6.5 驱动修订 2：流后保存、恢复清理、覆盖保护与脱敏（Fake 演练，无真实调用）
+
+针对复核意见的修改：
+
+- 模型流结束后立即把回答、事件与完成状态写入证据，再 GET 持久化消息补充引用；GET 失败保留回答
+  并记录 `persistence_error`，不丢失付费结果。
+- 创建成功后立即登记对象 ID（凭据在激活前登记）；异常时按登记列表逆序尽力清理，记录
+  `recovery_cleanup` 的尝试、错误与事后状态，不自动重跑。
+- 默认输出路径带时间戳；显式输出已存在时退出码 2，需 `--overwrite` 明确新运行，恢复与重跑
+  不会被静默覆盖。
+- 每次写入递归脱敏：敏感键值替换为 `[REDACTED]`，本次 key、`sk-…`、`Bearer …`、
+  `api_key:` 等字符串替换；记录替换计数，证据范围限定为运行元数据、ID、问题/方式/历史数、
+  回答、引用/检索摘要、清理状态与脱敏错误，不含 key/cookie/账户信息。
+
+演练结果（Fake Runtime，`dry-run-*.json`）：
+
+- 正常：12 条 / 12 个 session / 历史均 0；清理前后状态正确；`redaction_report.replacements=0`
+  （证据中无 key 形态，脱敏函数另用样例验证）。
+- 流后失败：退出码 1，首轮回答已保存，`recovery_cleanup` 4 次尝试后全部 404/不在列表。
+- 清理失败：退出码 1，12 条与 19 个恢复对象保留；手动删除 19 次均 204，事后全 404/为空。
+- 覆盖保护：重复输出退出码 2，文件哈希未变。
+
+证据：`dry-run-evidence-rev2.json`、`dry-run-post-stream-failure.json`、
+`dry-run-cleanup-failure-rev2.json`；说明见 `dry-run-2026-12-09.md` 与
+`backend/tests/manual/README.md`。Fake Runtime 结果不代表真实模型效果；6.5 仍未完成。
