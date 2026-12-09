@@ -254,20 +254,20 @@ SQLite 定向：
 
 | 命令 | 结果 |
 | --- | --- |
-| `uv run pytest tests/test_resource_link_locks.py -q` | 6 passed |
-| `uv run pytest tests/test_resources_api.py tests/test_projects_api.py tests/test_projects_service.py tests/test_projects_delete.py tests/test_project_relations.py tests/test_project_transactions.py tests/test_resource_link_locks.py -q` | 99 passed |
-| `uv run pytest tests -q` | **930 collected，920 passed，10 skipped**（exit 0；3 项既有跳过 + 7 项 PG 定向在无 `OT_TEST_POSTGRES_URL` 时跳过） |
+| `uv run pytest tests/test_resource_link_locks.py -q` | 8 passed |
+| `uv run pytest tests/test_resources_api.py tests/test_projects_api.py tests/test_projects_service.py tests/test_projects_delete.py tests/test_project_relations.py tests/test_project_transactions.py tests/test_resource_link_locks.py -q` | 101 passed |
+| `uv run pytest tests -q` | **934 collected，922 passed，12 skipped**（exit 0；3 项既有跳过 + 9 项 PG 定向在无 `OT_TEST_POSTGRES_URL` 时跳过） |
 | `uv run ruff check .` / `ruff format --check .` / `mypy app tests` | 通过（227 files；188 source files） |
 
 PostgreSQL 18 定向（临时容器 `opentutor-v2-pg-linklocks`，每例独立库，迁移 head）：
 
 | 命令 | 结果 |
 | --- | --- |
-| `OT_TEST_POSTGRES_URL=postgresql://... uv run pytest tests/test_resource_link_locks_postgres.py -q` | **7 passed** |
+| `OT_TEST_POSTGRES_URL=postgresql://... uv run pytest tests/test_resource_link_locks_postgres.py -q` | **9 passed** |
 
 覆盖：零关联删除先锁→并发新增 B `pg_blocking_pids` 等待→删除后更新 404；新增先锁→删除等待→删除移除新关联；
-删除读 A→并发新增 A+B→删除先提交、更新 404；资源删除持项目锁→项目删除等待；项目删除后资源删除；
-跨项目更新 desired 项目已删除 404；PG FK 级联删除关联无孤儿。最终资源/关联计数为 0，
+删除读 A→并发新增 A+B→删除先提交、更新 404；资源删除持项目锁→项目删除等待；**项目删除先持锁→资源删除等待→项目删除提交**，断言资源/关联为 0、项目与资源删除活动各 1；项目删除后资源删除；
+A 删除后更新到有效未关联 B；跨项目更新 desired 项目已删除 404；PG FK 级联删除关联无孤儿。最终资源/关联计数为 0，
 无死锁或超时。
 
 ### 未验证 / 边界
@@ -276,3 +276,17 @@ PostgreSQL 18 定向（临时容器 `opentutor-v2-pg-linklocks`，每例独立�
 - SQLite 只证明协议逻辑与条件交错，真实行锁等待由 PG 定向证明；不是 PG 全量。
 - 未运行前端/Playwright（本切片无前端）；设计评审任务仍未勾选，不将整体设计标为通过。
 - 临时 PG 容器 `opentutor-v2-pg-linklocks` 已删除，容器内无 `opentutor_test_%` 残留库；未 push/merge。
+
+## 2026-12-09 — 资源锁切片回修（目标项目存在性、项目删除先行、409）
+
+按复核意见修正：
+
+- `_lock_link_set` 的 404 判定改为查询 **desired 项目行是否存在且属于该用户**，不再用“是否已关联”判断。
+  资源原关联 A、目标有效但未关联 B：A 并发删除先提交后，更新重试并正确关联 B；B 真被删除才 404。
+- 重试耗尽状态从 503 改为**可重试 409**（`resource_links_busy`），与既有可重试冲突契约对齐。
+- 新增 SQLite 用例：A 删除后更新到未关联 B 成功；B 删除后更新 404 且原关联不变。
+- 新增 PostgreSQL 用例：项目删除先持有项目锁 → 资源删除等待（`pg_blocking_pids`）→ 项目删除提交 →
+  资源删除完成；断言资源/关联为 0，项目删除活动与资源删除活动各 1。另测 A 删除后更新到 B。
+- PostgreSQL 定向现 **9 passed**（前 7 + 2）；临时容器已删除，容器内无 `opentutor_test_%` 残留库。
+
+最终全量：**934 collected，922 passed，12 skipped**（3 既有 + 9 PG 无 env 跳过）。

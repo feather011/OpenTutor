@@ -22,6 +22,7 @@ from app.core.errors import ResourceNotFound
 from app.db.session import create_database
 from app.domain.projects import ProjectDraft, ProjectService
 from app.domain.resources import ResourceDraft, ResourcePatch, ResourceService
+from app.models.activity import ActivityRow
 from app.models.resource import ResourceRow
 from app.models.resource_project import ResourceProjectRow
 
@@ -390,5 +391,100 @@ async def test_project_fk_cascade_removes_links_without_orphan(
         assert await _links(database, resource_id) == set()
         assert await _count(database, ResourceRow) == 1
         assert await _count(database, ResourceProjectRow) == 0
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_project_delete_locks_first_and_resource_delete_waits(
+    postgres_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.domain.projects as projects_module
+    from app.domain.tasks import delete_tasks_for_project as original_delete_tasks
+
+    database = create_database(postgres_database_url)
+    project_id = await _project(database, "项目 A")
+    resource_id = await _resource(database, (project_id,))
+    held, release = asyncio.Event(), asyncio.Event()
+    original = original_delete_tasks
+
+    async def paused_delete_tasks(session, target_project_id):
+        await original(session, target_project_id)
+        if not held.is_set():
+            held.set()
+            await release.wait()
+
+    monkeypatch.setattr(projects_module, "delete_tasks_for_project", paused_delete_tasks)
+    queue: asyncio.Queue[int] = asyncio.Queue()
+
+    async def delete_project() -> object:
+        async with database.session_factory() as session:
+            try:
+                await ProjectService(session).delete_project("user-a", project_id)
+                return "deleted"
+            except Exception as error:
+                return error
+
+    async def delete_resource() -> object:
+        async with database.session_factory() as session:
+            await queue.put(await session.scalar(text("SELECT pg_backend_pid()")))
+            try:
+                await ResourceService(session).delete("user-a", resource_id)
+                return "deleted"
+            except Exception as error:
+                return error
+
+    try:
+        deleting_project = asyncio.create_task(delete_project(), name="project-delete")
+        await asyncio.wait_for(held.wait(), timeout=5)
+        deleting_resource = asyncio.create_task(delete_resource())
+        await _wait_blocked(database.session_factory, await queue.get())
+        release.set()
+        assert await asyncio.wait_for(deleting_project, timeout=10) == "deleted"
+        assert await asyncio.wait_for(deleting_resource, timeout=10) == "deleted"
+        assert await _count(database, ResourceRow) == 0
+        assert await _count(database, ResourceProjectRow) == 0
+        async with database.session_factory() as session:
+            project_activities = await session.scalar(
+                select(func.count())
+                .select_from(ActivityRow)
+                .where(
+                    ActivityRow.kind == "project",
+                    ActivityRow.related_id == project_id,
+                    ActivityRow.title == "删除了项目「项目 A」",
+                )
+            )
+            resource_activities = await session.scalar(
+                select(func.count())
+                .select_from(ActivityRow)
+                .where(
+                    ActivityRow.kind == "resource",
+                    ActivityRow.related_id == resource_id,
+                    ActivityRow.title == "删除了资源「线性代数讲义」",
+                )
+            )
+        assert project_activities == 1
+        assert resource_activities == 1
+    finally:
+        release.set()
+        await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_update_to_unlinked_project_after_current_project_deleted(
+    postgres_database_url: str,
+) -> None:
+    database = create_database(postgres_database_url)
+    project_a = await _project(database, "项目 A")
+    project_b = await _project(database, "项目 B")
+    resource_id = await _resource(database, (project_a,))
+    try:
+        async with database.session_factory() as session:
+            await ProjectService(session).delete_project("user-a", project_a)
+        async with database.session_factory() as session:
+            await ResourceService(session).update(
+                "user-a", resource_id, ResourcePatch(project_ids=(project_b,))
+            )
+        assert await _links(database, resource_id) == {project_b}
     finally:
         await database.dispose()

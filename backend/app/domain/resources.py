@@ -421,7 +421,7 @@ class ResourceService:
                     raise ApiError(
                         "资料关联正在变化，请重试。",
                         code="resource_links_busy",
-                        status_code=503,
+                        status_code=409,
                     ) from None
                 await asyncio.sleep(0.02 * (attempt + 1))
         raise AssertionError("unreachable")
@@ -533,7 +533,7 @@ class ResourceService:
                     raise ApiError(
                         "资料关联正在变化，请重试。",
                         code="resource_links_busy",
-                        status_code=503,
+                        status_code=409,
                     ) from None
                 await asyncio.sleep(0.02 * (attempt + 1))
         raise AssertionError("unreachable")
@@ -598,13 +598,27 @@ class ResourceService:
             try:
                 await self._lock_projects(user_id, tuple(sorted(union)))
             except ResourceNotFound:
-                remaining = set((await self._project_ids_for([resource_id])).get(resource_id, ()))
-                if not set(desired).issubset(remaining):
+                # A current link may belong to a project deleted concurrently;
+                # that is retryable. A desired project that does not exist is a
+                # real 404. Existence is about the project row, not about
+                # whether the resource is already linked to it.
+                if not await self._projects_exist(user_id, tuple(sorted(set(desired)))):
                     raise ResourceNotFound("项目不存在") from None
                 raise _LinkRetry from None
         remaining = set((await self._project_ids_for([resource_id])).get(resource_id, ()))
         if remaining - union:
             raise _LinkRetry
+
+    async def _projects_exist(self, user_id: str, project_ids: Sequence[str]) -> bool:
+        if not project_ids:
+            return True
+        found = await self._session.scalars(
+            select(LearningProjectRow.id).where(
+                LearningProjectRow.id.in_(project_ids),
+                LearningProjectRow.user_id == user_id,
+            )
+        )
+        return set(found) == set(project_ids)
 
     async def _find_row(self, user_id: str, resource_id: str) -> ResourceRow:
         result = await self._session.execute(

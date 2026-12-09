@@ -245,3 +245,49 @@ async def test_update_then_project_delete_leaves_no_orphan(
         assert await _count(database, ResourceProjectRow) == 0
     finally:
         await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_update_to_valid_unlinked_project_after_current_deleted(
+    migrated_database_url: str,
+) -> None:
+    database = create_database(migrated_database_url)
+    project_a = await _project(database, "项目 A")
+    project_b = await _project(database, "项目 B")
+    resource_id = await _resource(database, (project_a,))
+    try:
+        async with database.session_factory() as session:
+            await ProjectService(session).delete_project("user-a", project_a)
+
+        async with database.session_factory() as session:
+            await ResourceService(session).update(
+                "user-a", resource_id, ResourcePatch(project_ids=(project_b,))
+            )
+
+        assert await _links(database, resource_id) == {project_b}
+        assert await _count(database, ResourceProjectRow) == 1
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_update_to_deleted_unlinked_project_returns_404(
+    migrated_database_url: str,
+) -> None:
+    database = create_database(migrated_database_url)
+    project_a = await _project(database, "项目 A")
+    project_b = await _project(database, "项目 B")
+    resource_id = await _resource(database, (project_a,))
+    try:
+        async with database.session_factory() as session:
+            await ProjectService(session).delete_project("user-a", project_b)
+
+        async with database.session_factory() as session:
+            with pytest.raises(ResourceNotFound):
+                await ResourceService(session).update(
+                    "user-a", resource_id, ResourcePatch(project_ids=(project_b,))
+                )
+
+        assert await _links(database, resource_id) == {project_a}
+    finally:
+        await database.dispose()
