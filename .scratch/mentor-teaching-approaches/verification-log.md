@@ -100,3 +100,34 @@ OT_E2E_BASE_URL=http://127.0.0.1:5181 npx playwright test e2e/mentor-teaching.sp
 - 未重跑 PostgreSQL 定向：本切片只新增可空列与 SQLite 迁移测试，未改变既有 PG 相关事务路径；PG 全量仍不成立。
 - 浏览器测试使用 Fake Runtime 与受控网页，不代表真实资料质量或真实公网。
 - 隔离服务已停止，端口已释放；临时 SQLite 数据库在记录结束后删除。
+
+## 2026-12-09 — 任务 6.5 真实 Provider：授权核对与样本准备
+
+### 授权与配置核对
+
+- 检索 `docs/`、`backend/README.md`、`.scratch/v2-baseline-closeout/`：只找到“需在已授权且隔离的配置下验证”
+  的要求，**没有**任何记录明确说明某个 Provider、模型或额度已授权用于本次测试。
+- 当前 shell 环境存在 `DASHSCOPE_API_KEY`、`DEEPSEEK_API_KEY`、`MIMO_API_KEY`、`TOKENAPI_KEY`
+  等变量名（只检查名称，未读取或输出值）。仅存在 key 不等于用户授权用于本测试，
+  直接调用会使用用户额度并产生费用，因此未使用。
+- 仓库没有可用于隔离导师凭据的本地 `OT_MENTOR_CREDENTIAL_KEY` 或后端 `.env`；现有开发库中的
+  凭据属于用户默认配置，任务明确禁止更改，且没有密钥无法解密，未读取或改动。
+- 结论：**没有已明确授权且可隔离使用的 Provider 配置**。本轮未发起任何真实模型请求，
+  未产生费用；任务 6.5 保持未勾选。
+
+### 已准备的可复现样本
+
+- 测试资料：`.scratch/mentor-teaching-approaches/teaching-sample.md`（一元二次方程判别式）。
+- 固定问题（每种方式 × 每题各一次，共 12 次）：概念解释、需要分步思考、明确要求完整答案；
+  问题原文、执行前提、步骤、判定方式与清理要求见
+  `.scratch/mentor-teaching-approaches/real-provider-samples.md`。
+- 复跑条件：用户明确授权 Provider/模型与调用范围 → 隔离 SQLite（迁移至 head）→ 真实 Runtime
+  与临时导师凭据 → 按样本逐条记录 → 清理本次项目/资源/会话/凭据与临时数据库。
+
+### 缺少什么
+
+1. 用户对具体 Provider、模型标识、允许调用范围与费用承担的明确授权。
+2. 隔离运行真实 Runtime 所需的临时导师凭据（不得复用或改动用户默认凭据）。
+3. 可确认的费用记录方式（是否计费、额度来源）。
+
+以上任一项未满足时，不能把 Fake Runtime 或静态检查当作 6.5 的验证结果。
