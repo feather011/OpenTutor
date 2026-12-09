@@ -42,7 +42,7 @@
 | 学习主线精简 | `streamline-learning-experience` | 已实现 | 主线 E2E + 7.5 定向测试 | 已于 2026-12-03 用户验收并归档 |
 | 导师辅助学习路径（首版） | `guided-learning-path` | 已实现草稿生成、审核、原子应用、执行视图、节点级证据与建议 | 后端全量 + Playwright 自动化验收 + 真实 PostgreSQL 定向 | 主规格与执行增量均于 2026-12-06 归档 |
 | 导师下一步建议 | `mentor-study-guidance` | 已实现六类只读候选、服务端建议块、纯/复合问题分流、三范围统一候选、IANA 时区日期 | 后端全量 + 前端全量 + Playwright 隔离验收 | 已于 2026-12-07 归档 |
-| 导师教学方式（进行中） | `mentor-teaching-approaches`（变更中，未归档） | 已实现 auto / 直接解释 / 先给提示 / 引导思考、每轮记录、重试沿用、工作区与阅读面板控件、请求标签与练习入口说明 | 后端定向 + 前端全量 + Playwright 定向 + DeepSeek 真实模型 12 次观察（每题独立会话条件未满足） | 未归档 |
+| 导师教学方式（进行中） | `mentor-teaching-approaches`（变更中，未归档） | 已实现 auto / 直接解释 / 先给提示 / 引导思考、每轮记录、重试沿用、工作区与阅读面板控件、请求标签与练习入口说明 | 后端定向 + 前端全量 + Playwright 定向 + DeepSeek 真实模型 12 会话独立对照（15 次调用，观测支出 0.04 CNY） | 未归档 |
 | 网页快照导入与阅读 | `web-resource-import`、`resource-reading`、`mentor-project-resource-search` | 已实现预览/确认快照、容量/TTL、阅读与检索接入、引用核验、网页导入界面 | 后端全量 + 前端全量 + Playwright 桌面/390px | 已于 2026-12-08 归档 |
 | 交互探索实验室 | 历史设计（已取消） | 未形成完整产品功能 | v1 Runtime 基础保留 | 2026-12-03 取消；不再实施 |
 | Lab 交互与可视化 | 历史设计（已取消） | v2 运行时未实现 | 契约与验证入口保留 | 2026-12-03 取消；不再实施 |
@@ -52,7 +52,7 @@
 - **语义检索未实现**：`backend/app/domain/resource_search.py` 是有界词法检索，不建索引、不使用 embedding。
 - **学习者资料编辑未实现**：设置页只展示显示名、时区与每日目标，没有更新接口与表单。
 - **PostgreSQL 只做定向验证**：学习路径执行读取（三种读写交错、只读隔离）、apply 与来源竞争在真实一次性 PostgreSQL 实例上通过 23 项、跳过 1 项（2026-12-06）；网页导入的重复确认、项目删除重放与 quota 跨 TTL 另有 2 项定向通过（2026-12-08，PostgreSQL 18，独立库）。全量后端仍只在 SQLite 运行，不得把定向结果说成 PostgreSQL 全量兼容。
-- **真实 Provider 未全面联调**：学习路径生成与部分导师流程默认使用 Fake Runtime；真实模型输出质量、真实搜索站点内容与 Provider 行为仍未全面验证。教学方式已在 DeepSeek `deepseek-flash` 上完成 12 条观察（`hint`/`guided` 各有部分符合样本），但实际为每种方式一个会话、**不满足每题 × 每种方式独立会话**的条件，只能视为探索性结果（见 `.scratch/mentor-teaching-approaches/real-provider-run-2026-12-09.md`）。
+- **真实 Provider 未全面联调**：学习路径生成与部分导师流程默认使用 Fake Runtime；真实模型输出质量、真实搜索站点内容与 Provider 行为仍未全面验证。教学方式已在 DeepSeek `deepseek-flash` 上完成 12 个独立会话对照（15 次调用，观测支出 0.04 CNY），12 条均判定符合，但仍是单一模型小样本，不构成准确率或稳定性结论（见 `.scratch/mentor-teaching-approaches/real-run-2026-12-09.md`）。
 - **网页快照只做受控传输验收**：端到端测试用测试连接工厂返回固定 HTML；本机 DNS 把公网域名解析到非公网 fake-IP，真实公网抓取、真实站点提取质量和公网页面变化未验证。
 - **网页快照的 PostgreSQL 行锁只做定向验证**：容量与确认在 SQLite 上覆盖并发；PostgreSQL 18 上另有重复确认/项目删除重放与 quota 跨 TTL 两项定向通过（`pg_blocking_pids` 证实等待），但未覆盖全部竞争组合，也不是 PG 全量；网页快照不支持快速练习。
 - **E2E 为定向组合**：本轮 Playwright 运行导师既有回归 15 项与下一步建议 8 项（repeat 2），未运行仓库内全部 E2E 文件；学习路径/项目/资源/知识/任务/计划与执行视图的上一轮结果仍见 2026-12-06 记录。

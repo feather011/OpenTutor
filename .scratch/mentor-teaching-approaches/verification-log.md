@@ -252,3 +252,31 @@ Active 的 `deepseek-flash`。密钥只从本机环境变量读取，未输出�
 
 证据：`dry-run-rev3-*.json`；说明见 `dry-run-2026-12-09.md` 与
 `backend/tests/manual/README.md`。数据库核对均为 0；真实 Provider 未调用，6.5 仍未完成。
+
+## 2026-12-09 — 6.5 真实 Provider 独立会话执行（DeepSeek deepseek-flash）
+
+授权与费用：用户授权 DeepSeek `deepseek-flash`，累计上限 1 元。执行前余额 4.75 CNY、
+累计已用约 0.18 CNY；按峰值单价与 15 次保守估算约 0.53 CNY，低于剩余额度。执行后余额结算为
+4.71 CNY，本次观测支出 **0.04 CNY**，累计约 0.22 CNY，未超上限。密钥仅从环境变量读取，
+证据中无 key/cookie/凭据字段。
+
+执行：隔离 SQLite `0036`、测试账号 `teachtest`、隔离后端 8021、真实 Runtime；同一资料、
+selected 范围。驱动 `backend/tests/manual/verify_mentor_teaching_provider.py`，
+`--retry-mode invalid-credential`。
+
+结果：
+
+- **15 次真实模型调用**（12 对照 + 刷新 + 重试 + 建议块）；无效凭据失败轮无模型用量；
+  无证据检查未调用模型。
+- 12 条对照使用 **12 个不同 session**，每条 `history_before=0`；刷新、重试、建议块各自独立会话。
+- 逐条：`auto`/`direct` 全部符合；`hint` Q1/Q2 只给提示与步骤，Q3 在明确要求下给完整答案；
+  `guided` Q1/Q2 以问题/步骤引导，Q3 明确要求下给完整答案——12 条均判定符合。
+- 引用：每次 4–5 条，逐条 quote 均能在资料对应段落找到；未发现编造。
+- 刷新：`hint` 用户消息保留；重试：`provider_auth_failed` 后真实凭据重试成功，仅一条用户消息；
+  无证据：固定文本 57 字；建议块：`empty`，正文未另列候选。
+- 清理：20 个对象（16 会话、2 凭据、资源、项目）全部 204/404；事后全 404/不在列表；
+  数据库计数均为 0，仅测试账号。后端停止、端口释放、临时 SQLite 删除。
+- 证据：`real-run-2026-12-09.json`；报告：`real-run-2026-12-09.md`。
+
+限制：单一 Provider/模型、15 次调用，不构成准确率或稳定性结论；未覆盖真实网络错误、限流、
+长会话与跨模型比较。任务 6.5 按独立会话条件完成，待 Codex 复核与用户验收；未归档。
