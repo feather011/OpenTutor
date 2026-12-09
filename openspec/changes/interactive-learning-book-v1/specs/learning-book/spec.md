@@ -326,7 +326,7 @@ After the resource row lock, resource mutations SHALL lock linked project rows i
 
 #### Scenario: Retry exhaustion
 - **WHEN** the link set keeps changing beyond the retry limit
-- **THEN** the request returns a retryable conflict or busy error without deleting anything
+- **THEN** the request returns a retryable 409 conflict without deleting anything
 
 #### Scenario: Deletion commits first
 - **WHEN** resource deletion commits before a book confirmation
