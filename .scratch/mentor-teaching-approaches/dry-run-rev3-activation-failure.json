@@ -1,0 +1,92 @@
+{
+  "run_id": "20261209T053402Z",
+  "started_at": "2026-12-09T05:34:02.165523+00:00",
+  "turns": [],
+  "refresh": null,
+  "retry": null,
+  "no_evidence": null,
+  "suggestion": null,
+  "recovery": [
+    {
+      "kind": "project",
+      "id": "bfbc1cb0-aff8-48fb-aa1f-9ebf96941f56"
+    },
+    {
+      "kind": "resource",
+      "id": "d286c5d6-61dc-41db-9c30-9c67f114a53c"
+    },
+    {
+      "kind": "credential",
+      "id": "d0ed517e-62a1-4258-994a-6170fc7354e9"
+    }
+  ],
+  "cleanup": {
+    "before": null,
+    "attempts": [],
+    "after": null,
+    "errors": []
+  },
+  "errors": [
+    {
+      "stage": "run",
+      "type": "DriverError",
+      "message": "simulated credential activation failure"
+    }
+  ],
+  "setup": {
+    "provider_type": "fake_credential",
+    "model": "fake-model",
+    "base_url": "http://127.0.0.1:8021/api",
+    "project_id": "bfbc1cb0-aff8-48fb-aa1f-9ebf96941f56",
+    "resource_id": "d286c5d6-61dc-41db-9c30-9c67f114a53c"
+  },
+  "recovery_cleanup": {
+    "before": {
+      "sessions": {},
+      "credentials": {
+        "d0ed517e-62a1-4258-994a-6170fc7354e9": true
+      },
+      "resources": {
+        "d286c5d6-61dc-41db-9c30-9c67f114a53c": 200
+      },
+      "projects": {
+        "bfbc1cb0-aff8-48fb-aa1f-9ebf96941f56": 200
+      },
+      "errors": []
+    },
+    "attempts": [
+      {
+        "kind": "credential",
+        "id": "d0ed517e-62a1-4258-994a-6170fc7354e9",
+        "status": 204
+      },
+      {
+        "kind": "resource",
+        "id": "d286c5d6-61dc-41db-9c30-9c67f114a53c",
+        "status": 204
+      },
+      {
+        "kind": "project",
+        "id": "bfbc1cb0-aff8-48fb-aa1f-9ebf96941f56",
+        "status": 204
+      }
+    ],
+    "after": {
+      "sessions": {},
+      "credentials": {
+        "d0ed517e-62a1-4258-994a-6170fc7354e9": false
+      },
+      "resources": {
+        "d286c5d6-61dc-41db-9c30-9c67f114a53c": 404
+      },
+      "projects": {
+        "bfbc1cb0-aff8-48fb-aa1f-9ebf96941f56": 404
+      },
+      "errors": []
+    },
+    "errors": []
+  },
+  "redaction_report": {
+    "replacements": 0
+  }
+}

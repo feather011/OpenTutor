@@ -1,0 +1,108 @@
+{
+  "run_id": "20261209T053403Z",
+  "started_at": "2026-12-09T05:34:03.126209+00:00",
+  "turns": [],
+  "refresh": null,
+  "retry": null,
+  "no_evidence": null,
+  "suggestion": null,
+  "recovery": [
+    {
+      "kind": "project",
+      "id": "34c809f9-d698-4075-8730-16f60c6664f2"
+    },
+    {
+      "kind": "resource",
+      "id": "572c1fb1-632c-4a46-bbb7-639fcb90c49c"
+    },
+    {
+      "kind": "credential",
+      "id": "e485715a-ff99-4a1a-9dca-96f77fd8b4ee"
+    },
+    {
+      "kind": "session",
+      "id": "167da868-dc21-42ee-9587-0aa71b4f09af"
+    }
+  ],
+  "cleanup": {
+    "before": null,
+    "attempts": [],
+    "after": null,
+    "errors": []
+  },
+  "errors": [
+    {
+      "stage": "run",
+      "type": "DriverError",
+      "message": "simulated request failure before the model call"
+    }
+  ],
+  "setup": {
+    "provider_type": "fake_credential",
+    "model": "fake-model",
+    "base_url": "http://127.0.0.1:8021/api",
+    "project_id": "34c809f9-d698-4075-8730-16f60c6664f2",
+    "resource_id": "572c1fb1-632c-4a46-bbb7-639fcb90c49c"
+  },
+  "activations": [
+    "e485715a-ff99-4a1a-9dca-96f77fd8b4ee"
+  ],
+  "recovery_cleanup": {
+    "before": {
+      "sessions": {
+        "167da868-dc21-42ee-9587-0aa71b4f09af": 200
+      },
+      "credentials": {
+        "e485715a-ff99-4a1a-9dca-96f77fd8b4ee": true
+      },
+      "resources": {
+        "572c1fb1-632c-4a46-bbb7-639fcb90c49c": 200
+      },
+      "projects": {
+        "34c809f9-d698-4075-8730-16f60c6664f2": 200
+      },
+      "errors": []
+    },
+    "attempts": [
+      {
+        "kind": "session",
+        "id": "167da868-dc21-42ee-9587-0aa71b4f09af",
+        "status": 204
+      },
+      {
+        "kind": "credential",
+        "id": "e485715a-ff99-4a1a-9dca-96f77fd8b4ee",
+        "status": 204
+      },
+      {
+        "kind": "resource",
+        "id": "572c1fb1-632c-4a46-bbb7-639fcb90c49c",
+        "status": 204
+      },
+      {
+        "kind": "project",
+        "id": "34c809f9-d698-4075-8730-16f60c6664f2",
+        "status": 204
+      }
+    ],
+    "after": {
+      "sessions": {
+        "167da868-dc21-42ee-9587-0aa71b4f09af": 404
+      },
+      "credentials": {
+        "e485715a-ff99-4a1a-9dca-96f77fd8b4ee": false
+      },
+      "resources": {
+        "572c1fb1-632c-4a46-bbb7-639fcb90c49c": 404
+      },
+      "projects": {
+        "34c809f9-d698-4075-8730-16f60c6664f2": 404
+      },
+      "errors": []
+    },
+    "errors": []
+  },
+  "redaction_report": {
+    "replacements": 0
+  }
+}

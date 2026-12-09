@@ -232,3 +232,23 @@ Active 的 `deepseek-flash`。密钥只从本机环境变量读取，未输出�
 证据：`dry-run-evidence-rev2.json`、`dry-run-post-stream-failure.json`、
 `dry-run-cleanup-failure-rev2.json`；说明见 `dry-run-2026-12-09.md` 与
 `backend/tests/manual/README.md`。Fake Runtime 结果不代表真实模型效果；6.5 仍未完成。
+
+## 2026-12-09 — 6.5 驱动修订 3：清理与失败路径加固（Fake 演练，无真实调用）
+
+- 清理前状态查询逐项捕获错误；查询失败不阻塞删除。
+- 每项删除独立捕获异常、逐项保存 `attempts`；单项网络异常后继续删除其余对象。
+- 终端与证据错误均经脱敏。
+- 新增四个模拟开关：激活失败、运行中请求失败、清理前状态查询失败、单项删除网络异常。
+
+演练（隔离 SQLite `0036` + Fake Runtime，无费用）：
+
+| 场景 | 退出码 | 结果 |
+| --- | --- | --- |
+| 正常 | 0 | 12 条 / 12 会话 / 历史 0；19 项清理成功 |
+| 激活失败 | 1 | 凭据 ID 已登记；恢复清理 3 项成功；无残留 |
+| 请求失败 | 1 | 恢复清理 4 项成功；无残留 |
+| 状态查询失败 | 0 | `cleanup.before.errors` 记录模拟失败；19 项删除继续；事后正常 |
+| 单项删除异常 | 1 | 该项 `URLError` 已记录，后续继续；恢复清理 19 项成功；无残留 |
+
+证据：`dry-run-rev3-*.json`；说明见 `dry-run-2026-12-09.md` 与
+`backend/tests/manual/README.md`。数据库核对均为 0；真实 Provider 未调用，6.5 仍未完成。

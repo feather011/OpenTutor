@@ -217,6 +217,10 @@ class Driver:
         self.credential_id: str | None = None
         self.invalid_credential_id: str | None = None
         self.post_stream_failed = False
+        self.activation_failed = False
+        self.request_failure_triggered = False
+        self.state_failure_triggered = False
+        self.delete_failure_triggered = False
 
     def remember(self, kind: str, identifier: str) -> None:
         """Record a successfully created object before attempting follow-ups."""
@@ -255,6 +259,13 @@ class Driver:
         return credential_id
 
     def activate_credential(self, credential_id: str) -> None:
+        if (
+            self.args.simulate_activation_failure
+            and credential_id == self.credential_id
+            and not self.activation_failed
+        ):
+            self.activation_failed = True
+            raise DriverError("simulated credential activation failure")
         self.client.json("POST", f"/mentor/credentials/{credential_id}/activate", {})
         self.evidence.data.setdefault("activations", []).append(credential_id)
         self.evidence.save()
@@ -328,6 +339,9 @@ class Driver:
                     self.evidence.data["turns"].append(record)
                     self.evidence.save()
                     raise DriverError(f"session {session_id} already has {len(before)} messages")
+                if self.args.simulate_request_failure and not self.request_failure_triggered:
+                    self.request_failure_triggered = True
+                    raise DriverError("simulated request failure before the model call")
                 started = time.time()
                 text, events, final = self.send(session_id, content, mode, "selected")
                 # Save the paid stream result before any follow-up request.
@@ -478,26 +492,62 @@ class Driver:
         )
         self.evidence.save()
 
+    def _status(self, path: str, errors: list[dict[str, Any]], label: str) -> int | None:
+        try:
+            return self.client.get_status(path)
+        except Exception as error:
+            errors.append({"label": label, "type": type(error).__name__, "message": str(error)})
+            return None
+
     def cleanup_state(self) -> dict[str, Any]:
+        errors: list[dict[str, Any]] = []
+        if self.args.simulate_state_query_failure and not self.state_failure_triggered:
+            self.state_failure_triggered = True
+            errors.append(
+                {
+                    "label": "simulated",
+                    "type": "DriverError",
+                    "message": "simulated cleanup state query failure",
+                }
+            )
+            return {
+                "sessions": {},
+                "credentials": {},
+                "resources": {},
+                "projects": {},
+                "errors": errors,
+            }
         sessions = {
-            item["id"]: self.client.get_status(f"/mentor/sessions/{item['id']}")
+            item["id"]: self._status(
+                f"/mentor/sessions/{item['id']}", errors, f"session {item['id']}"
+            )
             for item in self.created
             if item["kind"] == "session"
         }
-        credentials = self.client.json("GET", "/mentor/credentials")
-        credential_ids = {item["id"] for item in credentials.get("items", [])}
-        credential_state = {
-            item["id"]: item["id"] in credential_ids
-            for item in self.created
-            if item["kind"] == "credential"
-        }
+        credential_state: dict[str, bool | None] = {}
+        credential_items = [item for item in self.created if item["kind"] == "credential"]
+        try:
+            credentials = self.client.json("GET", "/mentor/credentials")
+            credential_ids = {item["id"] for item in credentials.get("items", [])}
+            credential_state = {
+                item["id"]: item["id"] in credential_ids for item in credential_items
+            }
+        except Exception as error:
+            errors.append(
+                {
+                    "label": "credentials",
+                    "type": type(error).__name__,
+                    "message": str(error),
+                }
+            )
+            credential_state = {item["id"]: None for item in credential_items}
         resources = {
-            item["id"]: self.client.get_status(f"/resources/{item['id']}")
+            item["id"]: self._status(f"/resources/{item['id']}", errors, f"resource {item['id']}")
             for item in self.created
             if item["kind"] == "resource"
         }
         projects = {
-            item["id"]: self.client.get_status(f"/projects/{item['id']}")
+            item["id"]: self._status(f"/projects/{item['id']}", errors, f"project {item['id']}")
             for item in self.created
             if item["kind"] == "project"
         }
@@ -506,15 +556,23 @@ class Driver:
             "credentials": credential_state,
             "resources": resources,
             "projects": projects,
+            "errors": errors,
         }
 
     def cleanup(self, stage: str = "cleanup") -> None:
         section = self.evidence.data["cleanup"]
         if stage != "cleanup":
             section = self.evidence.data.setdefault(
-                "recovery_cleanup", {"before": None, "attempts": [], "after": None, "errors": []}
+                "recovery_cleanup",
+                {"before": None, "attempts": [], "after": None, "errors": []},
             )
-        section["before"] = self.cleanup_state()
+        try:
+            section["before"] = self.cleanup_state()
+        except Exception as error:
+            section["before_error"] = {
+                "type": type(error).__name__,
+                "message": str(error),
+            }
         self.evidence.save()
         if stage == "cleanup" and self.args.simulate_cleanup_failure:
             raise DriverError("simulated cleanup failure")
@@ -527,13 +585,32 @@ class Driver:
                 "session": f"/mentor/sessions/{item['id']}",
                 "credential": f"/mentor/credentials/{item['id']}",
             }[item["kind"]]
-            status = self.client.delete(path)
-            attempts.append({"kind": item["kind"], "id": item["id"], "status": status})
-            if status not in (204, 404):
-                errors.append(f"{item['kind']} {item['id']}: {status}")
-        section["attempts"] = attempts
+            attempt: dict[str, Any] = {"kind": item["kind"], "id": item["id"]}
+            try:
+                if self.args.simulate_delete_failure and not self.delete_failure_triggered:
+                    self.delete_failure_triggered = True
+                    raise urllib.error.URLError("simulated delete network failure")
+                status = self.client.delete(path)
+                attempt["status"] = status
+                if status not in (204, 404):
+                    errors.append(f"{item['kind']} {item['id']}: {status}")
+            except Exception as error:
+                attempt["error"] = {
+                    "type": type(error).__name__,
+                    "message": str(error),
+                }
+                errors.append(f"{item['kind']} {item['id']}: {type(error).__name__}")
+            attempts.append(attempt)
+            section["attempts"] = attempts
+            self.evidence.save()
         section["errors"] = errors
-        section["after"] = self.cleanup_state()
+        try:
+            section["after"] = self.cleanup_state()
+        except Exception as error:
+            section["after_error"] = {
+                "type": type(error).__name__,
+                "message": str(error),
+            }
         self.evidence.save()
         if errors:
             raise DriverError("cleanup failed: " + "; ".join(errors))
@@ -567,6 +644,10 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--overwrite", action="store_true")
     parser.add_argument("--simulate-cleanup-failure", action="store_true")
     parser.add_argument("--simulate-post-stream-failure", action="store_true")
+    parser.add_argument("--simulate-activation-failure", action="store_true")
+    parser.add_argument("--simulate-request-failure", action="store_true")
+    parser.add_argument("--simulate-state-query-failure", action="store_true")
+    parser.add_argument("--simulate-delete-failure", action="store_true")
     return parser.parse_args(argv)
 
 
@@ -606,7 +687,10 @@ def main(argv: list[str] | None = None) -> int:
                 driver.cleanup(stage="recovery")
             except Exception as cleanup_error:
                 evidence.error("recovery_cleanup", cleanup_error)
-        print(f"FAILED: {type(error).__name__}: {error}", file=sys.stderr)
+        print(
+            f"FAILED: {type(error).__name__}: {redact_text(str(error), secrets)[0]}",
+            file=sys.stderr,
+        )
         print(f"evidence: {args.output}", file=sys.stderr)
         return 1
     print(f"evidence: {args.output}")

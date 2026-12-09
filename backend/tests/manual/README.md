@@ -28,7 +28,10 @@
 - 后续调用或清理失败时保留已完成结果与错误；驱动**不会**自动重跑。
 - 创建成功即登记对象 ID（含凭据，在激活之前）；异常时尽力清理并在
   `recovery_cleanup` 中记录尝试、错误与事后状态。
+- 清理前状态查询失败不阻塞删除：状态查询逐项捕获错误并继续；每项删除独立捕获异常、
+  逐项写入 `attempts` 并即时保存；某项网络异常不会停止后续删除。
 - 正常清理前后记录状态；凭据删除路径为 `/mentor/credentials/{id}`。
+- 终端与证据中的错误消息都经过脱敏。
 
 ## 零费用演练（Fake Runtime）
 
@@ -51,6 +54,14 @@ uv run python tests/manual/verify_mentor_teaching_provider.py \
 6. 清理失败演练：加 `--simulate-cleanup-failure`，确认退出码非 0、12 条结果与
    `cleanup.before` 保留、未自动重跑；随后按 `recovery` 列表手动清理并记录状态。
 7. 覆盖保护：对同一 `--output` 再运行一次（不带 `--overwrite`），确认退出码 2 且文件未变。
+8. 激活失败演练：加 `--simulate-activation-failure`，确认凭据 ID 已登记、
+   `recovery_cleanup` 删除了项目/资源/凭据，无残留。
+9. 运行中请求失败：加 `--simulate-request-failure`，确认退出码非 0、会话等对象已清理、
+   已保存的恢复清单可核对。
+10. 清理前状态查询失败：加 `--simulate-state-query-failure`，确认
+    `cleanup.before.errors` 记录模拟失败、19 次删除仍逐项执行、`cleanup.after` 正常。
+11. 单项删除网络异常：加 `--simulate-delete-failure`，确认该项记录 `URLError`、
+    后续删除继续执行、异常清理再次尝试并完成，恢复清单保留。
 
 演练只验证驱动、证据、脱敏与清理路径，**不能证明真实模型效果**。
 
