@@ -11,7 +11,7 @@
 | 前端静态检查 | `npm run lint` / `npm run typecheck` | 通过 |
 | 前端构建 | `npm run build` | 通过 |
 | 前端测试 | `node scripts/run-tests.mjs run --maxWorkers=2` | 65 files / 1050 tests passed |
-| 规格 | `openspec validate --all --strict` | 40 passed（37 个主规格 + 3 个进行中变更：2 个已取消 Lab + `mentor-teaching-approaches` 已实现、未归档） |
+| 规格 | `openspec validate --all --strict` | 40 passed（38 个主规格 + 2 个已取消的进行中 Lab 变更） |
 | E2E | Playwright：网页快照 3 项（repeat 6）、导师/建议 19 项、既有沉浸阅读 9 项 | 2026-12-09 导师教学方式、导师、建议与学习主线 **20 passed**（隔离 SQLite/Fake Runtime/受控网页）；2026-12-08 网页快照 3 passed；更早的 repeat/沉浸阅读结果见历史记录 |
 | PostgreSQL | 真实 PG：执行视图并发读取、apply、来源竞争定向套件（2026-12-06）；网页导入重复确认、项目删除重放与 quota 跨 TTL 定向（2026-12-08） | 2026-12-06 套件 23 passed、1 skipped（本轮未重跑）；2026-12-08 网页导入定向 2 passed（PostgreSQL 18，独立库，`pg_blocking_pids` 证实等待）；不是 PG 全量 |
 
@@ -42,7 +42,7 @@
 | 学习主线精简 | `streamline-learning-experience` | 已实现 | 主线 E2E + 7.5 定向测试 | 已于 2026-12-03 用户验收并归档 |
 | 导师辅助学习路径（首版） | `guided-learning-path` | 已实现草稿生成、审核、原子应用、执行视图、节点级证据与建议 | 后端全量 + Playwright 自动化验收 + 真实 PostgreSQL 定向 | 主规格与执行增量均于 2026-12-06 归档 |
 | 导师下一步建议 | `mentor-study-guidance` | 已实现六类只读候选、服务端建议块、纯/复合问题分流、三范围统一候选、IANA 时区日期 | 后端全量 + 前端全量 + Playwright 隔离验收 | 已于 2026-12-07 归档 |
-| 导师教学方式（进行中） | `mentor-teaching-approaches`（变更中，未归档） | 已实现 auto / 直接解释 / 先给提示 / 引导思考、每轮记录、重试沿用、工作区与阅读面板控件、请求标签与练习入口说明 | 后端定向 + 前端全量 + Playwright 定向 + DeepSeek 真实模型 12 会话独立对照（15 次调用，观测支出 0.04 CNY） | 未归档 |
+| 导师教学方式 | `mentor-teaching-approaches` | 已实现 auto / 直接解释 / 先给提示 / 引导思考、每轮记录、重试沿用、工作区与阅读面板控件、请求标签与练习入口说明 | 后端定向 + 前端全量 + Playwright 定向 + DeepSeek 真实模型 12 会话独立对照（15 次调用，观测支出 0.04 CNY） | 已于 2026-12-09 归档 |
 | 网页快照导入与阅读 | `web-resource-import`、`resource-reading`、`mentor-project-resource-search` | 已实现预览/确认快照、容量/TTL、阅读与检索接入、引用核验、网页导入界面 | 后端全量 + 前端全量 + Playwright 桌面/390px | 已于 2026-12-08 归档 |
 | 交互探索实验室 | 历史设计（已取消） | 未形成完整产品功能 | v1 Runtime 基础保留 | 2026-12-03 取消；不再实施 |
 | Lab 交互与可视化 | 历史设计（已取消） | v2 运行时未实现 | 契约与验证入口保留 | 2026-12-03 取消；不再实施 |
@@ -105,3 +105,12 @@
   `mentor-session`（~2）、`mentor-answer-scope`（+2）。主规格仍为 37 个；
   归档后 `openspec validate --all --strict` 为 39/39（37 个主规格 + 2 个已取消的
   Lab 变更）。验证证据见 `.scratch/v2-baseline-closeout/verification-log.md`。
+
+- 2026-12-09：归档 `mentor-teaching-approaches` 至
+  `openspec/changes/archive/2026-12-09-mentor-teaching-approaches`，新增主规格
+  `openspec/specs/mentor-teaching-approaches/spec.md`（10 条要求）；同步更新
+  `mentor-workspace`（composer 增加教学方式，~1）、`reading-workspace`（阅读面板控件，+1）、
+  `mentor-resource-learning`（工作区练习入口无资料说明，+1）。主规格共 38 个；
+  归档后 `openspec validate --all --strict` 为 40/40（38 个主规格 + 2 个已取消的 Lab 变更）。
+  验证证据见 `.scratch/mentor-teaching-approaches/verification-log.md` 与
+  `real-run-2026-12-09.md`。

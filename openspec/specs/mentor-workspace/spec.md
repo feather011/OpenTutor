@@ -84,10 +84,7 @@ session shortcut; full history management SHALL remain in Settings.
 
 ### Requirement: Composer controls are grouped and discoverable
 
-The composer SHALL show the active answer scope, selected-resource control when applicable, current
-model and message actions in one coherent area. Model choices and model-settings navigation SHALL
-appear only after the current-model control is activated. Existing send, stop, retry and practice
-actions SHALL retain their behavior.
+The composer SHALL show the active answer scope, the teaching approach, selected-resource control when applicable, current model and message actions in one coherent area. The teaching approach SHALL offer `auto`, `direct`, `hint` and `guided` and default to `auto`; it SHALL affect only subsequently sent messages. Model choices and model-settings navigation SHALL appear only after the current-model control is activated. Existing send, stop, retry and practice actions SHALL retain their behavior.
 
 #### Scenario: Inspect model choices
 - **WHEN** the learner opens a mentor conversation
@@ -97,6 +94,12 @@ actions SHALL retain their behavior.
 #### Scenario: Open model choices
 - **WHEN** the learner activates the model control
 - **THEN** available models and a model-settings link are shown
+
+#### Scenario: Choose a teaching approach
+- **WHEN** the learner selects `hint` in the composer and sends a message
+- **THEN** that message carries `hint`
+- **AND** the control keeps `hint` for later messages until the learner changes it
+- **AND** reopening the workspace starts at `auto`
 
 #### Scenario: Narrow composer
 - **WHEN** the learner uses the workspace at a 390 px viewport
