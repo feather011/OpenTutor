@@ -289,4 +289,14 @@ A 删除后更新到有效未关联 B；跨项目更新 desired 项目已删除 
   资源删除完成；断言资源/关联为 0，项目删除活动与资源删除活动各 1。另测 A 删除后更新到 B。
 - PostgreSQL 定向现 **9 passed**（前 7 + 2）；临时容器已删除，容器内无 `opentutor_test_%` 残留库。
 
-最终全量：**934 collected，922 passed，12 skipped**（3 既有 + 9 PG 无 env 跳过）。
+最终全量：**935 collected，922 passed，13 skipped**（3 既有 + 10 PG 无 env 跳过）。
+
+## 2026-12-09 — 资源锁重试可观察性与 PG 交错补测
+
+- 新增 PG 用例：资源关联 A，更新请求读取 A 后在 `_lock_link_set` 前暂停；另一连接删除 A 并提交；
+  恢复后锁 A 失败、desired B 存在，事务重试并最终关联 B。以 `_lock_link_set` 调用次数
+  `>= 2` 及最终关联 `{B}` 证明确实重试，而非顺序调用两个服务。
+- 保留“B 真被删除 → 404、原关联不变”的 SQLite 用例。
+- SQLite 定向 8 passed；资源/项目定向 101 passed；PostgreSQL 定向 **10 passed**（新增重试用例）。
+- `ruff check` / `format --check` / `mypy` 通过。
+- 临时 PG 容器已删除，容器内无 `opentutor_test_%` 残留库；未 push/merge。

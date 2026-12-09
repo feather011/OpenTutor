@@ -488,3 +488,52 @@ async def test_update_to_unlinked_project_after_current_project_deleted(
         assert await _links(database, resource_id) == {project_b}
     finally:
         await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_update_retries_after_current_project_disappears(
+    postgres_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = create_database(postgres_database_url)
+    project_a = await _project(database, "项目 A")
+    project_b = await _project(database, "项目 B")
+    resource_id = await _resource(database, (project_a,))
+    held, release = asyncio.Event(), asyncio.Event()
+    lock_calls = {"count": 0}
+    original = ResourceService._lock_link_set
+
+    async def paused(self, *args, **kwargs):
+        lock_calls["count"] += 1
+        if lock_calls["count"] == 1:
+            held.set()
+            await release.wait()
+        return await original(self, *args, **kwargs)
+
+    monkeypatch.setattr(ResourceService, "_lock_link_set", paused)
+
+    async def update() -> object:
+        async with database.session_factory() as session:
+            try:
+                await ResourceService(session).update(
+                    "user-a", resource_id, ResourcePatch(project_ids=(project_b,))
+                )
+                return "ok"
+            except Exception as error:
+                return error
+
+    try:
+        updating = asyncio.create_task(update())
+        await asyncio.wait_for(held.wait(), timeout=5)
+        # The update has read A as its current link and is paused before it
+        # takes A's project lock. Delete A from another connection and commit.
+        async with database.session_factory() as session:
+            await ProjectService(session).delete_project("user-a", project_a)
+        assert not updating.done()
+        release.set()
+        assert await asyncio.wait_for(updating, timeout=15) == "ok"
+        assert lock_calls["count"] >= 2, "update must retry after A's lock failed"
+        assert await _links(database, resource_id) == {project_b}
+        assert await _count(database, ResourceProjectRow) == 1
+    finally:
+        release.set()
+        await database.dispose()
