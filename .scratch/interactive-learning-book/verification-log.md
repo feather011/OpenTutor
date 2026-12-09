@@ -300,3 +300,37 @@ A 删除后更新到有效未关联 B；跨项目更新 desired 项目已删除 
 - SQLite 定向 8 passed；资源/项目定向 101 passed；PostgreSQL 定向 **10 passed**（新增重试用例）。
 - `ruff check` / `format --check` / `mypy` 通过。
 - 临时 PG 容器已删除，容器内无 `opentutor_test_%` 残留库；未 push/merge。
+
+## 2026-12-09 — 第 2 组：学习书数据模型与迁移
+
+范围：书、章节、生成运行、待审预览模型与迁移；练习草稿新增可空 `book_chapter_id`；不实现模型调用、页面或书练习流程。
+
+### 实现
+
+- 新增 `app/models/learning_book.py`：`LearningBookRow`（project 唯一）、`LearningBookChapterRow`、
+  `LearningBookGenerationRunRow`（active outline/chapter 可空唯一、user+client_request_id 唯一）、
+  `LearningBookChapterPreviewRow`（run 唯一、pending chapter 可空唯一）。
+- 迁移 `0037_learning_books`：建表/索引/FK；SQLite 用 batch 为 `mentor_exercise_drafts` 增加
+  `book_chapter_id` 与 FK/索引，PG 用 ALTER + FK；降级在任一书/章节/run/预览/book 草稿存在时拒绝，
+  空数据可往返。
+- 练习草稿 origin 审计：claim/draft/return 按 origin 过滤；`_complete_confirmation` 尚未复核；
+  现有唯一约束为 user+client_request_id 全局共享，书请求 ID 必须全局唯一；后续书练习入口需补
+  origin/章节校验。
+
+### 测试
+
+| 命令 | 结果 |
+| --- | --- |
+| `uv run pytest tests/test_migrations.py -q` | **48 passed**（含新表/唯一约束/降级拒绝/空库往返/旧草稿兼容） |
+| `uv run pytest tests/test_learning_books_postgres.py -q`（临时 PG 18，端口 15440） | **3 passed**（迁移/唯一约束/降级保护/旧 draft 与空库往返） |
+| 迁移+导师练习定向 | 99 passed |
+| `ruff check .` / `format --check .` / `mypy app tests` | 通过（230 files；190 source files） |
+
+PG 临时容器 `opentutor-v2-pg-books` 已删除，无 `opentutor_test_%` 残留库；未动现有容器。
+
+### 边界与 note
+
+- 本地开发库 `backend/var/opentutor.db` 曾被误用无 URL 的 alembic 升级到 0037；随即 downgrade
+  回 0036（当时书表为空），未删除业务数据。后续迁移测试均使用临时库。
+- 未实现模型调用、学习书页面、书练习；设计评审任务仍未勾选，整体设计未验收。
+最终全量：**942 collected，926 passed，16 skipped**（3 既有 + 10 资源锁 PG + 3 学习书 PG，无 env 跳过）。

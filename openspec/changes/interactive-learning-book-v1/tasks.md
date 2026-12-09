@@ -2,16 +2,19 @@
 
 ## 1. 设计评审（本轮不勾选）
 
+> 已确认的产品方向：一项目一书（首版限制）、显式删除/重新开始、确认后仍可新增空章/改标题/排序、引用变化可对照但不称原文、项目内单一入口、预算/保留可配置、练习作为同一首版后续切片且完整验收含作答。
+> 资源锁切片已独立验证：SQLite 8、PostgreSQL 定向 10（资源行串行化、项目删除/资源删除、零关联、A 删除后关联 B、FK 级联）；书操作参与的等待矩阵仍未实现，页面、生成、练习均未验证。不得把本组标为整体通过。
+
 - [ ] 1.1 评审 proposal/design/spec，确认一项目一书、删除/重新开始、确认后新增空章与排序、预览版本策略、第七页签与 390px。
-- [ ] 1.2 确认资源删除加入项目优先锁协议、多项目排序锁与死锁审计，以及 SQLite/PostgreSQL 双连接验证范围。
+- [ ] 1.2 确认资源行+项目锁协议已在资源切片验证，并明确书操作参与的等待矩阵（书生成/确认/练习确认与项目、资源删除交错）仍需实现后验证。
 - [ ] 1.3 确认来源哈希仅用于书及书练习、预算/保留为可配置初始值、练习作为同一首版后续切片且完整验收含作答。
 
 ## 2. 数据模型与迁移
 
-- [ ] 2.1 新增 `learning_books`、`learning_book_chapters`、`learning_book_generation_runs`、`learning_book_chapter_previews` 模型与迁移；验证空库 upgrade 与旧行无回填。
-- [ ] 2.2 增加 active outline/book、active chapter 可空唯一列、request id 唯一约束、FK/索引；验证每 book 一个 active outline run、每 chapter 一个 active chapter run。
-- [ ] 2.3 为练习草稿增加 `book_chapter_id` 与索引；验证 mentor/reading 旧数据与查询不受影响。
-- [ ] 2.4 实现降级保护：存在书/章节/run/预览/book 草稿时拒绝；空数据可 downgrade 后重新 upgrade；SQLite 与 PG 分别记录。
+- [x] 2.1 新增 `learning_books`、`learning_book_chapters`、`learning_book_generation_runs`、`learning_book_chapter_previews` 模型与迁移；验证空库 upgrade 与旧行无回填。
+- [x] 2.2 增加 active outline/book、active chapter 可空唯一列、request id 唯一约束、FK/索引；验证每 book 一个 active outline run、每 chapter 一个 active chapter run。
+- [x] 2.3 为练习草稿增加 `book_chapter_id` 与索引；验证 mentor/reading 旧数据与查询不受影响。审计：claim/draft/return 按 origin 过滤，`_complete_confirmation` 尚未复核；唯一约束仍是 user+client_request_id 全局共享，书请求 ID 必须全局唯一，后续书练习入口需再补 origin/章节校验。
+- [x] 2.4 实现降级保护：存在书/章节/run/预览/book 草稿时拒绝；空数据可 downgrade 后重新 upgrade；SQLite 与 PG 分别记录。
 
 ## 3. 来源快照与引用
 
@@ -59,12 +62,12 @@
 
 ## 9. 删除、锁序与生命周期
 
-- [x] 9.1 修改 `ResourceService.delete`：先锁资源行→锁候选项目→加锁后重读关联→覆盖则删除；测试零关联资源并发新增 B、读到 A 并发新增 B（B>A 补锁；B<A 重试）、重试耗尽与多项目资源。
-- [x] 9.2 用同一协议修改 `ResourceService.update` 的项目关联替换：先锁资源行、锁 current+desired、加锁后重读、低 id 缺锁重试、不丢并发新增关联；测试零关联并发关联、与删除交错。
+- [x] 9.1 修改 `ResourceService.delete`：先锁资源行（零关联也锁）→读取关联→按 id 升序锁项目并重读→删除；项目删除只减少关联，不出现加锁后新增；测试零关联删除/并发新增、多项目、重试耗尽与 409。
+- [x] 9.2 用同一协议修改 `ResourceService.update` 的项目关联替换：先锁资源行→锁 current∪desired→重读；desired 按项目行是否存在判断（有效未关联可关联，真删除 404）；测试零关联并发关联、A 删除后关联 B、与删除交错。
 - [ ] 9.3 实现项目删除锁项目并清理书/章节/run/预览/book 草稿；测试删除先/书操作先两种顺序、等待与零残留。
 - [ ] 9.4 实现书删除（保留独立评估/作答/题库/活动）与章节删除保护（仅空章）；测试数据边界。
 - [ ] 9.5 实现资源删除/移出只让引用不可用；测试正文保留、练习确认失败。
-- [ ] 9.6 用真实 PostgreSQL 两独立连接跑交错矩阵：零关联并发新增 B、删除读到 A→并发新增 B→书在 B 操作（B>A、B<A）、书先锁 B→删除等待→书提交→引用失效、删除先锁→书等待→删除提交→书 409、项目删除交错、资源更新/删除与项目删除/资源删除两种顺序。用 `pg_blocking_pids` 断言等待，记录定向而非全量。已覆盖零关联、A→新增 B、资源删除/项目删除、跨项目更新与 FK 级联（10 passed）；书操作在 B 的等待矩阵待学习书实现后补。
+- [ ] 9.6 用真实 PostgreSQL 两独立连接跑交错矩阵：零关联并发新增、资源删除/项目删除两种顺序、跨项目更新与 FK 级联已覆盖（10 passed，资源行串行化，不再使用“读 A 后并发新增 B、B>A/B<A 补锁”的旧交错）。**书操作参与的等待矩阵待学习书实现后补**（书先锁项目/资源先删、书在 B 生成或确认等），届时用 `pg_blocking_pids` 断言等待；当前只记录资源切片为定向通过。
 - [x] 9.7 审计 SQLite/PG 隔离、重读可见性、条件更新与重试边界；记录 SQLite 条件交错与 PG 真实行锁的适用范围，重试最多 3 次且不重复模型调用。
 
 ## 10. API 与前端
