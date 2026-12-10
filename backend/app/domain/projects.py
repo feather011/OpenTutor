@@ -31,6 +31,7 @@ from app.core.time import ensure_utc, next_updated_at, utc_now
 from app.domain.activities import record_activity
 from app.domain.assessments import STATUS_COMPLETED, delete_assessments_for_project
 from app.domain.knowledge import delete_knowledge_for_project
+from app.domain.learning_book_deletion import delete_learning_books_for_project
 from app.domain.project_relations import ProjectRelations, derive_project_relations
 from app.domain.question_bank import delete_question_bank_for_project
 from app.domain.tasks import delete_tasks_for_project
@@ -301,6 +302,7 @@ class ProjectService:
         # 知识结构同理：章节挂在项目下，节点挂在章节下，一并显式删除。
         # SQLite 默认不启用外键约束，这些都不依赖数据库级联。
         await delete_tasks_for_project(self._session, project_id)
+        await delete_learning_books_for_project(self._session, project_id)
         await delete_knowledge_for_project(self._session, project_id)
         # 题库、复习与复练尝试同样显式删除（SQLite 不启用外键级联）。
         await delete_question_bank_for_project(self._session, project_id)
