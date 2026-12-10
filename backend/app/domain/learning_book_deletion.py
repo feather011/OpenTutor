@@ -148,7 +148,7 @@ class LearningBookService:
         return book
 
     async def list_books(self, user_id: str, project_id: str) -> list[LearningBookRow]:
-        await self._lock_project(user_id, project_id)
+        await self._validate_project(user_id, project_id)
         rows = await self._session.scalars(
             select(LearningBookRow)
             .where(
@@ -160,7 +160,7 @@ class LearningBookService:
         return list(rows.all())
 
     async def get_book(self, user_id: str, book_id: str, project_id: str) -> LearningBookRow:
-        await self._lock_project(user_id, project_id)
+        await self._validate_project(user_id, project_id)
         book = await self._session.scalar(
             select(LearningBookRow).where(
                 LearningBookRow.id == book_id,
@@ -189,6 +189,16 @@ class LearningBookService:
         )
         await _delete_book_children(self._session, [book_id], chapters)
         await self._session.commit()
+
+    async def _validate_project(self, user_id: str, project_id: str) -> None:
+        project = await self._session.scalar(
+            select(LearningProjectRow.id).where(
+                LearningProjectRow.id == project_id,
+                LearningProjectRow.user_id == user_id,
+            )
+        )
+        if project is None:
+            raise ResourceNotFound("学习项目不存在")
 
     async def _lock_project(self, user_id: str, project_id: str) -> None:
         project = await self._session.scalar(

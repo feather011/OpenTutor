@@ -29,6 +29,7 @@ from app.api.assessments import create_assessments_router
 from app.api.auth import create_auth_router
 from app.api.health import router as health_router
 from app.api.knowledge import create_knowledge_router
+from app.api.learning_books import create_learning_books_router
 from app.api.learning_path import create_learning_path_router
 from app.api.mentor import create_mentor_router
 from app.api.plan import create_plan_router
@@ -46,6 +47,8 @@ from app.core.secret_box import secret_box_from_config
 from app.db.health import database_probes
 from app.db.session import DatabaseFactory, create_database
 from app.domain.auth import AuthService
+from app.domain.learning_book_chapters import ChapterPreviewService
+from app.domain.learning_book_outline import LearningBookOutlineService
 from app.domain.learning_path_generation_service import LearningPathGenerationService
 from app.domain.mentor import MentorRunRegistry, MentorService
 from app.domain.mentor_credentials import MentorCredentialService
@@ -94,6 +97,8 @@ def create_app(
         app.state.database = database
         app.state.mentor_service = None
         app.state.learning_path_generator = None
+        app.state.learning_book_outline = None
+        app.state.learning_book_chapters = None
         sweep_task: asyncio.Task[None] | None = None
         try:
             if resolved.mentor_enabled:
@@ -132,6 +137,12 @@ def create_app(
                     app.state.learning_path_generator = LearningPathGenerationService(
                         database.session_factory, runtime, credentials
                     )
+                    app.state.learning_book_outline = LearningBookOutlineService(
+                        database.session_factory, runtime, credentials
+                    )
+                    app.state.learning_book_chapters = ChapterPreviewService(
+                        database.session_factory, runtime, credentials
+                    )
                     await service.recover_stale_runs()
 
                     async def sweep() -> None:
@@ -153,6 +164,8 @@ def create_app(
                     pass
             app.state.mentor_service = None
             app.state.learning_path_generator = None
+            app.state.learning_book_outline = None
+            app.state.learning_book_chapters = None
             try:
                 await database.dispose()
             finally:
@@ -250,6 +263,7 @@ def create_app(
     app.include_router(create_review_router(resolver), prefix=resolved.api_prefix)
     if resolved.mentor_enabled:
         app.include_router(create_mentor_router(resolver), prefix=resolved.api_prefix)
+        app.include_router(create_learning_books_router(resolver), prefix=resolved.api_prefix)
 
     for prefix, sub_app in sub_apps:
         app.mount(prefix, sub_app)
