@@ -1010,7 +1010,7 @@ export function streamMentorMessage(
 ): AsyncGenerator<MentorStreamEvent> {
 	return dispatch(
 		'mentorSessions',
-		() => mock.streamMentorMessage(sessionId, content, options),
+		() => mentorRequiresRealModel(),
 		() => api.streamMentorMessage(sessionId, content, options),
 	);
 }
@@ -1022,9 +1022,18 @@ export function retryMentorMessage(
 ): AsyncGenerator<MentorStreamEvent> {
 	return dispatch(
 		'mentorSessions',
-		() => mock.retryMentorMessage(sessionId, messageId, options),
+		() => mentorRequiresRealModel(),
 		() => api.retryMentorMessage(sessionId, messageId, options),
 	);
+}
+
+// 没有模型时以异步流错误结束，不产出演示回答。
+// eslint-disable-next-line require-yield
+async function* mentorRequiresRealModel(): AsyncGenerator<MentorStreamEvent> {
+	throw new ApiRequestError('导师需要连接真实后端并配置模型，请切换到 API 模式。', {
+		status: 503,
+		code: 'mentor_real_model_required',
+	});
 }
 
 export async function listMentorCredentials(): Promise<MentorCredentialList> {

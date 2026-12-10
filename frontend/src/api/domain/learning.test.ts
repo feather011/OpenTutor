@@ -232,6 +232,12 @@ const NON_API_EXPORTS: ReadonlyArray<ExportCase> = [
 /* ------------------------------ mock 模式 ------------------------------ */
 
 describe('mock 模式', () => {
+	it('导师发送和重试不生成模拟回答，提示连接真实模型', async () => {
+		installFetch();
+		const learning = await loadLearning<LearningModule>({ mode: 'mock' });
+		await expect(learning.streamMentorMessage('s-1', '你好').next()).rejects.toMatchObject({ code: 'mentor_real_model_required' });
+		await expect(learning.retryMentorMessage('s-1', 'm-1').next()).rejects.toMatchObject({ code: 'mentor_real_model_required' });
+	});
 	it('返回演示项目，且不发任何网络请求', async () => {
 		const fetchStub = installFetch();
 		const learning = await loadLearning<LearningModule>({ mode: 'mock' });
