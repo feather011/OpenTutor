@@ -11,17 +11,21 @@ import type {
 	LearningBookCitation,
 	LearningBookCreateInput,
 	LearningBookPreviewConfirmation,
+	BookPracticeCitation,
+	BookPracticeDraft,
 } from '@/domain/learning-book';
 
 interface MockState {
 	books: Map<string, LearningBook>;
 	chapters: Map<string, LearningBookChapterView[]>;
+	practices: Map<string, BookPracticeDraft[]>;
 	nextId: number;
 }
 
 const state: MockState = {
 	books: new Map(),
 	chapters: new Map(),
+	practices: new Map(),
 	nextId: 1,
 };
 
@@ -101,6 +105,7 @@ export async function deleteLearningBook(bookId: string, projectId: string): Pro
 	}
 	state.books.delete(bookId);
 	state.chapters.delete(bookId);
+	state.practices.delete(bookId);
 }
 
 export async function selectLearningBookSources(
@@ -467,4 +472,90 @@ export async function discardLearningBookPreview(
 		syncSummaries(book);
 		touch(book);
 	}
+}
+
+function practiceCitation(citation: LearningBookCitation): BookPracticeCitation {
+	return {
+		resourceId: citation.resourceId,
+		paragraphId: citation.paragraphId,
+		quote: citation.quote,
+		sourceName: citation.sourceName,
+		textSha256: citation.textSha256,
+		available: citation.available,
+		status: citation.status,
+		reason: citation.reason,
+		page: citation.page,
+	};
+}
+
+export async function createBookPracticeDraft(
+	bookId: string,
+	projectId: string,
+	chapterId: string,
+	clientRequestId: string,
+): Promise<BookPracticeDraft> {
+	void clientRequestId;
+	const book = state.books.get(bookId);
+	if (!book || book.projectId !== projectId) {
+		throw new Error('学习书不存在');
+	}
+	const chapter = chaptersFor(bookId).find((item) => item.id === chapterId);
+	if (!chapter) {
+		throw new Error('章节不存在');
+	}
+	if (!chapter.citations.length) {
+		throw new Error('本章还没有可核验的原文引用，不能生成练习。');
+	}
+	const citation = practiceCitation(chapter.citations[0]);
+	const draft: BookPracticeDraft = {
+		id: `practice-mock-${state.nextId++}`,
+		bookId,
+		chapterId,
+		projectId,
+		title: `章节练习：${chapter.title}`,
+		resourceIds: [citation.resourceId],
+		questions: [1, 2].map((index) => ({
+			prompt: `演示练习 ${index}：这段资料的主要结论是什么？`,
+			options: ['演示选项 A', '演示选项 B'],
+			correctIndex: 0,
+			explanation: '演示解析；确认后会创建一个演示评估。',
+			citations: [citation],
+		})),
+		status: 'pending',
+		assessmentId: null,
+		createdAt: now(),
+	};
+	state.practices.set(bookId, [...(state.practices.get(bookId) ?? []), draft]);
+	return draft;
+}
+
+function findPractice(draftId: string): BookPracticeDraft | undefined {
+	for (const practices of state.practices.values()) {
+		const found = practices.find((draft) => draft.id === draftId);
+		if (found) {
+			return found;
+		}
+	}
+	return undefined;
+}
+
+export async function getBookPracticeDraft(draftId: string): Promise<BookPracticeDraft> {
+	const draft = findPractice(draftId);
+	if (!draft) {
+		throw new Error('练习草稿不存在');
+	}
+	return draft;
+}
+
+export async function confirmBookPracticeDraft(draftId: string): Promise<BookPracticeDraft> {
+	const draft = findPractice(draftId);
+	if (!draft) {
+		throw new Error('练习草稿不存在');
+	}
+	if (draft.status === 'confirmed') {
+		return draft;
+	}
+	draft.status = 'confirmed';
+	draft.assessmentId = `assessment-${draft.id}`;
+	return draft;
 }

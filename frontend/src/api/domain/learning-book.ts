@@ -12,6 +12,7 @@ import type {
 	LearningBookChapterView,
 	LearningBookCreateInput,
 	LearningBookPreviewConfirmation,
+	BookPracticeDraft,
 } from '@/domain/learning-book';
 
 function apiSelected(): boolean {
@@ -174,4 +175,25 @@ export function discardLearningBookPreview(
 	return apiSelected()
 		? api.discardLearningBookPreview(bookId, projectId, chapterId, previewId)
 		: mock.discardLearningBookPreview(bookId, projectId, chapterId, previewId);
+}
+
+export function createBookPracticeDraft(
+	bookId: string,
+	projectId: string,
+	chapterId: string,
+	clientRequestId: string,
+): Promise<BookPracticeDraft> {
+	return apiSelected()
+		? api.createBookPracticeDraft(bookId, projectId, chapterId, clientRequestId)
+		: mock.createBookPracticeDraft(bookId, projectId, chapterId, clientRequestId);
+}
+
+export function getBookPracticeDraft(draftId: string): Promise<BookPracticeDraft> {
+	return apiSelected() ? api.getBookPracticeDraft(draftId) : mock.getBookPracticeDraft(draftId);
+}
+
+export function confirmBookPracticeDraft(draftId: string): Promise<BookPracticeDraft> {
+	return apiSelected()
+		? api.confirmBookPracticeDraft(draftId)
+		: mock.confirmBookPracticeDraft(draftId);
 }

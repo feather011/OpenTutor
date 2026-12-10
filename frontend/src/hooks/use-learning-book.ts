@@ -23,9 +23,11 @@ import {
 	reorderLearningBookChapters,
 	selectLearningBookSources,
 	updateLearningBookChapter,
+	createBookPracticeDraft,
+	confirmBookPracticeDraft,
 } from '@/api/domain/learning-book';
 import { useSession } from '@/auth/session';
-import type { LearningBookCreateInput } from '@/domain/learning-book';
+import type { BookPracticeDraft, LearningBookCreateInput } from '@/domain/learning-book';
 
 const LOCAL_STALE_TIME = Number.POSITIVE_INFINITY;
 
@@ -333,3 +335,21 @@ export function saveLearningBookPosition(
 }
 
 export { useSession };
+
+export function useCreateBookPractice(projectId: string, bookId: string | null) {
+	return useMutation({
+		mutationFn: (input: { chapterId: string; clientRequestId: string }) =>
+			createBookPracticeDraft(
+				bookId ?? '',
+				projectId,
+				input.chapterId,
+				input.clientRequestId,
+			),
+	});
+}
+
+export function useConfirmBookPractice() {
+	return useMutation({
+		mutationFn: (draft: BookPracticeDraft) => confirmBookPracticeDraft(draft.id),
+	});
+}

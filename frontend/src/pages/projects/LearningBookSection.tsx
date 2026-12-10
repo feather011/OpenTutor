@@ -10,6 +10,7 @@ import {
 	XIcon,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -20,6 +21,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import type { LearningProject, Resource } from '@/domain/learning';
 import type {
+	BookPracticeDraft,
 	LearningBook,
 	LearningBookChapterSummary,
 	LearningBookCitation,
@@ -29,8 +31,10 @@ import {
 	loadLearningBookPosition,
 	saveLearningBookPosition,
 	useAddLearningBookChapter,
+	useConfirmBookPractice,
 	useConfirmLearningBookOutline,
 	useConfirmLearningBookPreview,
+	useCreateBookPractice,
 	useCreateLearningBook,
 	useDeleteLearningBook,
 	useDeleteLearningBookChapter,
@@ -184,6 +188,106 @@ function PreviewPanel({
 	);
 }
 
+function PracticePanel({
+	book,
+	chapterId,
+	projectId,
+}: {
+	book: LearningBook;
+	chapterId: string;
+	projectId: string;
+}) {
+	const create = useCreateBookPractice(projectId, book.id);
+	const confirm = useConfirmBookPractice();
+	const [draft, setDraft] = useState<BookPracticeDraft | null>(null);
+	const busy = create.isPending || confirm.isPending;
+	const error = errorText(create.error ?? confirm.error);
+
+	return (
+		<div className="rounded-md border p-3" data-testid="learning-book-practice">
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<div>
+					<h3 className="text-sm font-medium">章节练习</h3>
+					<p className="text-xs text-muted-foreground">
+						只使用本章已核验的原文引用；确认后创建一份独立评估。
+					</p>
+				</div>
+				<Button
+					size="sm"
+					variant="outline"
+					disabled={busy}
+					onClick={() =>
+						create.mutate(
+							{ chapterId, clientRequestId: requestId() },
+							{ onSuccess: setDraft },
+						)
+					}
+					data-testid="learning-book-create-practice"
+				>
+					{create.isPending ? '出题中…' : '生成章节练习'}
+				</Button>
+			</div>
+			{error && (
+				<p className="mt-2 text-sm text-destructive" data-testid="learning-book-practice-error">
+					{error}
+				</p>
+			)}
+			{draft && (
+				<div className="mt-3 space-y-3" data-testid="learning-book-practice-draft">
+					<h4 className="text-sm font-medium">{draft.title}</h4>
+					<ol className="space-y-3">
+						{draft.questions.map((question, index) => (
+							<li key={`${draft.id}-${index}`} className="rounded-md bg-muted/40 p-3 text-sm">
+								<p className="font-medium">{question.prompt}</p>
+								<ul className="mt-2 space-y-1">
+									{question.options.map((option, optionIndex) => (
+										<li
+											key={option}
+											className={
+												draft.status === 'pending' &&
+												optionIndex === question.correctIndex
+													? 'text-emerald-700'
+													: ''
+											}
+										>
+											{String.fromCharCode(65 + optionIndex)}. {option}
+											{draft.status === 'pending' &&
+												optionIndex === question.correctIndex && '（答案预览）'}
+										</li>
+									))}
+								</ul>
+								{draft.status === 'pending' && question.explanation && (
+									<p className="mt-2 text-xs text-muted-foreground">
+										{question.explanation}
+									</p>
+								)}
+							</li>
+						))}
+					</ol>
+					{draft.status === 'pending' ? (
+						<Button
+							size="sm"
+							disabled={busy}
+							onClick={() =>
+								confirm.mutate(draft, { onSuccess: setDraft })
+							}
+							data-testid="learning-book-confirm-practice"
+						>
+							{confirm.isPending ? '创建评估中…' : '确认练习并创建评估'}
+						</Button>
+					) : (
+						draft.assessmentId && (
+							<Button asChild size="sm" data-testid="learning-book-open-assessment">
+								<Link to={`/assessments/${draft.assessmentId}`}>打开评估作答</Link>
+							</Button>
+						)
+					)}
+				</div>
+			)}
+		</div>
+	);
+}
+
 function ChapterReader({
 	book,
 	chapterId,
@@ -324,6 +428,7 @@ function ChapterReader({
 						testId="learning-book-chapter-citations"
 					/>
 				</div>
+				<PracticePanel book={book} chapterId={chapter.id} projectId={projectId} />
 			</CardContent>
 		</Card>
 	);

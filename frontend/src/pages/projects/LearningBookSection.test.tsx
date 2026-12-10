@@ -2,8 +2,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { LearningBook, LearningBookChapterView } from '@/domain/learning-book';
 import type { LearningProject, Resource } from '@/domain/learning';
+import type { LearningBook, LearningBookChapterView } from '@/domain/learning-book';
 import { LearningBookSection } from '@/pages/projects/LearningBookSection';
 
 const mocks = vi.hoisted(() => ({
@@ -23,6 +23,8 @@ const mocks = vi.hoisted(() => ({
 	updateChapter: vi.fn(),
 	confirmPreview: vi.fn(),
 	discardPreview: vi.fn(),
+	createPractice: vi.fn(),
+	confirmPractice: vi.fn(),
 }));
 
 vi.mock('@/hooks/use-learning-data', () => ({
@@ -86,6 +88,16 @@ vi.mock('@/hooks/use-learning-book', () => ({
 		isPending: false,
 		error: null,
 	}),
+	useCreateBookPractice: () => ({
+		mutate: mocks.createPractice,
+		isPending: false,
+		error: null,
+	}),
+	useConfirmBookPractice: () => ({
+		mutate: mocks.confirmPractice,
+		isPending: false,
+		error: null,
+	}),
 	loadLearningBookPosition: () => null,
 	saveLearningBookPosition: vi.fn(),
 }));
@@ -109,7 +121,7 @@ const resource: Resource = {
 	projectIds: ['project-1'],
 	createdAt: '2026-12-10T00:00:00.000Z',
 	updatedAt: '2026-12-10T00:00:00.000Z',
-} as Resource;
+} as unknown as Resource;
 
 function draftBook(): LearningBook {
 	return {
@@ -243,6 +255,17 @@ describe('学习书页面', () => {
 			chapterId: 'chapter-1',
 			previewId: 'preview-1',
 			expectedChapterVersion: 2,
+		});
+	});
+
+	it('可发起章节练习并显示出题状态', async () => {
+		mocks.book = { data: confirmedBook(), isLoading: false, error: null };
+		mocks.chapter = { data: chapterView(false), isLoading: false, error: null };
+		render(<LearningBookSection project={project} />);
+		await waitFor(() => expect(screen.getByTestId('learning-book-practice')).toBeTruthy());
+		fireEvent.click(screen.getByTestId('learning-book-create-practice'));
+		expect(mocks.createPractice.mock.calls[0][0]).toMatchObject({
+			chapterId: 'chapter-1',
 		});
 	});
 

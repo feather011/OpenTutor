@@ -17,6 +17,9 @@ import type {
 	LearningBookPendingPreview,
 	LearningBookPreviewConfirmation,
 	LearningBookPreviewView,
+	BookPracticeDraft,
+	BookPracticeQuestion,
+	BookPracticeCitation,
 } from '@/domain/learning-book';
 
 function text(value: unknown, field: string): string {
@@ -170,6 +173,59 @@ export function parseChapterView(value: unknown): LearningBookChapterView {
 
 function bookQuery(projectId: string): Record<string, string> {
 	return { projectId };
+}
+
+function parsePracticeCitation(value: unknown): BookPracticeCitation {
+	if (!isRecord(value)) {
+		throw invalidResponse('练习引用形状错误');
+	}
+	return {
+		resourceId: text(value.resourceId, 'practiceCitation.resourceId'),
+		paragraphId: text(value.paragraphId, 'practiceCitation.paragraphId'),
+		quote: text(value.quote, 'practiceCitation.quote'),
+		sourceName: text(value.sourceName, 'practiceCitation.sourceName'),
+		textSha256: text(value.textSha256, 'practiceCitation.textSha256'),
+		available: bool(value.available, 'practiceCitation.available'),
+		status: text(value.status, 'practiceCitation.status'),
+		reason: value.reason === null ? null : text(value.reason, 'practiceCitation.reason'),
+		page: value.page === null ? null : number(value.page, 'practiceCitation.page'),
+	};
+}
+
+function parsePracticeQuestion(value: unknown): BookPracticeQuestion {
+	if (!isRecord(value)) {
+		throw invalidResponse('练习题形状错误');
+	}
+	return {
+		prompt: text(value.prompt, 'question.prompt'),
+		options: list(value.options, 'question.options').map((item) =>
+			text(item, 'question.options[]'),
+		),
+		correctIndex: number(value.correctIndex, 'question.correctIndex'),
+		explanation: text(value.explanation, 'question.explanation'),
+		citations: list(value.citations, 'question.citations').map(parsePracticeCitation),
+	};
+}
+
+export function parseBookPracticeDraft(value: unknown): BookPracticeDraft {
+	if (!isRecord(value)) {
+		throw invalidResponse('练习草稿应为对象');
+	}
+	return {
+		id: text(value.id, 'practice.id'),
+		bookId: text(value.bookId, 'practice.bookId'),
+		chapterId: text(value.chapterId, 'practice.chapterId'),
+		projectId: text(value.projectId, 'practice.projectId'),
+		title: text(value.title, 'practice.title'),
+		resourceIds: list(value.resourceIds, 'practice.resourceIds').map((item) =>
+			text(item, 'practice.resourceIds[]'),
+		),
+		questions: list(value.questions, 'practice.questions').map(parsePracticeQuestion),
+		status: text(value.status, 'practice.status') as BookPracticeDraft['status'],
+		assessmentId:
+			value.assessmentId === null ? null : text(value.assessmentId, 'practice.assessmentId'),
+		createdAt: text(value.createdAt, 'practice.createdAt'),
+	};
 }
 
 export async function listLearningBooks(projectId: string): Promise<LearningBook[]> {
@@ -421,4 +477,35 @@ export async function discardLearningBookPreview(
 		path: `/learning-books/${encodeURIComponent(bookId)}/chapters/${encodeURIComponent(chapterId)}/previews/${encodeURIComponent(previewId)}/discard`,
 		query: bookQuery(projectId),
 	});
+}
+
+export async function createBookPracticeDraft(
+	bookId: string,
+	projectId: string,
+	chapterId: string,
+	clientRequestId: string,
+): Promise<BookPracticeDraft> {
+	const raw = await requestJson({
+		method: 'POST',
+		path: `/learning-books/${encodeURIComponent(bookId)}/chapters/${encodeURIComponent(chapterId)}/practice-drafts`,
+		query: bookQuery(projectId),
+		body: { clientRequestId },
+	});
+	return parseBookPracticeDraft(raw);
+}
+
+export async function getBookPracticeDraft(draftId: string): Promise<BookPracticeDraft> {
+	const raw = await requestJson({
+		method: 'GET',
+		path: `/learning-books/exercise-drafts/${encodeURIComponent(draftId)}`,
+	});
+	return parseBookPracticeDraft(raw);
+}
+
+export async function confirmBookPracticeDraft(draftId: string): Promise<BookPracticeDraft> {
+	const raw = await requestJson({
+		method: 'POST',
+		path: `/learning-books/exercise-drafts/${encodeURIComponent(draftId)}/confirm`,
+	});
+	return parseBookPracticeDraft(raw);
 }

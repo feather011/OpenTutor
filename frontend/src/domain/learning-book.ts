@@ -97,3 +97,36 @@ export interface LearningBookPreviewConfirmation {
 	resultDigest: string;
 	replayed: boolean;
 }
+
+export interface BookPracticeCitation {
+	resourceId: string;
+	paragraphId: string;
+	quote: string;
+	sourceName: string;
+	textSha256: string;
+	available: boolean;
+	status: string;
+	reason: string | null;
+	page: number | null;
+}
+
+export interface BookPracticeQuestion {
+	prompt: string;
+	options: string[];
+	correctIndex: number;
+	explanation: string;
+	citations: BookPracticeCitation[];
+}
+
+export interface BookPracticeDraft {
+	id: string;
+	bookId: string;
+	chapterId: string;
+	projectId: string;
+	title: string;
+	resourceIds: string[];
+	questions: BookPracticeQuestion[];
+	status: 'pending' | 'confirmed';
+	assessmentId: string | null;
+	createdAt: string;
+}
