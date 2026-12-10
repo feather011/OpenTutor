@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { createHash } from 'node:crypto';
+
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -29,17 +31,17 @@ const mocks = vi.hoisted(() => ({
 	position: null as string | null,
 	savePosition: vi.fn(),
 	segment: null as { text: string; sourceName: string } | null,
+	getSegment: vi.fn(),
 	scroll: 0 as number | null,
 	saveScroll: vi.fn(),
 }));
 
 vi.mock('@/hooks/use-learning-data', () => ({
 	useLearningResourcesByProject: () => mocks.resources,
-	useResourceSegment: () => ({
-		data: mocks.segment,
-		isLoading: false,
-		error: null,
-	}),
+}));
+
+vi.mock('@/api/domain/learning', () => ({
+	getResourceSegment: mocks.getSegment,
 }));
 
 vi.mock('@/hooks/use-learning-book', () => ({
@@ -115,6 +117,8 @@ vi.mock('@/hooks/use-learning-book', () => ({
 	saveLearningBookScroll: mocks.saveScroll,
 }));
 
+const CITATION_HASH = createHash('sha256').update('Δ = b² − 4ac').digest('hex');
+
 const project: LearningProject = {
 	id: 'project-1',
 	name: '线性代数',
@@ -180,7 +184,7 @@ function chapterView(withPreview: boolean): LearningBookChapterView {
 			{
 				resourceId: 'resource-1',
 				paragraphId: 'p0',
-				textSha256: 'hash',
+				textSha256: CITATION_HASH,
 				available: true,
 				status: 'available',
 				reason: null,
@@ -200,7 +204,7 @@ function chapterView(withPreview: boolean): LearningBookChapterView {
 						{
 							resourceId: 'resource-1',
 							paragraphId: 'p0',
-							textSha256: 'hash',
+							textSha256: CITATION_HASH,
 							available: true,
 							status: 'available',
 							reason: null,
@@ -226,6 +230,14 @@ describe('学习书页面', () => {
 		mocks.position = null;
 		mocks.segment = null;
 		mocks.scroll = 0;
+		mocks.getSegment.mockReset();
+		mocks.getSegment.mockImplementation(async () => ({
+			resourceId: 'resource-1',
+			resourceTitle: '讲义',
+			paragraphId: 'p0',
+			text: mocks.segment?.text ?? '',
+			sourceName: mocks.segment?.sourceName ?? '讲义',
+		}));
 	});
 
 	it('没有学习书时创建并带入选定资料', async () => {
@@ -430,5 +442,47 @@ describe('学习书页面', () => {
 			'chapter-1',
 			250,
 		);
+	});
+
+	it('页面停留期间资料变化时，每次核验都重新读取并隐藏旧引用', async () => {
+		mocks.book = { data: confirmedBook(), isLoading: false, error: null };
+		mocks.chapter = { data: chapterView(false), isLoading: false, error: null };
+		mocks.segment = { text: 'Δ = b² − 4ac', sourceName: '讲义' };
+		render(
+			<MemoryRouter>
+				<LearningBookSection project={project} />
+			</MemoryRouter>,
+		);
+		const verify = await screen.findByTestId('learning-book-chapter-citations-verify-p0');
+		fireEvent.click(verify);
+		await waitFor(() =>
+			expect(
+				screen.getByTestId('learning-book-chapter-citations-status-p0').textContent,
+			).toBe('已核验'),
+		);
+
+		mocks.segment = { text: '资料在页面停留期间已经被替换。', sourceName: '当前资料' };
+		fireEvent.click(verify);
+		await waitFor(() =>
+			expect(
+				screen.getByTestId('learning-book-chapter-citations-status-p0').textContent,
+			).toBe('与生成时不同'),
+		);
+		const item = screen.getByTestId('learning-book-citation-p0');
+		expect(item.textContent).toContain('资料在页面停留期间已经被替换。');
+		expect(item.textContent).not.toContain('Δ = b² − 4ac');
+
+		mocks.getSegment.mockRejectedValueOnce(new Error('404'));
+		fireEvent.click(verify);
+		await waitFor(() =>
+			expect(
+				screen.getByTestId('learning-book-chapter-citations-status-p0').textContent,
+			).toBe('不可用'),
+		);
+		expect(screen.getByTestId('learning-book-chapter-citations-current-error-p0')).toBeTruthy();
+		expect(screen.getByTestId('learning-book-citation-p0').textContent).not.toContain(
+			'Δ = b² − 4ac',
+		);
+		expect(mocks.getSegment).toHaveBeenCalledTimes(3);
 	});
 });

@@ -203,25 +203,58 @@ test('学习书完整闭环与刷新恢复', async ({ page }) => {
 		'用户编辑后的章节正文',
 	);
 
-	// 资料正文变化后：引用明确标注“与生成时不同”，可查看当前段落，
-	// 但不再显示生成时的 quote/sourceName。
+	// 页面不刷新时资料变化：每次点击都重新读取当前段落，并更新引用状态。
 	changeResourceText(
 		resourceId,
 		['完全不同的当前段落。', '', '第二段也已变化。'].join(String.fromCharCode(10)),
 	);
-	await page.reload();
-	await expect(page.getByTestId('learning-book-chapter-citations')).toContainText(
-		'与生成时不同',
-	);
-	const changedCitation = page.getByTestId('learning-book-citation-p0');
-	await expect(changedCitation).not.toContainText('确定性假 Runtime');
-	await page.getByTestId('learning-book-chapter-citations-verify-p0').click();
+	const verifyCitation = page.getByTestId('learning-book-chapter-citations-verify-p0');
+	await verifyCitation.click();
 	await expect(
-		page.getByTestId('learning-book-chapter-citations-current-p0'),
+		page.getByTestId('learning-book-chapter-citations-status-p0'),
 	).toContainText('与生成时不同');
 	await expect(
 		page.getByTestId('learning-book-chapter-citations-current-p0'),
 	).toContainText('完全不同的当前段落');
+	const changedCitation = page.getByTestId('learning-book-citation-p0');
+	await expect(changedCitation).not.toContainText('确定性假 Runtime');
+
+	// 同一页面内第二次核验也必须重新读取，不能沿用上一次结果。
+	changeResourceText(resourceId, '第二次变化的当前段落。');
+	await verifyCitation.click();
+	await expect(
+		page.getByTestId('learning-book-chapter-citations-current-p0'),
+	).toContainText('第二次变化的当前段落');
+	await expect(
+		page.getByTestId('learning-book-chapter-citations-status-p0'),
+	).toContainText('与生成时不同');
+
+	// 刷新后服务端仍报告 changed，旧 quote 不回来；再次核验仍可读取当前段落。
+	await page.reload();
+	await expect(
+		page.getByTestId('learning-book-chapter-citations-status-p0'),
+	).toContainText('与生成时不同');
+	await expect(page.getByTestId('learning-book-citation-p0')).not.toContainText(
+		'确定性假 Runtime',
+	);
+	await page.getByTestId('learning-book-chapter-citations-verify-p0').click();
+	await expect(
+		page.getByTestId('learning-book-chapter-citations-current-p0'),
+	).toContainText('第二次变化的当前段落');
+
+	// 页面停留期间资料被删除：下一次核验必须转为不可用，不再显示已核验或旧 quote。
+	const removed = await page.request.delete(`/api/resources/${resourceId}`);
+	expect(removed.status()).toBe(204);
+	await page.getByTestId('learning-book-chapter-citations-verify-p0').click();
+	await expect(
+		page.getByTestId('learning-book-chapter-citations-status-p0'),
+	).toContainText('不可用');
+	await expect(
+		page.getByTestId('learning-book-chapter-citations-current-error-p0'),
+	).toBeVisible();
+	await expect(page.getByTestId('learning-book-citation-p0')).not.toContainText(
+		'确定性假 Runtime',
+	);
 
 	// 390px 下不出现页面级横向溢出；引用操作仍可用。
 	await page.setViewportSize({ width: 390, height: 844 });

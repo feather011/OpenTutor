@@ -12,6 +12,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { getResourceSegment } from '@/api/domain/learning';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -50,10 +51,7 @@ import {
 	useSession,
 	useUpdateLearningBookChapter,
 } from '@/hooks/use-learning-book';
-import {
-	useLearningResourcesByProject,
-	useResourceSegment,
-} from '@/hooks/use-learning-data';
+import { useLearningResourcesByProject } from '@/hooks/use-learning-data';
 
 function requestId(): string {
 	if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
@@ -69,6 +67,30 @@ function errorText(error: unknown): string | null {
 	return error instanceof Error ? error.message : '操作失败，请稍后重试。';
 }
 
+type CitationVerification =
+	| { status: 'checking' }
+	| { status: 'available'; text: string; sourceName: string }
+	| { status: 'changed'; text: string; sourceName: string }
+	| { status: 'unavailable'; reason: string };
+
+async function textMatchesCitation(
+	text: string,
+	expectedHash: string,
+	fallbackQuote: string,
+): Promise<boolean> {
+	if (expectedHash && globalThis.crypto?.subtle) {
+		const digest = await globalThis.crypto.subtle.digest(
+			'SHA-256',
+			new TextEncoder().encode(text),
+		);
+		const hash = Array.from(new Uint8Array(digest))
+			.map((value) => value.toString(16).padStart(2, '0'))
+			.join('');
+		return hash === expectedHash;
+	}
+	return text === fallbackQuote;
+}
+
 function CitationItem({
 	citation,
 	projectId,
@@ -78,56 +100,104 @@ function CitationItem({
 	projectId: string;
 	testPrefix: string;
 }) {
-	const [revealed, setRevealed] = useState(false);
-	const segment = useResourceSegment(
-		citation.resourceId,
-		citation.paragraphId,
-		projectId,
-		{ enabled: revealed },
-	);
-	const segmentText = segment.data?.text;
+	const [verification, setVerification] = useState<CitationVerification | null>(null);
+	const requestRef = useRef(0);
 	const canInspect = citation.status === 'available' || citation.status === 'changed';
-	const differs =
-		citation.status === 'changed' ||
-		(revealed && segmentText !== undefined && segmentText !== citation.quote);
+	const statusKind = verification?.status ?? citation.status;
 	const openHref = `/read/${citation.resourceId}?projectId=${encodeURIComponent(projectId)}&paragraph=${encodeURIComponent(citation.paragraphId)}`;
+
+	async function verify() {
+		const sequence = requestRef.current + 1;
+		requestRef.current = sequence;
+		setVerification({ status: 'checking' });
+		try {
+			const segment = await getResourceSegment(
+				citation.resourceId,
+				citation.paragraphId,
+				projectId,
+			);
+			if (requestRef.current !== sequence) {
+				return;
+			}
+			const matches = await textMatchesCitation(
+				segment.text,
+				citation.textSha256,
+				citation.quote,
+			);
+			if (requestRef.current !== sequence) {
+				return;
+			}
+			setVerification({
+				status: matches ? 'available' : 'changed',
+				text: segment.text,
+				sourceName: segment.sourceName,
+			});
+		} catch {
+			if (requestRef.current !== sequence) {
+				return;
+			}
+			setVerification({
+				status: 'unavailable',
+				reason: '资料已移出、删除，或当前段落无法读取；不能继续视为已核验。',
+			});
+		}
+	}
+
+	const statusLabel =
+		statusKind === 'checking'
+			? '核验中'
+			: statusKind === 'available'
+				? '已核验'
+				: statusKind === 'changed'
+					? '与生成时不同'
+					: '不可用';
+	const sourceName =
+		verification && verification.status !== 'checking' && verification.status !== 'unavailable'
+			? verification.sourceName || '当前来源'
+			: verification?.status === 'unavailable'
+				? '来源不可用'
+				: citation.sourceName || '来源不可用';
+	const showOldQuote = verification === null && Boolean(citation.quote);
+	const currentText =
+		verification && (verification.status === 'available' || verification.status === 'changed')
+			? verification.text
+			: null;
+
 	return (
 		<li
 			className="rounded-md border p-3 text-sm"
 			data-testid={`learning-book-citation-${citation.paragraphId}`}
 		>
 			<div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-				<span>{citation.sourceName || '来源不可用'}</span>
+				<span>{sourceName}</span>
 				{citation.page !== null && <span>第 {citation.page} 页</span>}
 				<span
 					className={
-						citation.status === 'available' ? 'text-emerald-600' : 'text-amber-600'
+						statusKind === 'available' ? 'text-emerald-600' : 'text-amber-600'
 					}
+					data-testid={`${testPrefix}-status-${citation.paragraphId}`}
 				>
-					{citation.status === 'available'
-						? '已核验'
-						: citation.status === 'changed'
-							? '与生成时不同'
-							: '不可用'}
+					{statusLabel}
 				</span>
 			</div>
-			{citation.quote ? (
+			{showOldQuote ? (
 				<blockquote className="mt-2 border-l-2 pl-3">{citation.quote}</blockquote>
-			) : (
+			) : verification === null ? (
 				<p className="mt-2 text-muted-foreground">
 					{citation.reason ??
 						'原文暂不可核验；章节正文仍保留，但不应当作已核验引文。'}
 				</p>
-			)}
+			) : null}
 			{canInspect && (
 				<div className="mt-2 flex flex-wrap items-center gap-2">
 					<Button
 						size="sm"
 						variant="outline"
-						onClick={() => setRevealed(true)}
+						onClick={verify}
+						disabled={verification?.status === 'checking'}
 						data-testid={`${testPrefix}-verify-${citation.paragraphId}`}
 					>
-						{citation.status === 'changed' ? '查看当前段落' : '重新核验'}
+						{statusKind === 'changed' ? '查看当前段落' : '重新核验'}
 					</Button>
 					<Link
 						className="text-xs underline underline-offset-2"
@@ -138,23 +208,28 @@ function CitationItem({
 					</Link>
 				</div>
 			)}
-			{revealed && segment.isLoading && (
+			{verification?.status === 'checking' && (
 				<p className="mt-2 text-xs text-muted-foreground">正在读取当前段落…</p>
 			)}
-			{revealed && segment.error && (
-				<p className="mt-2 text-xs text-destructive" data-testid={`${testPrefix}-current-error-${citation.paragraphId}`}>
-					当前段落不可读取；不能把它当作生成时原文。
+			{verification?.status === 'unavailable' && (
+				<p
+					className="mt-2 text-xs text-destructive"
+					data-testid={`${testPrefix}-current-error-${citation.paragraphId}`}
+				>
+					{verification.reason}
 				</p>
 			)}
-			{revealed && segmentText !== undefined && (
+			{currentText !== null && (
 				<div
 					className="mt-2 rounded-md bg-muted/40 p-2"
 					data-testid={`${testPrefix}-current-${citation.paragraphId}`}
 				>
 					<p className="text-xs font-medium">
-						{differs ? '当前段落（与生成时不同）' : '当前段落（与生成时一致）'}
+						{verification?.status === 'changed'
+							? '当前段落（与生成时不同）'
+							: '当前段落（与生成时一致）'}
 					</p>
-					<blockquote className="mt-1 border-l-2 pl-3">{segmentText}</blockquote>
+					<blockquote className="mt-1 border-l-2 pl-3">{currentText}</blockquote>
 				</div>
 			)}
 		</li>
