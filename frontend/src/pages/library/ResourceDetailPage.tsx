@@ -51,6 +51,7 @@ import {
 	useLearningProjects,
 	useLearningResource,
 } from '@/hooks/use-learning-data';
+import { externalUrl } from '@/lib/external-url';
 import { formatDate } from '@/lib/format';
 import {
 	evidenceBasisVariants,
@@ -362,10 +363,10 @@ export function ResourceDetailPage() {
 											<ItemDescription className="text-sm text-foreground">
 												{resource.sourceName}
 											</ItemDescription>
-											{resource.sourceUrl && (
+											{externalUrl(resource.sourceUrl) && (
 												<ItemDescription>
 													<a
-														href={resource.sourceUrl}
+																href={externalUrl(resource.sourceUrl) ?? undefined}
 														target="_blank"
 														rel="noopener noreferrer"
 														className="inline-flex items-center gap-1 text-xs hover:underline"

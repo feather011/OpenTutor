@@ -67,6 +67,15 @@ describe('ResourceFormDialog', () => {
 		);
 	});
 
+	it('没有协议的来源域名保存为外部 HTTPS 链接', async () => {
+		mocks.create.mockResolvedValue({});
+		renderDialog();
+		fireEvent.change(screen.getByPlaceholderText(TITLE_PLACEHOLDER), { target: { value: '资料' } });
+		fireEvent.change(screen.getByPlaceholderText('https://…（可选）'), { target: { value: 'example.com/path' } });
+		fireEvent.click(screen.getByRole('button', { name: '创建资源' }));
+		await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ sourceUrl: 'https://example.com/path' })));
+	});
+
 	it('编辑模式预填已有字段并调用更新', async () => {
 		mocks.update.mockResolvedValue({});
 		const resource: Resource = {

@@ -32,6 +32,7 @@ import {
 	useLearningProjects,
 	useUpdateResource,
 } from '@/hooks/use-learning-data';
+import { externalUrl } from '@/lib/external-url';
 import { resourceTypeLabels } from '@/lib/labels';
 
 const TYPE_OPTIONS: ResourceType[] = ['document', 'paper', 'video', 'web', 'note'];
@@ -149,6 +150,11 @@ export function ResourceFormDialog({
 			setError('资源名称不能为空');
 			return;
 		}
+		const sourceUrl = form.sourceUrl.trim() ? externalUrl(form.sourceUrl) : undefined;
+		if (sourceUrl === null) {
+			setError('请输入有效的外部网址，例如 https://example.com');
+			return;
+		}
 		setPending(true);
 		setError(null);
 		const page = form.sourcePage.trim() ? Number(form.sourcePage) : undefined;
@@ -157,7 +163,7 @@ export function ResourceFormDialog({
 			type: form.type,
 			category: form.category,
 			sourceName: form.sourceName,
-			sourceUrl: form.sourceUrl.trim() || undefined,
+			sourceUrl,
 			sourceChapter: form.sourceChapter.trim() || undefined,
 			sourcePage: page,
 			sourceExcerpt: form.sourceExcerpt.trim() || undefined,

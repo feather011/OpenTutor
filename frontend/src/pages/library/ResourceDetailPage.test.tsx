@@ -167,6 +167,11 @@ describe('资源详情的读原文入口', () => {
 
 
 describe('资源详情的网页快照', () => {
+	it('旧数据中的无协议外链不会变成项目内相对路径', () => {
+		mocks.resource = { ...mocks.resource, data: { ...BASE_RESOURCE, sourceUrl: 'example.org/article' } };
+		renderPage();
+		expect(screen.getByTestId('resource-source-url').getAttribute('href')).toBe('https://example.org/article');
+	});
 	it('显示快照身份、获取时间与安全外链，并可进入阅读', () => {
 		mocks.resource = {
 			...mocks.resource,
