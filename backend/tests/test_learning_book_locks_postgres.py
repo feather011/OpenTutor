@@ -19,7 +19,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import func, select, text
 
-from app.core.errors import ResourceNotFound
+from app.core.errors import Conflict, ResourceNotFound
 from app.db.session import create_database
 from app.domain import projects as projects_module
 from app.domain.learning_book_chapters import ChapterPreviewService
@@ -331,6 +331,64 @@ async def test_project_delete_wins_and_book_delete_returns_not_found(
         await database.dispose()
 
 
+async def _pending_preview(database, project_id: str) -> tuple[str, str, str]:
+    book_id = await _book(database, project_id)
+    now = datetime.now(UTC)
+    async with database.session_factory() as session:
+        chapter = await session.scalar(
+            select(LearningBookChapterRow).where(LearningBookChapterRow.book_id == book_id)
+        )
+        assert chapter is not None
+        chapter_id = chapter.id
+        run_id = str(uuid4())
+        preview_id = str(uuid4())
+        session.add(
+            LearningBookGenerationRunRow(
+                id=run_id,
+                user_id="user-a",
+                book_id=book_id,
+                chapter_id=chapter_id,
+                kind="chapter",
+                status="succeeded",
+                claim_token="token",
+                lease_expires_at=now,
+                request_fingerprint="fp",
+                client_request_id=f"preview-race-{uuid4().hex}",
+                base_outline_version=2,
+                base_chapter_version=2,
+                sources_snapshot={},
+                result={},
+                error_code=None,
+                active_outline_book_id=None,
+                active_chapter_id=None,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        await session.flush()
+        session.add(
+            LearningBookChapterPreviewRow(
+                id=preview_id,
+                user_id="user-a",
+                book_id=book_id,
+                chapter_id=chapter_id,
+                run_id=run_id,
+                base_chapter_version=2,
+                content="并发预览正文",
+                citations=[],
+                sources_digest="digest",
+                status="pending",
+                confirmed_chapter_version=None,
+                result_digest=None,
+                active_chapter_id=chapter_id,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        await session.commit()
+    return book_id, chapter_id, preview_id
+
+
 class _Runtime:
     def validate_credential(self, credential: dict[str, object]) -> None:
         del credential
@@ -452,5 +510,89 @@ async def test_concurrent_preview_confirmation_updates_once(
         assert preview_after.status == "confirmed"
         assert preview_after.confirmed_chapter_version == 3
         assert preview_after.active_chapter_id is None
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_concurrent_preview_discard_is_idempotent(
+    postgres_database_url: str,
+) -> None:
+    database = create_database(postgres_database_url)
+    project_id = await _project(database)
+    book_id, chapter_id, preview_id = await _pending_preview(database, project_id)
+    service = ChapterPreviewService(database.session_factory, _Runtime(), _Credentials())
+    try:
+        results = await asyncio.wait_for(
+            asyncio.gather(
+                service.discard_preview("user-a", book_id, project_id, chapter_id, preview_id),
+                service.discard_preview("user-a", book_id, project_id, chapter_id, preview_id),
+            ),
+            15,
+        )
+        assert [result.status for result in results] == ["discarded", "discarded"]
+        async with database.session_factory() as session:
+            chapter = await session.scalar(
+                select(LearningBookChapterRow).where(LearningBookChapterRow.id == chapter_id)
+            )
+            preview = await session.scalar(
+                select(LearningBookChapterPreviewRow).where(
+                    LearningBookChapterPreviewRow.id == preview_id
+                )
+            )
+        assert chapter is not None and chapter.version == 2
+        assert preview is not None
+        assert preview.status == "discarded"
+        assert preview.active_chapter_id is None
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_confirm_and_discard_race_applies_at_most_once(
+    postgres_database_url: str,
+) -> None:
+    database = create_database(postgres_database_url)
+    project_id = await _project(database)
+    book_id, chapter_id, preview_id = await _pending_preview(database, project_id)
+    service = ChapterPreviewService(database.session_factory, _Runtime(), _Credentials())
+    try:
+        results = await asyncio.wait_for(
+            asyncio.gather(
+                service.confirm_preview(
+                    "user-a",
+                    book_id,
+                    project_id,
+                    chapter_id,
+                    preview_id,
+                    expected_chapter_version=2,
+                ),
+                service.discard_preview("user-a", book_id, project_id, chapter_id, preview_id),
+                return_exceptions=True,
+            ),
+            15,
+        )
+        successes = [result for result in results if not isinstance(result, BaseException)]
+        failures = [result for result in results if isinstance(result, Conflict)]
+        assert len(successes) == 1
+        assert len(failures) == 1
+        async with database.session_factory() as session:
+            chapter = await session.scalar(
+                select(LearningBookChapterRow).where(LearningBookChapterRow.id == chapter_id)
+            )
+            preview = await session.scalar(
+                select(LearningBookChapterPreviewRow).where(
+                    LearningBookChapterPreviewRow.id == preview_id
+                )
+            )
+        assert chapter is not None
+        assert preview is not None
+        if preview.status == "confirmed":
+            assert chapter.version == 3
+            assert chapter.content == "并发预览正文"
+        else:
+            assert preview.status == "discarded"
+            assert chapter.version == 2
+            assert chapter.content == "正文"
     finally:
         await database.dispose()

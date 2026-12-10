@@ -146,7 +146,7 @@ def create_app(
                         database.session_factory, runtime, credentials
                     )
                     app.state.learning_book_practice = LearningBookPracticeService(
-                        database.session_factory, runtime, credentials, service
+                        database.session_factory, runtime, credentials
                     )
                     await service.recover_stale_runs()
 

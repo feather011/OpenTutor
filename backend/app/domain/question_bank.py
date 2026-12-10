@@ -27,7 +27,7 @@ from app.domain.question_import import (
     ImportResult,
     parse_import_csv,
 )
-from app.domain.source_access import linked_resource_ids, sanitize_source
+from app.domain.source_access import linked_resource_ids, sanitize_source_verified
 from app.models.assessment import (
     AssessmentAnswerRow,
     AssessmentQuestionRow,
@@ -951,7 +951,13 @@ class QuestionBankService:
             correct_index=row.correct_index if revealed else None,
             explanation=row.explanation if revealed else None,
             source=(
-                sanitize_source(row.source if isinstance(row.source, dict) else None, linked)
+                await sanitize_source_verified(
+                    self._session,
+                    row.user_id,
+                    row.project_id,
+                    row.source if isinstance(row.source, dict) else None,
+                    linked,
+                )
                 if revealed
                 else None
             ),

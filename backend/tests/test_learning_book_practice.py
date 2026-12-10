@@ -13,6 +13,7 @@ from sqlalchemy import func, select, update
 from app.core.config import Settings
 from app.core.errors import Conflict, ResourceNotFound
 from app.db.session import create_database
+from app.domain.assessments import AssessmentAnswerDraft, AssessmentService
 from app.domain.learning_book_practice import LearningBookPracticeService
 from app.domain.learning_book_sources import (
     build_source_snapshot,
@@ -21,10 +22,12 @@ from app.domain.learning_book_sources import (
 from app.domain.mentor import MentorRunRegistry, MentorService
 from app.domain.mentor_credentials import CredentialPayload
 from app.domain.projects import ProjectDraft, ProjectService
+from app.domain.question_bank import QuestionBankService
 from app.domain.resources import ResourcePatch, ResourceService
-from app.models.assessment import AssessmentRow
+from app.models.assessment import AssessmentQuestionRow, AssessmentRow
 from app.models.learning_book import LearningBookChapterRow, LearningBookRow
 from app.models.mentor import MentorExerciseDraftRow
+from app.models.resource import ResourceFileRow
 
 TEXT = "第 1 段：判别式 Δ = b² − 4ac。\n\n第 2 段：Δ < 0 时没有实数根。"
 
@@ -151,9 +154,7 @@ async def _setup(database, runtime: PracticeRuntime):
         FakeCredentials(),  # type: ignore[arg-type]
         MentorRunRegistry(),
     )
-    service = LearningBookPracticeService(
-        database.session_factory, runtime, FakeCredentials(), mentor
-    )
+    service = LearningBookPracticeService(database.session_factory, runtime, FakeCredentials())
     return service, mentor, project_id, resource_id, book_id, chapter_id
 
 
@@ -327,5 +328,188 @@ async def test_practice_rejects_missing_or_changed_citations(
             )
         assert empty.value.code == "learning_book_practice_sources_required"
         assert runtime.calls == 0
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_repeat_confirm_rejects_deleted_assessment(
+    migrated_database_url: str,
+) -> None:
+    database = create_database(migrated_database_url)
+    runtime = PracticeRuntime("placeholder")
+    service, _mentor, project_id, _resource_id, book_id, chapter_id = await _setup(
+        database, runtime
+    )
+    try:
+        draft = await service.generate(
+            "user-a", book_id, project_id, chapter_id, client_request_id="practice-1"
+        )
+        confirmed = await service.confirm("user-a", draft.id)
+        assert confirmed.assessment_id
+        async with database.session_factory() as session:
+            row = await session.scalar(
+                select(AssessmentRow).where(AssessmentRow.id == confirmed.assessment_id)
+            )
+            assert row is not None
+            await session.delete(row)
+            await session.commit()
+        with pytest.raises(Conflict) as raised:
+            await service.confirm("user-a", draft.id)
+        assert raised.value.code == "learning_book_practice_assessment_missing"
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_replay_and_read_filter_citations_after_source_changes(
+    migrated_database_url: str,
+) -> None:
+    database = create_database(migrated_database_url)
+    runtime = PracticeRuntime("placeholder")
+    service, _mentor, project_id, resource_id, book_id, chapter_id = await _setup(database, runtime)
+    try:
+        draft = await service.generate(
+            "user-a", book_id, project_id, chapter_id, client_request_id="practice-1"
+        )
+        assert draft.questions[0]["citations"][0]["quote"]
+        async with database.session_factory() as session:
+            await ResourceService(session).update(
+                "user-a", resource_id, ResourcePatch(project_ids=())
+            )
+        replay = await service.generate(
+            "user-a", book_id, project_id, chapter_id, client_request_id="practice-1"
+        )
+        citation = replay.questions[0]["citations"][0]
+        assert runtime.calls == 1
+        assert citation["available"] is False
+        assert citation["status"] == "unavailable"
+        assert citation["quote"] == ""
+        assert citation["sourceName"] == ""
+        fetched = await service.get("user-a", draft.id)
+        assert fetched.questions[0]["citations"][0]["quote"] == ""
+
+        async with database.session_factory() as session:
+            await ResourceService(session).update(
+                "user-a", resource_id, ResourcePatch(project_ids=(project_id,))
+            )
+            from app.models.resource import ResourceFileRow
+
+            row = await session.scalar(
+                select(ResourceFileRow).where(ResourceFileRow.resource_id == resource_id)
+            )
+            assert row is not None
+            row.content = "完全不同的正文".encode()
+            await session.commit()
+        changed = await service.generate(
+            "user-a", book_id, project_id, chapter_id, client_request_id="practice-1"
+        )
+        changed_citation = changed.questions[0]["citations"][0]
+        assert changed_citation["available"] is False
+        assert changed_citation["status"] == "changed"
+        assert changed_citation["quote"] == ""
+        assert runtime.calls == 1
+
+        async with database.session_factory() as session:
+            await ResourceService(session).delete("user-a", resource_id)
+        deleted = await service.generate(
+            "user-a", book_id, project_id, chapter_id, client_request_id="practice-1"
+        )
+        deleted_citation = deleted.questions[0]["citations"][0]
+        assert deleted_citation["available"] is False
+        assert deleted_citation["status"] == "unavailable"
+        assert deleted_citation["quote"] == ""
+        assert deleted_citation["sourceName"] == ""
+        assert runtime.calls == 1
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_assessment_result_and_bank_hide_old_hashed_quotes(
+    migrated_database_url: str,
+) -> None:
+    database = create_database(migrated_database_url)
+    runtime = PracticeRuntime("placeholder")
+    service, _mentor, project_id, resource_id, book_id, chapter_id = await _setup(database, runtime)
+    try:
+        draft = await service.generate(
+            "user-a", book_id, project_id, chapter_id, client_request_id="practice-1"
+        )
+        confirmed = await service.confirm("user-a", draft.id)
+        assert confirmed.assessment_id
+        async with database.session_factory() as session:
+            questions = list(
+                (
+                    await session.scalars(
+                        select(AssessmentQuestionRow)
+                        .where(AssessmentQuestionRow.assessment_id == confirmed.assessment_id)
+                        .order_by(AssessmentQuestionRow.position)
+                    )
+                ).all()
+            )
+            answers = [
+                AssessmentAnswerDraft(question_id=question.id, selected_index=1)
+                for question in questions
+            ]
+            result = await AssessmentService(session).submit(
+                "user-a", str(confirmed.assessment_id), answers
+            )
+            submitted_source = result.questions[0].source
+            assert submitted_source is not None
+            source_citation = submitted_source["citations"][0]
+            assert source_citation["textSha256"]
+            assert source_citation["quote"]
+            item, _created = await QuestionBankService(session).collect(
+                "user-a", str(confirmed.assessment_id), questions[0].id
+            )
+            await QuestionBankService(session).add_attempt("user-a", item.id, 1)
+            item_view = await QuestionBankService(session).get_item("user-a", item.id)
+            assert item_view.source is not None
+            assert item_view.source["citations"][0]["textSha256"]
+
+        async with database.session_factory() as session:
+            await ResourceService(session).update(
+                "user-a", resource_id, ResourcePatch(project_ids=())
+            )
+        async with database.session_factory() as session:
+            result = await AssessmentService(session).result("user-a", str(confirmed.assessment_id))
+            source = result.questions[0].source
+            assert source is not None
+            citation = source["citations"][0]
+            assert citation["available"] is False
+            assert citation["status"] == "unavailable"
+            assert citation["quote"] == ""
+            assert citation["sourceName"] == ""
+            item_view = await QuestionBankService(session).get_item("user-a", item.id)
+            assert item_view.source is not None
+            item_citation = item_view.source["citations"][0]
+            assert item_citation["available"] is False
+            assert item_citation["quote"] == ""
+            assert item_citation["sourceName"] == ""
+
+        async with database.session_factory() as session:
+            await ResourceService(session).update(
+                "user-a", resource_id, ResourcePatch(project_ids=(project_id,))
+            )
+            file_row = await session.scalar(
+                select(ResourceFileRow).where(ResourceFileRow.resource_id == resource_id)
+            )
+            assert file_row is not None
+            file_row.content = "完全不同的正文".encode()
+            await session.commit()
+        async with database.session_factory() as session:
+            result = await AssessmentService(session).result("user-a", str(confirmed.assessment_id))
+            changed_source = result.questions[0].source
+            assert changed_source is not None
+            changed_citation = changed_source["citations"][0]
+            assert changed_citation["status"] == "changed"
+            assert changed_citation["quote"] == ""
+            assert changed_citation["sourceName"] == ""
+            item_view = await QuestionBankService(session).get_item("user-a", item.id)
+            assert item_view.source is not None
+            changed_item = item_view.source["citations"][0]
+            assert changed_item["status"] == "changed"
+            assert changed_item["quote"] == ""
     finally:
         await database.dispose()

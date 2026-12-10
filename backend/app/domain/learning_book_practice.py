@@ -16,9 +16,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errors import Conflict, ResourceNotFound
-from app.core.time import utc_now
+from app.core.time import next_updated_at, utc_now
+from app.domain.assessments import AssessmentDraft, AssessmentService, QuestionDraft
 from app.domain.learning_book_sources import filter_book_citations
-from app.domain.mentor import MentorService
 from app.domain.mentor_exercises import (
     EXERCISE_SYSTEM_PROMPT,
     AllowedSource,
@@ -26,6 +26,7 @@ from app.domain.mentor_exercises import (
     exercise_title,
     validate_exercise_output,
 )
+from app.models.assessment import AssessmentRow
 from app.models.learning_book import LearningBookChapterRow, LearningBookRow
 from app.models.learning_project import LearningProjectRow
 from app.models.mentor import MentorExerciseDraftRow
@@ -53,12 +54,10 @@ class LearningBookPracticeService:
         session_factory: async_sessionmaker[AsyncSession],
         runtime: Any,
         credentials: Any,
-        mentor_service: MentorService,
     ) -> None:
         self._session_factory = session_factory
         self._runtime = runtime
         self._credentials = credentials
-        self._mentor = mentor_service
 
     async def generate(
         self,
@@ -83,7 +82,8 @@ class LearningBookPracticeService:
                         "请求编号已用于其他练习请求。",
                         code="learning_book_practice_request_conflict",
                     )
-                return self._dto(existing, book_id, project_id)
+                filtered = await self._filter_questions(session, user_id, project_id, existing)
+                return self._dto(existing, book_id, project_id, filtered)
             if not chapter.citations:
                 raise Conflict(
                     "本章还没有可核验的原文引用，不能生成练习。",
@@ -185,7 +185,8 @@ class LearningBookPracticeService:
             )
             session.add(draft)
             await session.commit()
-            return self._dto(draft, book_id, project_id)
+            filtered = await self._filter_questions(session, user_id, project_id, draft)
+            return self._dto(draft, book_id, project_id, filtered)
 
     async def get(self, user_id: str, draft_id: str) -> BookPracticeDraft:
         async with self._session_factory() as session:
@@ -218,50 +219,71 @@ class LearningBookPracticeService:
             return self._dto(draft, book.id, draft.project_id, filtered)
 
     async def confirm(self, user_id: str, draft_id: str) -> BookPracticeDraft:
+        """Confirm atomically under project → book → chapter → draft locks."""
         async with self._session_factory() as session:
-            draft = await session.scalar(
+            seed = await session.scalar(
                 select(MentorExerciseDraftRow).where(
                     MentorExerciseDraftRow.id == draft_id,
                     MentorExerciseDraftRow.user_id == user_id,
                     MentorExerciseDraftRow.origin == "book",
                 )
             )
-            if draft is None or not draft.book_chapter_id:
+            if seed is None or not seed.book_chapter_id:
                 raise ResourceNotFound("练习草稿不存在")
-            book_id = await self._book_id_for_chapter(session, user_id, draft)
-            project_id = draft.project_id
-
-        async def validate(session: AsyncSession, row: MentorExerciseDraftRow) -> None:
-            if not row.book_chapter_id:
-                raise ResourceNotFound("练习草稿不存在")
-            chapter = await session.scalar(
+            chapter_seed = await session.scalar(
                 select(LearningBookChapterRow).where(
-                    LearningBookChapterRow.id == row.book_chapter_id
+                    LearningBookChapterRow.id == seed.book_chapter_id
                 )
             )
-            if chapter is None:
+            if chapter_seed is None:
                 raise ResourceNotFound("练习草稿不存在")
-            book = await session.scalar(
-                select(LearningBookRow).where(
-                    LearningBookRow.id == chapter.book_id,
-                    LearningBookRow.user_id == user_id,
-                    LearningBookRow.project_id == row.project_id,
+            book_id = chapter_seed.book_id
+            project_id = seed.project_id
+
+            await self._lock_project(session, user_id, project_id)
+            await self._lock_book(session, user_id, book_id, project_id)
+            chapter = await self._lock_chapter(session, book_id, str(seed.book_chapter_id))
+            draft = await session.scalar(
+                select(MentorExerciseDraftRow)
+                .where(
+                    MentorExerciseDraftRow.id == draft_id,
+                    MentorExerciseDraftRow.user_id == user_id,
+                    MentorExerciseDraftRow.origin == "book",
+                    MentorExerciseDraftRow.book_chapter_id == chapter.id,
                 )
+                .with_for_update()
             )
-            if book is None:
+            if draft is None:
                 raise ResourceNotFound("练习草稿不存在")
-            payload = row.payload if isinstance(row.payload, dict) else {}
+            if draft.status == "confirmed":
+                if draft.assessment_id:
+                    exists = await session.scalar(
+                        select(AssessmentRow.id).where(
+                            AssessmentRow.id == draft.assessment_id,
+                            AssessmentRow.user_id == user_id,
+                        )
+                    )
+                    if exists is None:
+                        raise Conflict(
+                            "该练习关联的评估已被删除。",
+                            code="learning_book_practice_assessment_missing",
+                        )
+                return self._dto(draft, book_id, project_id)
+            if draft.status != "pending":
+                raise Conflict("练习草稿当前状态不能确认")
+
+            payload = draft.payload if isinstance(draft.payload, dict) else {}
             citations = [
                 {
                     "resourceId": citation.get("resourceId"),
                     "paragraphId": citation.get("paragraphId"),
                     "textSha256": citation.get("textSha256"),
                 }
-                for question in self._questions(row)
+                for question in self._questions(draft)
                 for citation in question.get("citations", [])
                 if isinstance(citation, dict)
             ]
-            views = await filter_book_citations(session, user_id, row.project_id, citations)
+            views = await filter_book_citations(session, user_id, project_id, citations)
             if any(not view["available"] for view in views):
                 raise Conflict(
                     "章节引用已失效或发生变化，不能确认练习。",
@@ -273,20 +295,87 @@ class LearningBookPracticeService:
                     code="learning_book_practice_chapter_changed",
                 )
 
-        await self._mentor.confirm_exercise_draft(
-            user_id, draft_id, origin="book", source_validator=validate
-        )
-        async with self._session_factory() as session:
-            fresh = await session.scalar(
-                select(MentorExerciseDraftRow).where(
-                    MentorExerciseDraftRow.id == draft_id,
-                    MentorExerciseDraftRow.user_id == user_id,
-                    MentorExerciseDraftRow.origin == "book",
+            questions = self._questions(draft)
+            question_drafts = tuple(
+                QuestionDraft(
+                    kind="single-choice",
+                    prompt=str(question.get("prompt", "")),
+                    options=tuple(str(option) for option in question.get("options", [])),
+                    correct_index=int(question.get("correctIndex", 0)),
+                    points=1,
+                    explanation=str(question.get("explanation", "")) or None,
                 )
+                for question in questions
             )
-            if fresh is None:
-                raise ResourceNotFound("练习草稿不存在")
-            return self._dto(fresh, book_id, project_id)
+            sources = tuple(
+                {"citations": list(question.get("citations", []))} for question in questions
+            )
+            assessment = await AssessmentService(session).create_without_commit(
+                user_id,
+                AssessmentDraft(
+                    project_id=project_id,
+                    title=str(payload.get("title") or "章节练习"),
+                    description="由学习书章节当前已核验引用生成的练习。",
+                    kind="quiz",
+                    questions=question_drafts,
+                ),
+                sources=sources,
+            )
+            draft.status = "confirmed"
+            draft.assessment_id = assessment.id
+            draft.confirmation_started_at = None
+            draft.confirmation_token = None
+            draft.updated_at = next_updated_at(draft.updated_at)
+            await session.commit()
+            return self._dto(draft, book_id, project_id)
+
+    @staticmethod
+    async def _lock_project(session: AsyncSession, user_id: str, project_id: str) -> None:
+        project = await session.scalar(
+            select(LearningProjectRow.id)
+            .where(
+                LearningProjectRow.id == project_id,
+                LearningProjectRow.user_id == user_id,
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if project is None:
+            raise ResourceNotFound("练习草稿不存在")
+
+    @staticmethod
+    async def _lock_book(
+        session: AsyncSession, user_id: str, book_id: str, project_id: str
+    ) -> None:
+        book = await session.scalar(
+            select(LearningBookRow)
+            .where(
+                LearningBookRow.id == book_id,
+                LearningBookRow.user_id == user_id,
+                LearningBookRow.project_id == project_id,
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if book is None:
+            raise ResourceNotFound("练习草稿不存在")
+
+    @staticmethod
+    async def _lock_chapter(
+        session: AsyncSession, book_id: str, chapter_id: str
+    ) -> LearningBookChapterRow:
+        chapter = await session.scalar(
+            select(LearningBookChapterRow)
+            .where(
+                LearningBookChapterRow.id == chapter_id,
+                LearningBookChapterRow.book_id == book_id,
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if chapter is None:
+            raise ResourceNotFound("练习草稿不存在")
+        return chapter
 
     async def _context(
         self,
@@ -303,6 +392,7 @@ class LearningBookPracticeService:
                 LearningProjectRow.user_id == user_id,
             )
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         if project is None:
             raise ResourceNotFound("学习项目不存在")
@@ -314,6 +404,7 @@ class LearningBookPracticeService:
                 LearningBookRow.project_id == project_id,
             )
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         if book is None:
             raise ResourceNotFound("学习书不存在")
@@ -324,6 +415,7 @@ class LearningBookPracticeService:
                 LearningBookChapterRow.book_id == book_id,
             )
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         if chapter is None:
             raise ResourceNotFound("章节不存在")

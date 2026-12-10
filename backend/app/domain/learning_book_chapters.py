@@ -857,6 +857,7 @@ class ChapterPreviewService:
                 LearningProjectRow.user_id == user_id,
             )
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         if found is None:
             raise ResourceNotFound("学习项目不存在")
@@ -902,6 +903,7 @@ class ChapterPreviewService:
                 LearningBookRow.project_id == project_id,
             )
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         if row is None:
             raise ResourceNotFound("学习书不存在")
@@ -918,6 +920,7 @@ class ChapterPreviewService:
                 LearningBookChapterRow.book_id == book_id,
             )
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         if row is None:
             raise ResourceNotFound("章节不存在")
@@ -935,6 +938,7 @@ class ChapterPreviewService:
                 LearningBookChapterPreviewRow.chapter_id == chapter_id,
             )
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         if row is None:
             raise ResourceNotFound("预览不存在")

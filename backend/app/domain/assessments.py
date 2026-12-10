@@ -27,7 +27,7 @@ from app.core.time import next_updated_at, utc_now
 from app.domain.activities import record_activity
 from app.domain.grading import grade_single_choice
 from app.domain.question_bank import detach_question_bank_from_assessment
-from app.domain.source_access import linked_resource_ids, sanitize_source
+from app.domain.source_access import linked_resource_ids, sanitize_source_verified
 from app.models.assessment import (
     ASSESSMENT_KINDS,
     QUESTION_KINDS,
@@ -688,7 +688,9 @@ class AssessmentService:
                     points=question.points,
                     points_awarded=answer.points_awarded,
                     explanation=question.explanation,
-                    source=sanitize_source(question.source, linked),
+                    source=await sanitize_source_verified(
+                        self._session, row.user_id, row.project_id, question.source, linked
+                    ),
                 )
             )
         return AssessmentResult(assessment=assessment, questions=tuple(results))
