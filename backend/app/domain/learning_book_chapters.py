@@ -446,6 +446,26 @@ class ChapterPreviewService:
                     "该章节已有待确认预览，请先确认或放弃。",
                     code="learning_book_preview_pending",
                 )
+            current = await filter_book_citations(
+                session,
+                user_id,
+                project_id,
+                [
+                    {
+                        "resourceId": entry.resource_id,
+                        "paragraphId": entry.paragraph_id,
+                        "textSha256": entry.text_sha256,
+                    }
+                    for entry in snapshot.entries
+                ],
+            )
+            if any(not view["available"] for view in current):
+                await self._mark_run(session, run, "superseded", error_code="sources_changed")
+                await session.commit()
+                raise Conflict(
+                    "生成期间资料已失效或发生变化，未保存预览。",
+                    code="learning_book_sources_unavailable",
+                )
             now = utc_now()
             preview = LearningBookChapterPreviewRow(
                 id=str(uuid4()),

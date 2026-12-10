@@ -53,6 +53,24 @@ class FailingRuntime(ScriptedRuntime):
         raise ApiError("模型调用超时", code="provider_timeout", status_code=504)
 
 
+class UnlinkingRuntime(ScriptedRuntime):
+    """Unlinks the selected resource while the model call is in flight."""
+
+    def __init__(self, output: str, database, resource_id: str, project_id: str) -> None:
+        super().__init__(output)
+        self.database = database
+        self.resource_id = resource_id
+        self.project_id = project_id
+
+    async def complete(self, *args: object, **kwargs: object) -> str:
+        output = await super().complete(*args, **kwargs)
+        async with self.database.session_factory() as session:
+            await ResourceService(session).update(
+                "user-a", self.resource_id, ResourcePatch(project_ids=())
+            )
+        return output
+
+
 class StalingRuntime(ScriptedRuntime):
     """Marks the active run stale while the model call is in flight."""
 
@@ -980,6 +998,51 @@ async def test_confirm_rechecks_current_source_availability(
         assert chapter.version == 1
         preview = await _preview(database, generated.preview.id)
         assert preview.status == "pending"
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_source_removal_during_generation_rejects_preview(
+    migrated_database_url: str,
+) -> None:
+    database = create_database(migrated_database_url)
+    project_id = await _project(database)
+    resource_id = await _resource(database, project_id)
+    book_id, chapter_ids = await _book_with_chapters(database, project_id, resource_id, ["判别式"])
+    chapter_id = chapter_ids[0]
+    runtime = UnlinkingRuntime(_chapter_output(resource_id), database, resource_id, project_id)
+    try:
+        with pytest.raises(Conflict) as raised:
+            await _service(database, runtime).generate_chapter(
+                "user-a",
+                book_id,
+                project_id,
+                chapter_id,
+                client_request_id="req-1",
+                expected_chapter_version=1,
+            )
+        assert raised.value.code == "learning_book_sources_unavailable"
+        async with database.session_factory() as session:
+            previews = list(
+                (
+                    await session.scalars(
+                        select(LearningBookChapterPreviewRow).where(
+                            LearningBookChapterPreviewRow.chapter_id == chapter_id
+                        )
+                    )
+                ).all()
+            )
+            run = await session.scalar(
+                select(LearningBookGenerationRunRow).where(
+                    LearningBookGenerationRunRow.client_request_id == "req-1"
+                )
+            )
+        assert previews == []
+        assert run is not None
+        assert run.status == "superseded"
+        assert run.error_code == "sources_changed"
+        assert (await _chapter(database, chapter_id)).content == ""
     finally:
         await database.dispose()
 
