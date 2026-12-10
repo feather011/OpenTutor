@@ -10,7 +10,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select, update
 
-from app.core.errors import ApiError, Conflict
+from app.core.errors import ApiError, Conflict, ResourceNotFound
 from app.db.session import create_database
 from app.domain.learning_book_chapters import ChapterPreviewService
 from app.domain.mentor_credentials import CredentialPayload
@@ -453,6 +453,250 @@ async def test_invalid_output_fails_run_without_preview_and_replays_failure(
         assert replay.run.status == "failed"
         assert replay.preview is None
         assert runtime.calls == 1
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_read_views_filter_citations_and_expose_recovery_state(
+    migrated_database_url: str,
+) -> None:
+    database = create_database(migrated_database_url)
+    runtime = ScriptedRuntime("placeholder")
+    project_id, resource_id, book_id, chapter_id = await _setup(database, runtime)
+    runtime.output = _chapter_output(resource_id)
+    try:
+        service = _service(database, runtime)
+        generated = await service.generate_chapter(
+            "user-a",
+            book_id,
+            project_id,
+            chapter_id,
+            client_request_id="req-1",
+            expected_chapter_version=1,
+        )
+        assert generated.preview is not None
+        await service.confirm_preview(
+            "user-a",
+            book_id,
+            project_id,
+            chapter_id,
+            generated.preview.id,
+            expected_chapter_version=1,
+        )
+        view = await service.read_chapter("user-a", book_id, project_id, chapter_id)
+        assert view.chapter.content == "生成正文"
+        assert view.citations[0]["status"] == "available"
+        assert view.citations[0]["quote"].startswith("第 1 段")
+        book_view = await service.read_book("user-a", book_id, project_id)
+        assert [(chapter.id, chapter.status) for chapter in book_view.chapters] == [
+            (chapter_id, "ready")
+        ]
+        assert book_view.chapters[0].has_content is True
+        assert book_view.pending_previews == []
+
+        second = await service.generate_chapter(
+            "user-a",
+            book_id,
+            project_id,
+            chapter_id,
+            client_request_id="req-2",
+            expected_chapter_version=2,
+        )
+        assert second.preview is not None
+        await service.update_chapter(
+            "user-a",
+            book_id,
+            project_id,
+            chapter_id,
+            title=None,
+            content="用户编辑后",
+            expected_chapter_version=2,
+        )
+        view = await service.read_chapter("user-a", book_id, project_id, chapter_id)
+        assert view.pending_preview is not None
+        assert view.pending_preview.stale_based is True
+        book_view = await service.read_book("user-a", book_id, project_id)
+        assert len(book_view.pending_previews) == 1
+        assert book_view.pending_previews[0].stale_based is True
+
+        async with database.session_factory() as session:
+            await ResourceService(session).update(
+                "user-a", resource_id, ResourcePatch(project_ids=())
+            )
+        view = await service.read_chapter("user-a", book_id, project_id, chapter_id)
+        assert view.citations[0]["status"] == "unavailable"
+        assert view.citations[0]["quote"] == ""
+        assert view.chapter.content == "用户编辑后"
+        assert view.pending_preview is not None
+        assert view.pending_preview.citations[0]["status"] == "unavailable"
+
+        with pytest.raises(ResourceNotFound):
+            await service.read_chapter("user-b", book_id, project_id, chapter_id)
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_prune_keeps_window_preview_and_active_runs(
+    migrated_database_url: str,
+) -> None:
+    database = create_database(migrated_database_url)
+    runtime = ScriptedRuntime("unused")
+    project_id = await _project(database)
+    resource_id = await _resource(database, project_id)
+    book_id, chapter_ids = await _book_with_chapters(database, project_id, resource_id, ["判别式"])
+    chapter_id = chapter_ids[0]
+    runtime.output = _chapter_output(resource_id)
+    old = datetime.now(UTC) - timedelta(days=40)
+    recent = datetime.now(UTC) - timedelta(days=1)
+    try:
+        async with database.session_factory() as session:
+            for index in range(25):
+                session.add(
+                    LearningBookGenerationRunRow(
+                        id=f"old-run-{index}",
+                        user_id="user-a",
+                        book_id=book_id,
+                        chapter_id=chapter_id,
+                        kind="chapter",
+                        status="failed",
+                        claim_token="token",
+                        lease_expires_at=old,
+                        request_fingerprint="fingerprint",
+                        client_request_id=f"old-request-{index}",
+                        base_outline_version=2,
+                        base_chapter_version=1,
+                        sources_snapshot={},
+                        result=None,
+                        error_code="generation_failed",
+                        active_outline_book_id=None,
+                        active_chapter_id=None,
+                        created_at=old,
+                        updated_at=old,
+                    )
+                )
+            session.add(
+                LearningBookGenerationRunRow(
+                    id="preview-run",
+                    user_id="user-a",
+                    book_id=book_id,
+                    chapter_id=chapter_id,
+                    kind="chapter",
+                    status="succeeded",
+                    claim_token="token",
+                    lease_expires_at=old,
+                    request_fingerprint="fingerprint",
+                    client_request_id="preview-request",
+                    base_outline_version=2,
+                    base_chapter_version=1,
+                    sources_snapshot={},
+                    result={"previewId": "preview-1"},
+                    error_code=None,
+                    active_outline_book_id=None,
+                    active_chapter_id=None,
+                    created_at=old,
+                    updated_at=old,
+                )
+            )
+            session.add(
+                LearningBookGenerationRunRow(
+                    id="recent-run",
+                    user_id="user-a",
+                    book_id=book_id,
+                    chapter_id=chapter_id,
+                    kind="chapter",
+                    status="failed",
+                    claim_token="token",
+                    lease_expires_at=recent,
+                    request_fingerprint="fingerprint",
+                    client_request_id="recent-request",
+                    base_outline_version=2,
+                    base_chapter_version=1,
+                    sources_snapshot={},
+                    result=None,
+                    error_code="generation_failed",
+                    active_outline_book_id=None,
+                    active_chapter_id=None,
+                    created_at=recent,
+                    updated_at=recent,
+                )
+            )
+            session.add(
+                LearningBookGenerationRunRow(
+                    id="active-run",
+                    user_id="user-a",
+                    book_id=book_id,
+                    chapter_id=chapter_id,
+                    kind="chapter",
+                    status="running",
+                    claim_token="token",
+                    lease_expires_at=old,
+                    request_fingerprint="fingerprint",
+                    client_request_id="active-request",
+                    base_outline_version=2,
+                    base_chapter_version=1,
+                    sources_snapshot={},
+                    result=None,
+                    error_code=None,
+                    active_outline_book_id=None,
+                    active_chapter_id=chapter_id,
+                    created_at=old,
+                    updated_at=old,
+                )
+            )
+            session.add(
+                LearningBookChapterPreviewRow(
+                    id="preview-1",
+                    user_id="user-a",
+                    book_id=book_id,
+                    chapter_id=chapter_id,
+                    run_id="preview-run",
+                    base_chapter_version=1,
+                    content="旧预览",
+                    citations=[],
+                    sources_digest="digest",
+                    status="confirmed",
+                    confirmed_chapter_version=2,
+                    result_digest="result",
+                    active_chapter_id=None,
+                    created_at=old,
+                    updated_at=old,
+                )
+            )
+            await session.commit()
+
+        service = _service(database, runtime)
+        deleted = await service.prune_terminal_runs(
+            "user-a",
+            book_id,
+            project_id,
+            chapter_id,
+            keep=0,
+            window_days=30,
+        )
+        assert deleted == 25
+        async with database.session_factory() as session:
+            remaining = set(
+                (
+                    await session.scalars(
+                        select(LearningBookGenerationRunRow.id).where(
+                            LearningBookGenerationRunRow.chapter_id == chapter_id
+                        )
+                    )
+                ).all()
+            )
+        assert remaining == {"preview-run", "recent-run", "active-run"}
+
+        outcome = await service.generate_chapter(
+            "user-a",
+            book_id,
+            project_id,
+            chapter_id,
+            client_request_id="old-request-0",
+            expected_chapter_version=1,
+        )
+        assert outcome.run.status == "succeeded"
     finally:
         await database.dispose()
 

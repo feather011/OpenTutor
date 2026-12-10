@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any, Protocol
 from uuid import uuid4
 
@@ -32,11 +32,14 @@ from app.models.learning_book import (
 from app.models.learning_project import LearningProjectRow
 
 __all__ = [
+    "BookReadView",
     "ChapterDraft",
     "ChapterGenerationOutcome",
     "ChapterOutputInvalid",
     "ChapterPreviewService",
+    "ChapterReadView",
     "PreviewConfirmation",
+    "PreviewReadView",
     "build_chapter_source_message",
     "parse_chapter_output",
 ]
@@ -145,6 +148,62 @@ def _sources_digest(snapshot: SourceSnapshot) -> str:
 def _result_digest(content: str, citations: list[dict[str, Any]]) -> str:
     raw = json.dumps({"content": content, "citations": citations}, sort_keys=True)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+@dataclass(frozen=True)
+class ChapterReadView:
+    chapter: LearningBookChapterRow
+    citations: list[dict[str, Any]]
+    pending_preview: PreviewReadView | None
+    active_run: LearningBookGenerationRunRow | None
+
+
+@dataclass(frozen=True)
+class PreviewReadView:
+    preview: LearningBookChapterPreviewRow
+    citations: list[dict[str, Any]]
+    stale_based: bool
+
+
+@dataclass(frozen=True)
+class ChapterSummary:
+    id: str
+    position: int
+    title: str
+    status: str
+    version: int
+    has_content: bool
+
+
+@dataclass(frozen=True)
+class PendingPreviewSummary:
+    id: str
+    chapter_id: str
+    base_chapter_version: int
+    stale_based: bool
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class ActiveRunSummary:
+    id: str
+    kind: str
+    status: str
+    chapter_id: str | None
+    lease_expires_at: datetime
+    started_at: datetime
+
+
+@dataclass(frozen=True)
+class BookReadView:
+    book: LearningBookRow
+    chapters: list[ChapterSummary]
+    active_run: ActiveRunSummary | None
+    pending_previews: list[PendingPreviewSummary]
+
+
+def _chapter_sort_key(chapter: LearningBookChapterRow) -> tuple[int, Any, str]:
+    return (chapter.position, chapter.created_at, chapter.id)
 
 
 class ChapterPreviewService:
@@ -591,6 +650,184 @@ class ChapterPreviewService:
             replayed=replayed,
         )
 
+    async def read_chapter(
+        self,
+        user_id: str,
+        book_id: str,
+        project_id: str,
+        chapter_id: str,
+    ) -> ChapterReadView:
+        async with self._session_factory() as session:
+            book = await self._find_book(session, user_id, book_id, project_id)
+            chapter = await self._find_chapter(session, book_id, chapter_id)
+            citations = await filter_book_citations(
+                session, user_id, project_id, list(chapter.citations or ())
+            )
+            preview_row = await session.scalar(
+                select(LearningBookChapterPreviewRow).where(
+                    LearningBookChapterPreviewRow.chapter_id == chapter_id,
+                    LearningBookChapterPreviewRow.status == "pending",
+                )
+            )
+            pending = None
+            if preview_row is not None:
+                preview_citations = await filter_book_citations(
+                    session, user_id, project_id, list(preview_row.citations or ())
+                )
+                pending = PreviewReadView(
+                    preview=preview_row,
+                    citations=preview_citations,
+                    stale_based=preview_row.base_chapter_version != chapter.version,
+                )
+            active = await session.scalar(
+                select(LearningBookGenerationRunRow).where(
+                    LearningBookGenerationRunRow.chapter_id == chapter_id,
+                    LearningBookGenerationRunRow.status == "running",
+                )
+            )
+            del book
+            return ChapterReadView(
+                chapter=chapter,
+                citations=citations,
+                pending_preview=pending,
+                active_run=active,
+            )
+
+    async def read_book(
+        self,
+        user_id: str,
+        book_id: str,
+        project_id: str,
+    ) -> BookReadView:
+        async with self._session_factory() as session:
+            book = await self._find_book(session, user_id, book_id, project_id)
+            chapters = list(
+                (
+                    await session.scalars(
+                        select(LearningBookChapterRow).where(
+                            LearningBookChapterRow.book_id == book_id
+                        )
+                    )
+                ).all()
+            )
+            chapters.sort(key=_chapter_sort_key)
+            previews = list(
+                (
+                    await session.scalars(
+                        select(LearningBookChapterPreviewRow).where(
+                            LearningBookChapterPreviewRow.book_id == book_id,
+                            LearningBookChapterPreviewRow.status == "pending",
+                        )
+                    )
+                ).all()
+            )
+            by_id = {chapter.id: chapter for chapter in chapters}
+            pending = [
+                PendingPreviewSummary(
+                    id=preview.id,
+                    chapter_id=preview.chapter_id,
+                    base_chapter_version=preview.base_chapter_version,
+                    stale_based=(
+                        preview.chapter_id not in by_id
+                        or preview.base_chapter_version != by_id[preview.chapter_id].version
+                    ),
+                    created_at=preview.created_at,
+                )
+                for preview in previews
+            ]
+            active = await session.scalar(
+                select(LearningBookGenerationRunRow)
+                .where(
+                    LearningBookGenerationRunRow.book_id == book_id,
+                    LearningBookGenerationRunRow.status == "running",
+                )
+                .order_by(LearningBookGenerationRunRow.created_at)
+            )
+            return BookReadView(
+                book=book,
+                chapters=[
+                    ChapterSummary(
+                        id=chapter.id,
+                        position=chapter.position,
+                        title=chapter.title,
+                        status=chapter.status,
+                        version=chapter.version,
+                        has_content=bool(chapter.content.strip()),
+                    )
+                    for chapter in chapters
+                ],
+                active_run=(
+                    ActiveRunSummary(
+                        id=active.id,
+                        kind=active.kind,
+                        status=active.status,
+                        chapter_id=active.chapter_id,
+                        lease_expires_at=active.lease_expires_at,
+                        started_at=active.created_at,
+                    )
+                    if active is not None
+                    else None
+                ),
+                pending_previews=pending,
+            )
+
+    async def prune_terminal_runs(
+        self,
+        user_id: str,
+        book_id: str,
+        project_id: str,
+        chapter_id: str,
+        *,
+        keep: int = 20,
+        window_days: int = 30,
+    ) -> int:
+        """Delete old terminal runs while protecting replay and audit records.
+
+        Runs inside the idempotency window, runs referenced by any preview and
+        non-terminal runs are always kept. The soft cap applies only to older,
+        unprotected terminal runs, so protected history may exceed ``keep``.
+        """
+        if keep < 0 or window_days < 0:
+            raise InvalidInput("保留参数不能为负")
+        async with self._session_factory() as session:
+            await self._lock_project(session, user_id, project_id)
+            await self._lock_book(session, user_id, book_id, project_id)
+            await self._lock_chapter(session, book_id, chapter_id)
+            cutoff = utc_now() - timedelta(days=window_days)
+            runs = list(
+                (
+                    await session.scalars(
+                        select(LearningBookGenerationRunRow)
+                        .where(LearningBookGenerationRunRow.chapter_id == chapter_id)
+                        .order_by(
+                            LearningBookGenerationRunRow.updated_at.desc(),
+                            LearningBookGenerationRunRow.id,
+                        )
+                    )
+                ).all()
+            )
+            preview_run_ids = set(
+                (
+                    await session.scalars(
+                        select(LearningBookChapterPreviewRow.run_id).where(
+                            LearningBookChapterPreviewRow.chapter_id == chapter_id
+                        )
+                    )
+                ).all()
+            )
+            old_terminal = [
+                run
+                for run in runs
+                if run.status != "running"
+                and run.id not in preview_run_ids
+                and ensure_utc(run.updated_at) < cutoff
+            ]
+            to_delete = old_terminal[keep:]
+            for run in to_delete:
+                await session.delete(run)
+            await session.commit()
+            return len(to_delete)
+
     @staticmethod
     async def _lock_project(session: AsyncSession, user_id: str, project_id: str) -> None:
         found = await session.scalar(
@@ -603,6 +840,35 @@ class ChapterPreviewService:
         )
         if found is None:
             raise ResourceNotFound("学习项目不存在")
+
+    @staticmethod
+    async def _find_book(
+        session: AsyncSession, user_id: str, book_id: str, project_id: str
+    ) -> LearningBookRow:
+        row = await session.scalar(
+            select(LearningBookRow).where(
+                LearningBookRow.id == book_id,
+                LearningBookRow.user_id == user_id,
+                LearningBookRow.project_id == project_id,
+            )
+        )
+        if row is None:
+            raise ResourceNotFound("学习书不存在")
+        return row
+
+    @staticmethod
+    async def _find_chapter(
+        session: AsyncSession, book_id: str, chapter_id: str
+    ) -> LearningBookChapterRow:
+        row = await session.scalar(
+            select(LearningBookChapterRow).where(
+                LearningBookChapterRow.id == chapter_id,
+                LearningBookChapterRow.book_id == book_id,
+            )
+        )
+        if row is None:
+            raise ResourceNotFound("章节不存在")
+        return row
 
     @staticmethod
     async def _lock_book(
