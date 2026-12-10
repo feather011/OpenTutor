@@ -27,7 +27,7 @@ from typing import Annotated, cast
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ApiError
+from app.core.errors import ApiError, Conflict
 from app.core.identity import IdentityResolver
 from app.db.session import get_session
 from app.domain.learning_book_chapters import (
@@ -408,7 +408,7 @@ def create_learning_books_router(identity_resolver: IdentityResolver) -> APIRout
         body: ChapterGenerateRequest,
         user_id: UserIdDep,
     ) -> ChapterReadResponse:
-        await _chapters(request).generate_chapter(
+        outcome = await _chapters(request).generate_chapter(
             user_id,
             book_id,
             project_id,
@@ -416,6 +416,25 @@ def create_learning_books_router(identity_resolver: IdentityResolver) -> APIRout
             client_request_id=body.client_request_id,
             expected_chapter_version=body.expected_chapter_version,
         )
+        if outcome.run.status == "failed":
+            raise ApiError(
+                "生成章节失败，请重新发起生成。",
+                code=outcome.run.error_code or "learning_book_chapter_failed",
+                status_code=502,
+                details={"runId": outcome.run.id, "errorCode": outcome.run.error_code},
+            )
+        if outcome.run.status in ("stale", "superseded"):
+            raise Conflict(
+                "上次生成已失效，请重新发起生成。",
+                code="learning_book_run_stale",
+                details={"runId": outcome.run.id, "status": outcome.run.status},
+            )
+        if outcome.run.status == "running":
+            raise Conflict(
+                "章节正在生成，请稍后刷新。",
+                code="learning_book_run_running",
+                details={"runId": outcome.run.id},
+            )
         view = await _chapters(request).read_chapter(user_id, book_id, project_id, chapter_id)
         return ChapterReadResponse(chapter=_chapter_view(view))
 
