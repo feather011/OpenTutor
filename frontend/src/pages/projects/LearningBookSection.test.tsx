@@ -298,6 +298,25 @@ describe('学习书页面', () => {
 		});
 	});
 
+	it('章节正文和待审预览渲染 Markdown，编辑时保留原始内容', async () => {
+		const chapter = chapterView(true);
+		chapter.content = '# 正文章节\n\n这是 **重点**。\n\n- 第一项\n- 第二项';
+		if (!chapter.pendingPreview) throw new Error('缺少待审预览');
+		chapter.pendingPreview.content = '## 预览标题\n\n- 预览条目';
+		mocks.book = { data: confirmedBook(), isLoading: false, error: null };
+		mocks.chapter = { data: chapter, isLoading: false, error: null };
+		render(<MemoryRouter><LearningBookSection project={project} /></MemoryRouter>);
+		const body = await screen.findByTestId('learning-book-content');
+		expect(body.querySelector('h1')?.textContent).toBe('正文章节');
+		expect(body.querySelector('[data-streamdown="strong"]')?.textContent).toBe('重点');
+		expect(body.querySelectorAll('li')).toHaveLength(2);
+		const preview = screen.getByTestId('learning-book-preview-content');
+		expect(preview.querySelector('h2')?.textContent).toBe('预览标题');
+		expect(preview.querySelector('li')?.textContent).toBe('预览条目');
+		fireEvent.click(screen.getByTestId('learning-book-edit'));
+		expect((screen.getByTestId('learning-book-content-input') as HTMLTextAreaElement).value).toBe(chapter.content);
+	});
+
 	it('可发起章节练习并显示出题状态', async () => {
 		mocks.book = { data: confirmedBook(), isLoading: false, error: null };
 		mocks.chapter = { data: chapterView(false), isLoading: false, error: null };

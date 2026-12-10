@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { getResourceSegment } from '@/api/domain/learning';
+import { Markdown } from '@/components/markdown';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -328,8 +329,8 @@ function PreviewPanel({
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-3">
-				<div className="whitespace-pre-wrap rounded-md bg-muted/40 p-3 text-sm">
-					{preview.content}
+				<div className="rounded-md bg-muted/40 p-3 text-sm" data-testid="learning-book-preview-content">
+					<Markdown>{preview.content}</Markdown>
 				</div>
 				<CitationList
 					citations={preview.citations}
@@ -618,10 +619,10 @@ function ChapterReader({
 					/>
 				) : chapter.content ? (
 					<div
-						className="whitespace-pre-wrap text-sm leading-7"
+						className="text-sm leading-7"
 						data-testid="learning-book-content"
 					>
-						{chapter.content}
+						<Markdown>{chapter.content}</Markdown>
 					</div>
 				) : (
 					<p className="text-sm text-muted-foreground">
