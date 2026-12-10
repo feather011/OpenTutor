@@ -1,0 +1,291 @@
+"""Book practice generation, isolation and confirmation revalidation."""
+
+from __future__ import annotations
+
+import base64
+import json
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import func, select, update
+
+from app.core.config import Settings
+from app.core.errors import Conflict, ResourceNotFound
+from app.db.session import create_database
+from app.domain.learning_book_practice import LearningBookPracticeService
+from app.domain.learning_book_sources import (
+    build_source_snapshot,
+    canonicalize_citations,
+)
+from app.domain.mentor import MentorRunRegistry, MentorService
+from app.domain.mentor_credentials import CredentialPayload
+from app.domain.projects import ProjectDraft, ProjectService
+from app.domain.resources import ResourcePatch, ResourceService
+from app.models.assessment import AssessmentRow
+from app.models.learning_book import LearningBookChapterRow, LearningBookRow
+from app.models.mentor import MentorExerciseDraftRow
+
+TEXT = "第 1 段：判别式 Δ = b² − 4ac。\n\n第 2 段：Δ < 0 时没有实数根。"
+
+
+class PracticeRuntime:
+    def __init__(self, resource_id: str) -> None:
+        self.resource_id = resource_id
+        self.calls = 0
+        self.paragraphs = ["p0", "p1"]
+
+    def validate_credential(self, credential: dict[str, object]) -> None:
+        del credential
+
+    async def complete(self, *args: object, **kwargs: object) -> str:
+        del args, kwargs
+        self.calls += 1
+        return json.dumps(
+            {
+                "questions": [
+                    {
+                        "prompt": f"第 {index + 1} 题：判别式的作用？",
+                        "options": ["判断根的情况", "求积分"],
+                        "correctIndex": 0,
+                        "explanation": "判别式用于判断一元二次方程根的情况。",
+                        "citations": [
+                            {
+                                "resourceId": self.resource_id,
+                                "paragraphId": self.paragraphs[index],
+                            }
+                        ],
+                    }
+                    for index in range(2)
+                ]
+            },
+            ensure_ascii=False,
+        )
+
+
+class FakeCredentials:
+    async def load(self, user_id: str) -> CredentialPayload:
+        del user_id
+        return CredentialPayload(
+            credential={"type": "fake", "api_key": "fake"},
+            provider="fake",
+            model="fake-model",
+            parameters={},
+        )
+
+
+def _settings() -> Settings:
+    return Settings(
+        _env_file=None,
+        database_url="sqlite+aiosqlite:///:memory:",
+        api_prefix="/api",
+        host="127.0.0.1",
+        port=8020,
+        mentor_enabled=True,
+        mentor_credential_key=base64.b64encode(b"0123456789abcdef0123456789abcdef").decode(),
+    )
+
+
+async def _setup(database, runtime: PracticeRuntime):
+    async with database.session_factory() as session:
+        project = await ProjectService(session).create_project(
+            "user-a", ProjectDraft(name="项目 A")
+        )
+        project_id = project.id
+        resource = await ResourceService(session).import_file(
+            "user-a",
+            filename="a.md",
+            content=TEXT.encode(),
+            project_id=project_id,
+        )
+        resource_id = resource.id
+    runtime.resource_id = resource_id
+    async with database.session_factory() as session:
+        snapshot = await build_source_snapshot(session, "user-a", project_id, [resource_id])
+        citations = canonicalize_citations(
+            [
+                {"resourceId": resource_id, "paragraphId": "p0"},
+                {"resourceId": resource_id, "paragraphId": "p1"},
+            ],
+            snapshot,
+        )
+    now = datetime.now(UTC)
+    book_id = str(uuid4())
+    chapter_id = str(uuid4())
+    async with database.session_factory() as session:
+        session.add(
+            LearningBookRow(
+                id=book_id,
+                user_id="user-a",
+                project_id=project_id,
+                goal="理解判别式",
+                status="confirmed",
+                outline_stale=False,
+                selected_resource_ids=[resource_id],
+                outline_version=2,
+                generation_epoch=0,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        await session.flush()
+        session.add(
+            LearningBookChapterRow(
+                id=chapter_id,
+                book_id=book_id,
+                position=0,
+                title="判别式",
+                content="章节正文",
+                citations=citations,
+                status="ready",
+                version=2,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        await session.commit()
+    mentor = MentorService(
+        database.session_factory,
+        _settings(),
+        runtime,
+        FakeCredentials(),  # type: ignore[arg-type]
+        MentorRunRegistry(),
+    )
+    service = LearningBookPracticeService(
+        database.session_factory, runtime, FakeCredentials(), mentor
+    )
+    return service, mentor, project_id, resource_id, book_id, chapter_id
+
+
+@pytest.mark.asyncio
+async def test_generate_book_practice_keeps_origin_and_hashes(
+    migrated_database_url: str,
+) -> None:
+    database = create_database(migrated_database_url)
+    runtime = PracticeRuntime("placeholder")
+    service, mentor, project_id, resource_id, book_id, chapter_id = await _setup(database, runtime)
+    try:
+        draft = await service.generate(
+            "user-a",
+            book_id,
+            project_id,
+            chapter_id,
+            client_request_id="practice-1",
+        )
+        assert draft.status == "pending"
+        assert draft.chapter_id == chapter_id
+        assert draft.book_id == book_id
+        assert len(draft.questions) == 2
+        assert all(
+            citation["textSha256"]
+            for question in draft.questions
+            for citation in question["citations"]
+        )
+        assert draft.resource_ids == [resource_id]
+        async with database.session_factory() as session:
+            row = await session.scalar(
+                select(MentorExerciseDraftRow).where(MentorExerciseDraftRow.id == draft.id)
+            )
+            assessments = await session.scalar(select(func.count()).select_from(AssessmentRow))
+        assert row is not None
+        assert row.origin == "book"
+        assert row.session_id is None
+        assert row.book_chapter_id == chapter_id
+        assert assessments == 0
+
+        replay = await service.generate(
+            "user-a",
+            book_id,
+            project_id,
+            chapter_id,
+            client_request_id="practice-1",
+        )
+        assert replay.id == draft.id
+        assert runtime.calls == 1
+
+        with pytest.raises(ResourceNotFound):
+            await mentor.get_exercise_draft("user-a", draft.id)
+        accessible = await service.get("user-a", draft.id)
+        assert accessible.id == draft.id
+        assert accessible.questions[0]["citations"][0]["available"] is True
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_confirm_creates_one_assessment_and_revalidates_sources(
+    migrated_database_url: str,
+) -> None:
+    database = create_database(migrated_database_url)
+    runtime = PracticeRuntime("placeholder")
+    service, _mentor, project_id, resource_id, book_id, chapter_id = await _setup(database, runtime)
+    try:
+        draft = await service.generate(
+            "user-a", book_id, project_id, chapter_id, client_request_id="practice-1"
+        )
+        async with database.session_factory() as session:
+            row = await session.scalar(
+                select(MentorExerciseDraftRow).where(MentorExerciseDraftRow.id == draft.id)
+            )
+            assert row is not None
+            row.status = "pending"
+            await session.commit()
+
+        confirmed = await service.confirm("user-a", draft.id)
+        assert confirmed.status == "confirmed"
+        assert confirmed.assessment_id
+        async with database.session_factory() as session:
+            count = await session.scalar(select(func.count()).select_from(AssessmentRow))
+        assert count == 1
+        again = await service.confirm("user-a", draft.id)
+        assert again.assessment_id == confirmed.assessment_id
+        async with database.session_factory() as session:
+            count = await session.scalar(select(func.count()).select_from(AssessmentRow))
+        assert count == 1
+
+        second = await service.generate(
+            "user-a", book_id, project_id, chapter_id, client_request_id="practice-2"
+        )
+        async with database.session_factory() as session:
+            await ResourceService(session).update(
+                "user-a", resource_id, ResourcePatch(project_ids=())
+            )
+        with pytest.raises(Conflict) as raised:
+            await service.confirm("user-a", second.id)
+        assert raised.value.code == "learning_book_practice_sources_unavailable"
+        async with database.session_factory() as session:
+            count = await session.scalar(select(func.count()).select_from(AssessmentRow))
+            fresh = await session.scalar(
+                select(MentorExerciseDraftRow).where(MentorExerciseDraftRow.id == second.id)
+            )
+        assert count == 1
+        assert fresh is not None and fresh.status == "pending"
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_practice_rejects_missing_or_changed_citations(
+    migrated_database_url: str,
+) -> None:
+    database = create_database(migrated_database_url)
+    runtime = PracticeRuntime("placeholder")
+    service, _mentor, project_id, _resource_id, book_id, chapter_id = await _setup(
+        database, runtime
+    )
+    try:
+        async with database.session_factory() as session:
+            await session.execute(
+                update(LearningBookChapterRow)
+                .where(LearningBookChapterRow.id == chapter_id)
+                .values(citations=[])
+            )
+            await session.commit()
+        with pytest.raises(Conflict) as empty:
+            await service.generate(
+                "user-a", book_id, project_id, chapter_id, client_request_id="p-1"
+            )
+        assert empty.value.code == "learning_book_practice_sources_required"
+        assert runtime.calls == 0
+    finally:
+        await database.dispose()

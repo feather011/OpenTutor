@@ -49,6 +49,7 @@ from app.db.session import DatabaseFactory, create_database
 from app.domain.auth import AuthService
 from app.domain.learning_book_chapters import ChapterPreviewService
 from app.domain.learning_book_outline import LearningBookOutlineService
+from app.domain.learning_book_practice import LearningBookPracticeService
 from app.domain.learning_path_generation_service import LearningPathGenerationService
 from app.domain.mentor import MentorRunRegistry, MentorService
 from app.domain.mentor_credentials import MentorCredentialService
@@ -99,6 +100,7 @@ def create_app(
         app.state.learning_path_generator = None
         app.state.learning_book_outline = None
         app.state.learning_book_chapters = None
+        app.state.learning_book_practice = None
         sweep_task: asyncio.Task[None] | None = None
         try:
             if resolved.mentor_enabled:
@@ -143,6 +145,9 @@ def create_app(
                     app.state.learning_book_chapters = ChapterPreviewService(
                         database.session_factory, runtime, credentials
                     )
+                    app.state.learning_book_practice = LearningBookPracticeService(
+                        database.session_factory, runtime, credentials, service
+                    )
                     await service.recover_stale_runs()
 
                     async def sweep() -> None:
@@ -166,6 +171,7 @@ def create_app(
             app.state.learning_path_generator = None
             app.state.learning_book_outline = None
             app.state.learning_book_chapters = None
+            app.state.learning_book_practice = None
             try:
                 await database.dispose()
             finally:

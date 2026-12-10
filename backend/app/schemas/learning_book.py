@@ -14,6 +14,10 @@ __all__ = [
     "BookActiveRunResponse",
     "BookChapterSummaryResponse",
     "BookPendingPreviewResponse",
+    "BookPracticeCitationResponse",
+    "BookPracticeDraftResponse",
+    "BookPracticeGenerateRequest",
+    "BookPracticeQuestionResponse",
     "ChapterCitationResponse",
     "ChapterGenerateRequest",
     "ChapterReadResponse",
@@ -178,6 +182,87 @@ class PreviewConfirmResponse(Schema):
     chapter_version: int
     result_digest: str
     replayed: bool
+
+
+class BookPracticeGenerateRequest(Schema):
+    client_request_id: str = Field(max_length=100)
+
+
+class BookPracticeCitationResponse(Schema):
+    resource_id: str
+    paragraph_id: str
+    quote: str
+    source_name: str
+    text_sha256: str
+    available: bool
+    status: str
+    reason: str | None
+    page: int | None
+
+
+class BookPracticeQuestionResponse(Schema):
+    prompt: str
+    options: list[str]
+    correct_index: int
+    explanation: str
+    citations: list[BookPracticeCitationResponse]
+
+
+class BookPracticeDraftResponse(Schema):
+    id: str
+    book_id: str
+    chapter_id: str
+    project_id: str
+    title: str
+    resource_ids: list[str]
+    questions: list[BookPracticeQuestionResponse]
+    status: str
+    assessment_id: str | None
+    created_at: IsoDatetime
+
+
+def practice_response(value: Any) -> BookPracticeDraftResponse:
+    questions: list[BookPracticeQuestionResponse] = []
+    for question in value.questions:
+        if not isinstance(question, dict):
+            continue
+        questions.append(
+            BookPracticeQuestionResponse(
+                prompt=str(question.get("prompt", "")),
+                options=[str(option) for option in question.get("options", [])],
+                correct_index=int(question.get("correctIndex", 0)),
+                explanation=str(question.get("explanation", "")),
+                citations=[
+                    BookPracticeCitationResponse(
+                        resource_id=str(citation.get("resourceId", "")),
+                        paragraph_id=str(citation.get("paragraphId", "")),
+                        quote=str(citation.get("quote", "")),
+                        source_name=str(citation.get("sourceName", "")),
+                        text_sha256=str(citation.get("textSha256", "")),
+                        available=bool(citation.get("available", False)),
+                        status=str(citation.get("status", "available")),
+                        reason=citation.get("reason"),
+                        page=(
+                            citation.get("page") if isinstance(citation.get("page"), int) else None
+                        ),
+                    )
+                    for citation in question.get("citations", [])
+                    if isinstance(citation, dict)
+                ],
+            )
+        )
+    return BookPracticeDraftResponse(
+        id=value.id,
+        book_id=value.book_id,
+        chapter_id=value.chapter_id,
+        project_id=value.project_id,
+        title=value.title,
+        resource_ids=list(value.resource_ids),
+        questions=questions,
+        status=value.status,
+        assessment_id=value.assessment_id,
+        created_at=value.created_at,
+    )
 
 
 def citation_response(value: dict[str, Any]) -> ChapterCitationResponse:

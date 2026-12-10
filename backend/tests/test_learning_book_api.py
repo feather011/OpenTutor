@@ -56,6 +56,32 @@ class LearningBookRuntime:
                 },
                 ensure_ascii=False,
             )
+        if "出题助手" in system_prompt:
+            marker = "原文段落（JSON）："
+            try:
+                payload = json.loads(user_content.rsplit(marker, 1)[1].strip())
+            except (KeyError, json.JSONDecodeError):
+                payload = []
+            resource_id = (
+                str(payload[0].get("resourceId", ""))
+                if isinstance(payload, list) and payload and isinstance(payload[0], dict)
+                else ""
+            )
+            return json.dumps(
+                {
+                    "questions": [
+                        {
+                            "prompt": f"第 {index + 1} 题：判别式的作用？",
+                            "options": ["判断根的情况", "求积分"],
+                            "correctIndex": 0,
+                            "explanation": "判别式用于判断根的情况。",
+                            "citations": [{"resourceId": resource_id, "paragraphId": "p0"}],
+                        }
+                        for index in range(2)
+                    ]
+                },
+                ensure_ascii=False,
+            )
         match = RESOURCE_PATTERN.search(user_content)
         resource_id = match.group(1) if match else ""
         return json.dumps(
@@ -252,13 +278,37 @@ def test_learning_book_outline_chapter_and_reload_flow(
         True,
     ]
 
+    practice = book_client.post(
+        f"/api/learning-books/{book_id}/chapters/{chapter_id}/practice-drafts"
+        f"?projectId={project_id}",
+        json={"clientRequestId": "practice-1"},
+        headers=HEADERS_A,
+    )
+    assert practice.status_code == 201, practice.text
+    draft = practice.json()
+    assert draft["status"] == "pending"
+    assert len(draft["questions"]) == 2
+    assert draft["questions"][0]["citations"][0]["textSha256"]
+
+    loaded = book_client.get(
+        f"/api/learning-books/exercise-drafts/{draft['id']}", headers=HEADERS_A
+    )
+    assert loaded.status_code == 200
+    assert loaded.json()["id"] == draft["id"]
+
+    confirmed_practice = book_client.post(
+        f"/api/learning-books/exercise-drafts/{draft['id']}/confirm", headers=HEADERS_A
+    )
+    assert confirmed_practice.status_code == 200, confirmed_practice.text
+    assert confirmed_practice.json()["assessmentId"]
+
     replay = book_client.post(
         f"/api/learning-books/{book_id}/outline/generate?projectId={project_id}",
         json={"clientRequestId": "outline-1", "expectedOutlineVersion": 1},
         headers=HEADERS_A,
     )
     assert replay.status_code == 200
-    assert book_runtime.calls == 2
+    assert book_runtime.calls == 3
 
     cross_user = book_client.get(
         f"/api/learning-books/{book_id}?projectId={project_id}", headers=HEADERS_B

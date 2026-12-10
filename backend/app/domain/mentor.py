@@ -11,7 +11,7 @@ import asyncio
 import json
 import logging
 import uuid
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
@@ -1619,7 +1619,13 @@ class MentorService:
         return lock
 
     async def confirm_exercise_draft(
-        self, user_id: str, draft_id: str, *, origin: str = "mentor"
+        self,
+        user_id: str,
+        draft_id: str,
+        *,
+        origin: str = "mentor",
+        source_validator: Callable[[AsyncSession, MentorExerciseDraftRow], Awaitable[None]]
+        | None = None,
     ) -> MentorExerciseDraft:
         """Turn a pending draft into one assessment, idempotently.
 
@@ -1627,6 +1633,10 @@ class MentorService:
         instances (including separate lock registries) cannot both create an
         assessment. The loser waits briefly for the winner's result; a failed
         confirmation clears its claim and leaves the draft retryable.
+
+        ``source_validator`` lets book practice re-check its chapter citations
+        inside the confirmation transaction without teaching the mentor domain
+        about learning-book tables.
         """
         lock = self._draft_lock(draft_id)
         async with lock:
@@ -1635,7 +1645,13 @@ class MentorService:
                 claimed_at = await self._claim_draft(user_id, draft_id, origin=origin)
                 if claimed_at is not None:
                     try:
-                        return await self._complete_confirmation(user_id, draft_id, claimed_at)
+                        return await self._complete_confirmation(
+                            user_id,
+                            draft_id,
+                            claimed_at,
+                            origin=origin,
+                            source_validator=source_validator,
+                        )
                     except _ClaimLost:
                         # Another instance took ownership while this one stalled;
                         # its own assessment was rolled back. The latest row is
@@ -1695,7 +1711,14 @@ class MentorService:
             return token if int(getattr(result, "rowcount", 0) or 0) == 1 else None
 
     async def _complete_confirmation(
-        self, user_id: str, draft_id: str, claim_token: str
+        self,
+        user_id: str,
+        draft_id: str,
+        claim_token: str,
+        *,
+        origin: str = "mentor",
+        source_validator: Callable[[AsyncSession, MentorExerciseDraftRow], Awaitable[None]]
+        | None = None,
     ) -> MentorExerciseDraft:
         try:
             async with self._session_factory() as session:
@@ -1704,6 +1727,7 @@ class MentorService:
                     .where(
                         MentorExerciseDraftRow.id == draft_id,
                         MentorExerciseDraftRow.user_id == user_id,
+                        MentorExerciseDraftRow.origin == origin,
                     )
                     .with_for_update()
                 )
@@ -1714,9 +1738,12 @@ class MentorService:
                 if row.status != "pending":
                     raise Conflict("练习草稿当前状态不能确认")
                 questions = self._draft_questions(row)
-                await self._require_sources_still_linked(
-                    session, user_id, row.project_id, questions
-                )
+                if source_validator is not None:
+                    await source_validator(session, row)
+                else:
+                    await self._require_sources_still_linked(
+                        session, user_id, row.project_id, questions
+                    )
                 question_drafts = tuple(
                     QuestionDraft(
                         kind="single-choice",

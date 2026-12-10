@@ -38,12 +38,15 @@ from app.domain.learning_book_chapters import (
 )
 from app.domain.learning_book_deletion import LearningBookService
 from app.domain.learning_book_outline import LearningBookOutlineService
+from app.domain.learning_book_practice import LearningBookPracticeService
 from app.domain.learning_book_sources import LearningBookSourceService
 from app.models.learning_book import LearningBookRow
 from app.schemas.learning_book import (
     BookActiveRunResponse,
     BookChapterSummaryResponse,
     BookPendingPreviewResponse,
+    BookPracticeDraftResponse,
+    BookPracticeGenerateRequest,
     ChapterGenerateRequest,
     ChapterReadResponse,
     ChapterUpdateRequest,
@@ -61,6 +64,7 @@ from app.schemas.learning_book import (
     PreviewConfirmResponse,
     PreviewViewResponse,
     citation_response,
+    practice_response,
 )
 
 __all__ = ["create_learning_books_router"]
@@ -174,6 +178,12 @@ def create_learning_books_router(identity_resolver: IdentityResolver) -> APIRout
         if service is None:
             raise ApiError("学习书功能未启用", code="learning_book_disabled", status_code=503)
         return cast(ChapterPreviewService, service)
+
+    def _practice(request: Request) -> LearningBookPracticeService:
+        service = getattr(request.app.state, "learning_book_practice", None)
+        if service is None:
+            raise ApiError("学习书功能未启用", code="learning_book_disabled", status_code=503)
+        return cast(LearningBookPracticeService, service)
 
     async def _book_payload(
         session: AsyncSession, user_id: str, book_id: str, project_id: str, request: Request
@@ -477,5 +487,51 @@ def create_learning_books_router(identity_resolver: IdentityResolver) -> APIRout
             user_id, book_id, project_id, chapter_id, preview_id
         )
         return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    @router.post(
+        "/{book_id}/chapters/{chapter_id}/practice-drafts",
+        response_model=BookPracticeDraftResponse,
+        status_code=status.HTTP_201_CREATED,
+    )
+    async def create_practice_draft(
+        request: Request,
+        book_id: str,
+        chapter_id: str,
+        project_id: ProjectQuery,
+        body: BookPracticeGenerateRequest,
+        user_id: UserIdDep,
+    ) -> BookPracticeDraftResponse:
+        draft = await _practice(request).generate(
+            user_id,
+            book_id,
+            project_id,
+            chapter_id,
+            client_request_id=body.client_request_id,
+        )
+        return practice_response(draft)
+
+    @router.get(
+        "/exercise-drafts/{draft_id}",
+        response_model=BookPracticeDraftResponse,
+    )
+    async def get_practice_draft(
+        request: Request,
+        draft_id: str,
+        user_id: UserIdDep,
+    ) -> BookPracticeDraftResponse:
+        draft = await _practice(request).get(user_id, draft_id)
+        return practice_response(draft)
+
+    @router.post(
+        "/exercise-drafts/{draft_id}/confirm",
+        response_model=BookPracticeDraftResponse,
+    )
+    async def confirm_practice_draft(
+        request: Request,
+        draft_id: str,
+        user_id: UserIdDep,
+    ) -> BookPracticeDraftResponse:
+        draft = await _practice(request).confirm(user_id, draft_id)
+        return practice_response(draft)
 
     return router
