@@ -7,6 +7,7 @@ import { describeApiError, downloadResourceFile, getResourceSegment } from '@/ap
 import { useSession } from '@/auth/session';
 import { QueryErrorState } from '@/components/common/QueryErrorState';
 import { PageContainer } from '@/components/layout/PageContainer';
+import { Markdown } from '@/components/markdown';
 import { ReadingMentorPanel } from '@/components/mentor/ReadingMentorPanel';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -80,7 +81,7 @@ export function ReadingPage() {
 	const pendingComposerFocus = useRef(false);
 
 	const paneRef = useRef<HTMLDivElement>(null);
-	const paragraphRefs = useRef<Record<string, HTMLParagraphElement | null>>({});
+	const paragraphRefs = useRef<Record<string, HTMLDivElement | null>>({});
 	const restoreCompleteRef = useRef(false);
 	const highlightTimer = useRef<number | null>(null);
 
@@ -459,6 +460,7 @@ export function ReadingPage() {
 			!unreadable,
 	);
 	const isWebSnapshot = resource?.type === 'web' || text?.kind === 'web';
+	const isMarkdown = Boolean(resource?.file && /\.(md|markdown)$/i.test(resource.file.name));
 
 	// Do not offer a dead "continue reading" entry for a resource that cannot
 	// be read or no longer belongs to the project.
@@ -467,7 +469,7 @@ export function ReadingPage() {
 	}, [notFound, resourceId, unreadable, userId]);
 
 	const paragraphNode = (paragraph: ResourceTextParagraph) => (
-		<p
+		<div
 			key={paragraph.paragraphId}
 			ref={(element) => {
 				paragraphRefs.current[paragraph.paragraphId] = element;
@@ -490,8 +492,8 @@ export function ReadingPage() {
 					: 'my-4 whitespace-pre-wrap focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
 			}
 		>
-			{paragraph.text}
-		</p>
+			{isMarkdown ? <Markdown>{paragraph.text}</Markdown> : paragraph.text}
+		</div>
 	);
 
 	const content = useMemo(() => {
@@ -516,7 +518,7 @@ export function ReadingPage() {
 		return text.paragraphs.map(paragraphNode);
 		// paragraphNode is intentionally inline; dependencies cover all inputs.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [attachFocusSnippet, highlightId, text]);
+	}, [attachFocusSnippet, highlightId, isMarkdown, text]);
 
 	if (resourceQuery.isLoading || (textQuery.isLoading && !notFound)) {
 		return (

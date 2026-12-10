@@ -109,6 +109,27 @@ test.describe('阶段 3 沉浸阅读首批', () => {
 		await expect(page.getByTestId('mentor-citation')).toHaveCount(1);
 	}
 
+	test('Markdown 常见格式渲染后仍可选段提问并核对引用', async ({ page }) => {
+		await login(page);
+		const projectId = await createProject(page, `E2E Markdown 格式 ${Date.now()}`);
+		const upload = await page.request.post(`/api/resources/import?filename=format.md&projectId=${projectId}`, {
+			headers: { 'content-type': 'application/octet-stream' },
+			data: Buffer.from('# 标题\n\n这是一段 **重点** 内容。\n\n- 条目一\n- 条目二'),
+		});
+		expect(upload.status()).toBe(201);
+		const resourceId = ((await upload.json()) as { id: string }).id;
+		createdResources.push(resourceId);
+		const sessionId = await createSession(page, projectId, resourceId);
+		await page.goto(readingUrl(resourceId, projectId, sessionId));
+		await expect(page.locator('[data-paragraph-id="p0"] h1')).toHaveText('标题');
+		await expect(page.locator('[data-paragraph-id="p1"] [data-streamdown="strong"]')).toHaveText('重点');
+		await expect(page.locator('[data-paragraph-id="p2"] li')).toHaveCount(2);
+		await askAboutParagraph(page, 'p1');
+		await expandCitation(page.getByTestId('mentor-citation').first());
+		await page.getByTestId('citation-jump').first().click();
+		await expect(page.getByTestId('reading-highlight')).toHaveAttribute('data-paragraph-id', 'p1');
+	});
+
 	test('Markdown 阅读、选段提问、引用高亮与位置恢复', async ({ page }) => {
 		await login(page);
 		const projectId = await createProject(page, `E2E 阅读 ${Date.now()}`);
@@ -123,6 +144,7 @@ test.describe('阶段 3 沉浸阅读首批', () => {
 
 		await page.goto(readingUrl(resourceId, projectId, sessionId));
 		await expect(page.getByTestId('reading-pane')).toBeVisible();
+		await expect(page.locator('[data-paragraph-id="p0"] h1')).toHaveText('长文档阅读材料');
 		await expect(page.locator('[data-paragraph-id="p2"]')).toContainText('READING-MARKER-P2');
 		const projectQuestion = page.getByRole('link', { name: /直接问项目资料/ });
 		await expect(projectQuestion).toHaveAttribute(
@@ -134,10 +156,13 @@ test.describe('阶段 3 沉浸阅读首批', () => {
 		await page.evaluate(() => {
 			const first = document.querySelector('[data-paragraph-id="p1"]');
 			const second = document.querySelector('[data-paragraph-id="p2"]');
-			if (!first?.firstChild || !second?.firstChild) return;
+			if (!first || !second) return;
+			const firstText = document.createTreeWalker(first, NodeFilter.SHOW_TEXT).nextNode();
+			const secondText = document.createTreeWalker(second, NodeFilter.SHOW_TEXT).nextNode();
+			if (!firstText || !secondText) return;
 			const range = document.createRange();
-			range.setStart(first.firstChild, 0);
-			range.setEnd(second.firstChild, 2);
+			range.setStart(firstText, 0);
+			range.setEnd(secondText, 2);
 			const selected = window.getSelection();
 			selected?.removeAllRanges();
 			selected?.addRange(range);
