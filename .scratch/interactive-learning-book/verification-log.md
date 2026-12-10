@@ -346,3 +346,21 @@ PG 临时容器 `opentutor-v2-pg-books` 已删除，无 `opentutor_test_%` 残�
   （临时 PG 18，端口 15440）。
 - 普通旧草稿往返测试保留并通过。
 - 首次全量恰逢日期跨午夜，4 个 suggestion 测试因 `TODAY` 在导入时固定、服务端已到次日而把 `task_due` 变成 `task_overdue`；隔离复跑通过，随后全量重跑 **946 collected / 928 passed / 18 skipped**。这是测试对日期的既有敏感性，非本次迁移逻辑回归。
+
+## 2026-12-10 — 资料选择、来源快照与引用过滤（3.1–3.3 可独立部分）
+
+- 新增 `outline_stale` 列与迁移 `0038_learning_book_outline_stale`；已有书时拒绝降级，空数据可往返。
+- 新增 `app/domain/learning_book_sources.py`：
+  - `build_source_snapshot` 复用 `ResourceTextService`，按项目校验资料，限制 5 份/每份 12 段/12k 字符，
+    记录每段 `text_sha256`、页码、来源与截断/不可读信息；不把模型 quote 写入快照。
+  - `canonicalize_citations` 只接受快照内 `(resourceId, paragraphId)`，服务端回填哈希/来源，忽略模型 quote。
+  - `filter_book_citations` 重新读取当前段落：未关联/删除/不可读 → unavailable，哈希不符 → changed；
+    两种状态都不返回 quote/sourceName；匹配才返回当前正文。
+  - `LearningBookSourceService.select_resources` 仅允许 outline_draft，确认后返回 409；修改会使
+    `outline_stale=true` 并递增 `outline_version`；重复相同选择不递增；不可读/跨项目资料拒绝。
+- 固定夹具测试：两级资料/段落、预算截断、缺资源、有效/非法引用、模型伪造 quote、
+  资源移出、删除、正文变化、确认前修改失效、确认后锁定、跨项目/跨账号。
+- 结果：`tests/test_migrations.py` 50 passed；`tests/test_learning_book_sources.py` **6 passed**；
+  PG 迁移 `tests/test_learning_books_postgres.py` **5 passed**（端口 15440，容器已删除）。
+- 3.3 的练习响应过滤与生成/确认入口并发复核留待入口接通；任务未勾选。
+- 静态检查通过；全量 **952 collected，934 passed，18 skipped**（exit 0）。
