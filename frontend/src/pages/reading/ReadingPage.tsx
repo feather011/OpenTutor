@@ -76,9 +76,16 @@ export function ReadingPage() {
 	const readingIdentity = useRef(`${resourceId}:${projectId}`);
 	const mountedRef = useRef(true);
 	const [downloading, setDownloading] = useState(false);
+	const [pdfPreview, setPdfPreview] = useState<{ identity: string; url: string } | null>(null);
+	const [pdfLoading, setPdfLoading] = useState<string | null>(null);
+	const [pdfError, setPdfError] = useState<{ identity: string; message: string } | null>(null);
 	const [mobileView, setMobileView] = useState<'read' | 'mentor'>('read');
 	const [pendingReadTarget, setPendingReadTarget] = useState<string | null>(null);
 	const pendingComposerFocus = useRef(false);
+
+	useEffect(() => () => {
+		if (pdfPreview) URL.revokeObjectURL(pdfPreview.url);
+	}, [pdfPreview]);
 
 	const paneRef = useRef<HTMLDivElement>(null);
 	const paragraphRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -444,6 +451,29 @@ export function ReadingPage() {
 		}
 	};
 
+	const handlePdfPreview = async () => {
+		if (pdfLoading === `${resourceId}:${projectId}`) return;
+		if (pdfPreview?.identity === `${resourceId}:${projectId}`) {
+			setPdfPreview(null);
+			return;
+		}
+		const identity = `${resourceId}:${projectId}`;
+		setPdfLoading(identity);
+		setPdfError(null);
+		try {
+			const blob = await downloadResourceFile(resourceId);
+			if (!mountedRef.current || readingIdentity.current !== identity) return;
+			// 下载接口统一返回 octet-stream；预览需显式声明 PDF 类型。
+			setPdfPreview({ identity, url: URL.createObjectURL(new Blob([blob], { type: 'application/pdf' })) });
+		} catch (cause) {
+			if (mountedRef.current && readingIdentity.current === identity) {
+				setPdfError({ identity, message: describeApiError(cause) ?? 'PDF 原件预览失败。' });
+			}
+		} finally {
+			if (mountedRef.current) setPdfLoading((current) => current === identity ? null : current);
+		}
+	};
+
 	const resource = resourceQuery.data;
 	const text = textQuery.data;
 	const textError = textQuery.error;
@@ -568,6 +598,11 @@ export function ReadingPage() {
 			}
 			actions={
 				<span className="flex flex-wrap items-center gap-2">
+					{resource.file && /\.pdf$/i.test(resource.file.name) ? (
+						<Button variant="outline" size="sm" data-testid="reading-pdf-toggle" disabled={pdfLoading === `${resourceId}:${projectId}`} onClick={() => void handlePdfPreview()}>
+							{pdfLoading === `${resourceId}:${projectId}` ? '加载 PDF…' : pdfPreview?.identity === `${resourceId}:${projectId}` ? '关闭 PDF 原件' : '查看 PDF 原件'}
+						</Button>
+					) : null}
 					{practiceSupported ? (
 						<Button
 							size="sm"
@@ -632,6 +667,13 @@ export function ReadingPage() {
 					<div
 						className={`${mobileView === 'read' ? 'flex' : 'hidden'} min-h-0 flex-col gap-2 lg:flex`}
 					>
+						{pdfError?.identity === `${resourceId}:${projectId}` ? <Alert variant="destructive"><AlertTitle>PDF 预览失败</AlertTitle><AlertDescription>{pdfError.message}</AlertDescription></Alert> : null}
+						{pdfPreview?.identity === `${resourceId}:${projectId}` ? (
+							<div className="shrink-0 space-y-1">
+								<p className="text-xs text-muted-foreground">原文件排版预览；选段提问与引用定位仍使用下方提取的文字。</p>
+								<iframe title="PDF 原件预览" data-testid="reading-pdf-preview" src={pdfPreview.url} className="h-[40vh] w-full rounded-md border" />
+							</div>
+						) : null}
 						{isWebSnapshot && text?.webCoverage?.truncated ? (
 							<p data-testid="reading-web-coverage" className="text-sm text-amber-700">
 								网页快照仅保存了部分正文（

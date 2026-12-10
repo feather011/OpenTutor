@@ -231,6 +231,15 @@ test.describe('阶段 3 沉浸阅读首批', () => {
 		await page.goto(readingUrl(resourceId, projectId, sessionId));
 		await expect(page.locator('[data-page]')).toHaveCount(3);
 		await expect(page.locator('[data-page="2"]')).toContainText('PAGE-TWO');
+		await page.getByTestId('reading-pdf-toggle').click();
+		await expect(page.getByTestId('reading-pdf-preview')).toHaveAttribute('src', /^blob:/);
+		const pdfType = await page.getByTestId('reading-pdf-preview').evaluate(async (frame) => {
+			const response = await fetch((frame as HTMLIFrameElement).src);
+			return response.headers.get('content-type');
+		});
+		expect(pdfType).toBe('application/pdf');
+		await page.getByTestId('reading-pdf-toggle').click();
+		await expect(page.getByTestId('reading-pdf-preview')).toHaveCount(0);
 
 		const pageTwoParagraph = page
 			.locator('[data-page="2"] [data-paragraph-id]')
