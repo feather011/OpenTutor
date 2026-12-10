@@ -11,7 +11,7 @@
 | 前端静态检查 | `npm run lint` / `npm run typecheck` | 通过 |
 | 前端构建 | `npm run build` | 通过 |
 | 前端测试 | `node scripts/run-tests.mjs run --maxWorkers=2` | 67 files / 1068 tests passed |
-| 规格 | `openspec validate --all --strict` | 41 passed（38 个主规格 + 2 个已取消的 Lab 变更 + 1 个进行中的学习书变更） |
+| 规格 | `openspec validate --all --strict` | 41 passed（39 个主规格 + 2 个已取消的 Lab 变更） |
 | E2E | Playwright：网页快照 3 项（repeat 6）、导师/建议 19 项、既有沉浸阅读 9 项、学习书 1 项 | 2026-12-10 学习书闭环 **1 passed**（隔离 SQLite/Fake Runtime：资料→大纲→章节→预览→练习→实际作答→刷新恢复→390px）；2026-12-09 导师教学方式、导师、建议与学习主线 **20 passed**；更早结果见历史记录 |
 | PostgreSQL | 真实 PG：执行视图并发读取、apply、来源竞争定向套件（2026-12-06）；网页导入重复确认、项目删除重放与 quota 跨 TTL 定向（2026-12-08） | 2026-12-06 套件 23 passed、1 skipped（本轮未重跑）；2026-12-08 网页导入定向 2 passed（PostgreSQL 18，独立库，`pg_blocking_pids` 证实等待）；不是 PG 全量 |
 
@@ -44,7 +44,7 @@
 | 导师下一步建议 | `mentor-study-guidance` | 已实现六类只读候选、服务端建议块、纯/复合问题分流、三范围统一候选、IANA 时区日期 | 后端全量 + 前端全量 + Playwright 隔离验收 | 已于 2026-12-07 归档 |
 | 导师教学方式 | `mentor-teaching-approaches` | 已实现 auto / 直接解释 / 先给提示 / 引导思考、每轮记录、重试沿用、工作区与阅读面板控件、请求标签与练习入口说明 | 后端定向 + 前端全量 + Playwright 定向 + DeepSeek 真实模型 12 会话独立对照（15 次调用，观测支出 0.04 CNY） | 已于 2026-12-09 归档 |
 | 网页快照导入与阅读 | `web-resource-import`、`resource-reading`、`mentor-project-resource-search` | 已实现预览/确认快照、容量/TTL、阅读与检索接入、引用核验、网页导入界面 | 后端全量 + 前端全量 + Playwright 桌面/390px | 已于 2026-12-08 归档 |
-| 互动学习书首版 | `interactive-learning-book-v1`（进行中） | 已实现资料选择/来源快照、大纲生成与结构编辑、章节生成/预览/确认/编辑、引用过滤、书练习、删除边界与项目页入口 | 后端全量 + 真实 PG 定向（含两连接并发确认与删除锁序）+ Playwright 闭环与实际作答 | 待独立复核后归档 |
+| 互动学习书首版 | `learning-book` | 已实现资料选择/来源快照、大纲生成与结构编辑、章节生成/预览/确认/编辑、引用过滤与页面内重新核验、章内滚动恢复、书练习、删除边界与项目页入口 | 后端全量 + 真实 PG 定向（28 passed，含两连接并发确认与删除锁序）+ Playwright 闭环（编辑/滚动/引用核对与变化/实际作答/390px） | 已于 2026-12-10 归档 |
 | 交互探索实验室 | 历史设计（已取消） | 未形成完整产品功能 | v1 Runtime 基础保留 | 2026-12-03 取消；不再实施 |
 | Lab 交互与可视化 | 历史设计（已取消） | v2 运行时未实现 | 契约与验证入口保留 | 2026-12-03 取消；不再实施 |
 
@@ -61,7 +61,7 @@
 - **学习路径执行首版已交付，但“掌握路径”阶段未完成**：执行视图已展示任务状态、节点级评估证据、练习记录与可解释建议；导师也已能基于任务、复习、评估证据与路径映射给出只读候选建议。自动生成评估/练习、跨路径汇总与自动调整计划仍未实现；建议不会自动改任务、计划或复习日期。题库题目暂无独立删除/移出项目 API。
 - **导师正文与建议块的冲突只能约束、不能绝对保证**：建议块由服务端确定性生成并持久化，模型正文通过提示词要求“只解释、不枚举或重排”；脚本化冲突测试证明块不受正文影响，但真实模型仍可能写出与块不一致的表述。未使用真实 Provider 验证表述质量。
 - **建议日期依赖客户端时区**：前端发送可选 IANA `clientTimezone`，服务端按收到请求时间计算本地日期；缺失时回退服务器日期并在块中标记 `dateBasis`。跨午夜行为由单元/集成测试覆盖，未在真实跨午夜时钟下等待验证。
-- **学习书首版尚未归档**：实现、SQLite 全量、真实 PG 定向与 Playwright 闭环已通过，但真实 Provider 的章节质量/长度稳定性/引用选择未验证；PG 仍非全量，多进程部署、跨设备阅读位置与长章节性能未测。按项目流程需独立复核后才能归档。
+- **学习书首版已归档，但验证边界保留**：实现、SQLite 全量、真实 PG 定向与 Playwright 闭环已通过；真实 Provider 的章节质量/长度稳定性/引用选择未验证，PG 仍非全量，多进程部署、跨设备阅读位置与长章节性能未测。跨浏览器/跨设备阅读位置只保证同浏览器 localStorage。
 - **交互实验室已取消**：现存 DSL、Runtime、合同与 OpenSpec 文件只作为历史材料，不计入已交付产品，也不继续安排实现。
 
 ## 归档记录
@@ -116,3 +116,9 @@
   归档后 `openspec validate --all --strict` 为 40/40（38 个主规格 + 2 个已取消的 Lab 变更）。
   验证证据见 `.scratch/mentor-teaching-approaches/verification-log.md` 与
   `real-run-2026-12-09.md`。
+
+- 2026-12-10：归档 `interactive-learning-book-v1` 至
+  `openspec/changes/archive/2026-12-10-interactive-learning-book-v1`，新增主规格
+  `openspec/specs/learning-book/spec.md`（19 条要求、75 个场景）。主规格共 39 个；
+  归档后 `openspec validate --all --strict` 为 41/41（39 个主规格 + 2 个已取消的 Lab 变更）。
+  验证证据见 `.scratch/interactive-learning-book/verification-log.md`。

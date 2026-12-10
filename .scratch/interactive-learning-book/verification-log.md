@@ -490,3 +490,11 @@ PG 临时容器 `opentutor-v2-pg-books` 已删除，无 `opentutor_test_%` 残�
 - 组件回归新增 4 项：核验成功后服务端变为 unavailable、变为 changed、同资源段落新哈希替换、旧请求晚返回；`LearningBookSection.test.tsx` **14 passed**。
 - Playwright 新增“不刷新页面”路径：先核验成功，改写正文后通过章节保存触发服务端返回新引用数据，旧核验立即失效并显示 changed；随后连续核验读取新正文；刷新后仍 changed；页面停留期间删除资料后核验变 unavailable。学习书闭环 **1 passed**。
 - 结果：前端全量 **67 files / 1068 tests passed**；typecheck、lint、build 通过；OpenSpec 41/41。
+
+## 2026-12-10 — 收口与归档
+
+- 收口检查：任务 `51/51` 完成；设计评审 1.1–1.3 依据多轮 Codex 复核、用户决定与最终自动化证据标记完成，并在任务文本中记录证据。验证记录、PROGRESS、路线图与主规格一致。
+- 主规格：`openspec/specs/learning-book/spec.md` 由 delta 的 19 条 ADDED requirement / 75 个场景生成，保留 Purpose；无 ADDED/MODIFIED/REMOVED/RENAMED 头残留。
+- 归档：`openspec archive interactive-learning-book-v1 --yes --json` → `openspec/changes/archive/2026-12-10-interactive-learning-book-v1`；archive 报告 specsUpdated=false（此前已同步）。
+- 归档后 `openspec validate --all --strict` **41/41 passed**（39 个主规格 + 2 个已取消的 Lab 变更）。
+- 保留边界：真实 Provider 章节质量、长度稳定性与引用选择未验证；PostgreSQL 仅定向（28 passed，非全量）；多进程部署、跨设备/跨浏览器位置、长章节性能未测。临时服务、数据库与测试产物已清理；既有未跟踪资料未清理。
