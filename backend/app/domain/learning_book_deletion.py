@@ -81,25 +81,8 @@ class LearningBookService:
 
     async def delete_book(self, user_id: str, book_id: str, project_id: str) -> None:
         """Delete one book and its children; independent records are untouched."""
-        project = await self._session.scalar(
-            select(LearningProjectRow.id)
-            .where(
-                LearningProjectRow.id == project_id,
-                LearningProjectRow.user_id == user_id,
-            )
-            .with_for_update()
-        )
-        if project is None:
-            raise ResourceNotFound("学习项目不存在")
-        book = await self._session.scalar(
-            select(LearningBookRow)
-            .where(
-                LearningBookRow.id == book_id,
-                LearningBookRow.user_id == user_id,
-                LearningBookRow.project_id == project_id,
-            )
-            .with_for_update()
-        )
+        await self._lock_project(user_id, project_id)
+        book = await self._lock_book(user_id, book_id, project_id)
         if book is None:
             raise ResourceNotFound("学习书不存在")
         chapters = list(
@@ -113,3 +96,28 @@ class LearningBookService:
         )
         await _delete_book_children(self._session, [book_id], chapters)
         await self._session.commit()
+
+    async def _lock_project(self, user_id: str, project_id: str) -> None:
+        project = await self._session.scalar(
+            select(LearningProjectRow.id)
+            .where(
+                LearningProjectRow.id == project_id,
+                LearningProjectRow.user_id == user_id,
+            )
+            .with_for_update()
+        )
+        if project is None:
+            raise ResourceNotFound("学习项目不存在")
+
+    async def _lock_book(
+        self, user_id: str, book_id: str, project_id: str
+    ) -> LearningBookRow | None:
+        return await self._session.scalar(
+            select(LearningBookRow)
+            .where(
+                LearningBookRow.id == book_id,
+                LearningBookRow.user_id == user_id,
+                LearningBookRow.project_id == project_id,
+            )
+            .with_for_update()
+        )
