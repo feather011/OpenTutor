@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module';
+
 import { type Page, expect, test } from '@playwright/test';
 
 import { cleanupTestData } from './test-data';
@@ -15,6 +17,31 @@ const createdProjects: string[] = [];
 const createdResources: string[] = [];
 const createdAssessments: string[] = [];
 const createdCredentials: string[] = [];
+const requireForSqlite = createRequire(import.meta.url);
+
+/** Test-only: rewrite the imported file so the next read reports a changed paragraph. */
+function changeResourceText(resourceId: string, text: string): void {
+	const dbPath = process.env.OT_E2E_DB_PATH;
+	if (!dbPath) {
+		throw new Error('OT_E2E_DB_PATH is required for the changed-citation check');
+	}
+	const { DatabaseSync } = requireForSqlite('node:sqlite') as {
+		DatabaseSync: new (path: string) => {
+			prepare: (sql: string) => {
+				run: (content: Uint8Array, id: string) => void;
+			};
+			close: () => void;
+		};
+	};
+	const database = new DatabaseSync(dbPath);
+	try {
+		database
+			.prepare('UPDATE resource_files SET content = ? WHERE resource_id = ?')
+			.run(Buffer.from(text), resourceId);
+	} finally {
+		database.close();
+	}
+}
 
 test.afterEach(async () => {
 	await cleanupTestData(BOB, {
@@ -60,13 +87,13 @@ async function setupProject(page: Page, stamp: number) {
 	});
 	expect(credential.status()).toBe(201);
 	createdCredentials.push(((await credential.json()) as { id: string }).id);
-	return { projectId, resourceTitle: resourceBody.title };
+	return { projectId, resourceTitle: resourceBody.title, resourceId: resourceBody.id };
 }
 
 test('学习书完整闭环与刷新恢复', async ({ page }) => {
 	const stamp = Date.now();
 	await login(page);
-	const { projectId, resourceTitle } = await setupProject(page, stamp);
+	const { projectId, resourceTitle, resourceId } = await setupProject(page, stamp);
 
 	await page.goto(`/projects/${projectId}/book`);
 	await expect(page.getByTestId('learning-book-empty')).toBeVisible();
@@ -98,6 +125,44 @@ test('学习书完整闭环与刷新恢复', async ({ page }) => {
 		'确定性假 Runtime',
 	);
 	await expect(page.getByTestId('learning-book-preview')).toHaveCount(0);
+
+	// 章节编辑与保存：刷新后仍是用户写下的正文。
+	const longContent = [
+		'用户编辑后的章节正文。',
+		...Array.from(
+			{ length: 80 },
+			(_, index) => `长章节第 ${index + 1} 段：用于验证章节内滚动与刷新恢复。`,
+		),
+	].join(String.fromCharCode(10).repeat(2));
+	await page.getByTestId('learning-book-edit').click();
+	await page.getByTestId('learning-book-content-input').fill(longContent);
+	await page.getByTestId('learning-book-save').click();
+	await expect(page.getByTestId('learning-book-content')).toContainText(
+		'用户编辑后的章节正文',
+	);
+	const scrollBox = page.getByTestId('learning-book-scroll');
+	await scrollBox.evaluate((element) => {
+		element.scrollTop = 420;
+		element.dispatchEvent(new Event('scroll'));
+	});
+	await expect.poll(() => scrollBox.evaluate((element) => element.scrollTop)).toBeGreaterThan(300);
+	await page.reload();
+	await expect(page.getByTestId('learning-book-content')).toContainText(
+		'用户编辑后的章节正文',
+	);
+	await expect
+		.poll(() => page.getByTestId('learning-book-scroll').evaluate((element) => element.scrollTop))
+		.toBeGreaterThan(300);
+
+	// 引用重新核验：一致时明确标注，并可打开资料段落。
+	await page.getByTestId('learning-book-chapter-citations-verify-p0').click();
+	await expect(
+		page.getByTestId('learning-book-chapter-citations-current-p0'),
+	).toContainText('与生成时一致');
+	await page.getByTestId('learning-book-chapter-citations-open-p0').click();
+	await expect(page).toHaveURL(/\/read\/.*paragraph=p0/);
+	await page.goBack();
+	await expect(page.getByTestId('learning-book-reader')).toBeVisible();
 
 	// 章节练习：出题 → 确认创建评估 → 实际作答。
 	await page.getByTestId('learning-book-create-practice').click();
@@ -131,15 +196,41 @@ test('学习书完整闭环与刷新恢复', async ({ page }) => {
 	// 回到学习书并刷新：已确认章节仍可读，阅读位置恢复。
 	await page.goto(`/projects/${projectId}/book`);
 	await expect(page.getByTestId('learning-book-content')).toContainText(
-		'确定性假 Runtime',
+		'用户编辑后的章节正文',
 	);
 	await page.reload();
 	await expect(page.getByTestId('learning-book-content')).toContainText(
-		'确定性假 Runtime',
+		'用户编辑后的章节正文',
 	);
 
-	// 390px 下不出现页面级横向溢出。
+	// 资料正文变化后：引用明确标注“与生成时不同”，可查看当前段落，
+	// 但不再显示生成时的 quote/sourceName。
+	changeResourceText(
+		resourceId,
+		['完全不同的当前段落。', '', '第二段也已变化。'].join(String.fromCharCode(10)),
+	);
+	await page.reload();
+	await expect(page.getByTestId('learning-book-chapter-citations')).toContainText(
+		'与生成时不同',
+	);
+	const changedCitation = page.getByTestId('learning-book-citation-p0');
+	await expect(changedCitation).not.toContainText('确定性假 Runtime');
+	await page.getByTestId('learning-book-chapter-citations-verify-p0').click();
+	await expect(
+		page.getByTestId('learning-book-chapter-citations-current-p0'),
+	).toContainText('与生成时不同');
+	await expect(
+		page.getByTestId('learning-book-chapter-citations-current-p0'),
+	).toContainText('完全不同的当前段落');
+
+	// 390px 下不出现页面级横向溢出；引用操作仍可用。
 	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(
+		page.getByTestId('learning-book-chapter-citations-verify-p0'),
+	).toBeVisible();
+	await expect(
+		page.getByTestId('learning-book-chapter-citations-open-p0'),
+	).toBeVisible();
 	const overflow = await page.evaluate(
 		() => document.documentElement.scrollWidth - window.innerWidth,
 	);
