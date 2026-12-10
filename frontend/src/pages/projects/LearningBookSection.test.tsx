@@ -25,6 +25,8 @@ const mocks = vi.hoisted(() => ({
 	discardPreview: vi.fn(),
 	createPractice: vi.fn(),
 	confirmPractice: vi.fn(),
+	position: null as string | null,
+	savePosition: vi.fn(),
 }));
 
 vi.mock('@/hooks/use-learning-data', () => ({
@@ -98,8 +100,8 @@ vi.mock('@/hooks/use-learning-book', () => ({
 		isPending: false,
 		error: null,
 	}),
-	loadLearningBookPosition: () => null,
-	saveLearningBookPosition: vi.fn(),
+	loadLearningBookPosition: () => mocks.position,
+	saveLearningBookPosition: mocks.savePosition,
 }));
 
 const project: LearningProject = {
@@ -210,6 +212,7 @@ describe('学习书页面', () => {
 		mocks.book = { data: null, isLoading: false, error: null };
 		mocks.chapter = { data: null, isLoading: false, error: null };
 		mocks.resources = { data: [], isLoading: false };
+		mocks.position = null;
 	});
 
 	it('没有学习书时创建并带入选定资料', async () => {
@@ -267,6 +270,33 @@ describe('学习书页面', () => {
 		expect(mocks.createPractice.mock.calls[0][0]).toMatchObject({
 			chapterId: 'chapter-1',
 		});
+	});
+
+	it('刷新时恢复有效章节位置，缺失章节回退到第一章', async () => {
+		const book = confirmedBook();
+		book.chapters.push({
+			id: 'chapter-2',
+			position: 1,
+			title: '第二章',
+			status: 'outline',
+			version: 1,
+			hasContent: false,
+		});
+		mocks.book = { data: book, isLoading: false, error: null };
+		mocks.chapter = { data: chapterView(false), isLoading: false, error: null };
+		mocks.position = 'missing-chapter';
+		render(<LearningBookSection project={project} />);
+		await waitFor(() => expect(screen.getByTestId('learning-book-reader')).toBeTruthy());
+		expect(screen.getByTestId('learning-book-chapter-chapter-1').className).toContain(
+			'bg-muted',
+		);
+		fireEvent.click(screen.getByTestId('learning-book-chapter-chapter-2'));
+		expect(mocks.savePosition).toHaveBeenCalledWith(
+			'user-a',
+			'project-1',
+			'book-1',
+			'chapter-2',
+		);
 	});
 
 	it('引用不可用时隐藏旧引文并说明原因', async () => {

@@ -437,9 +437,11 @@ function ChapterReader({
 function OutlineEditor({
 	book,
 	projectId,
+	confirmed = false,
 }: {
 	book: LearningBook;
 	projectId: string;
+	confirmed?: boolean;
 }) {
 	const generate = useGenerateLearningBookOutline(projectId, book.id);
 	const add = useAddLearningBookChapter(projectId, book.id);
@@ -470,9 +472,11 @@ function OutlineEditor({
 	return (
 		<Card data-testid="learning-book-outline">
 			<CardHeader>
-				<CardTitle className="text-base">大纲草稿</CardTitle>
+				<CardTitle className="text-base">{confirmed ? '章节结构' : '大纲草稿'}</CardTitle>
 				<CardDescription>
-					生成后可增删空章、改标题和排序；确认前可反复调整。确认后仍可新增空章与排序。
+					{confirmed
+						? '可新增空章、改标题和排序；已有正文或待审预览的章节不能删除。'
+						: '生成后可增删空章、改标题和排序；确认前可反复调整。'}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">
@@ -581,33 +585,41 @@ function OutlineEditor({
 					</Button>
 				</div>
 				{error && <p className="text-sm text-destructive" data-testid="learning-book-outline-error">{error}</p>}
-				<div className="flex flex-wrap gap-2">
-					<Button
-						disabled={busy}
-						onClick={() =>
-							generate.mutate({
-								clientRequestId: requestId(),
-								expectedOutlineVersion: book.outlineVersion,
-							})
-						}
-						data-testid="learning-book-generate-outline"
-					>
-						{generate.isPending ? '生成中…' : book.chapters.length ? '重新生成大纲' : '生成大纲'}
-					</Button>
-					<Button
-						variant="secondary"
-						disabled={busy || !book.chapters.length}
-						onClick={() =>
-							confirm.mutate({ expectedOutlineVersion: book.outlineVersion })
-						}
-						data-testid="learning-book-confirm-outline"
-					>
-						确认大纲
-					</Button>
-				</div>
-				<p className="text-xs text-muted-foreground">
-					重新生成会调用模型，可能产生费用；已有正文时不会覆盖。
-				</p>
+				{!confirmed && (
+					<>
+						<div className="flex flex-wrap gap-2">
+							<Button
+								disabled={busy}
+								onClick={() =>
+									generate.mutate({
+										clientRequestId: requestId(),
+										expectedOutlineVersion: book.outlineVersion,
+									})
+								}
+								data-testid="learning-book-generate-outline"
+							>
+								{generate.isPending
+									? '生成中…'
+									: book.chapters.length
+										? '重新生成大纲'
+										: '生成大纲'}
+							</Button>
+							<Button
+								variant="secondary"
+								disabled={busy || !book.chapters.length}
+								onClick={() =>
+									confirm.mutate({ expectedOutlineVersion: book.outlineVersion })
+								}
+								data-testid="learning-book-confirm-outline"
+							>
+								确认大纲
+							</Button>
+						</div>
+						<p className="text-xs text-muted-foreground">
+							重新生成会调用模型，可能产生费用；已有正文时不会覆盖。
+						</p>
+					</>
+				)}
 			</CardContent>
 		</Card>
 	);
@@ -791,6 +803,8 @@ export function LearningBookSection({ project }: { project: LearningProject }) {
 			{book.status === 'outline_draft' ? (
 				<OutlineEditor book={book} projectId={project.id} />
 			) : (
+				<div className="space-y-4">
+					<OutlineEditor book={book} projectId={project.id} confirmed />
 				<div className="grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
 					<Card className="self-start">
 						<CardHeader>
@@ -826,6 +840,7 @@ export function LearningBookSection({ project }: { project: LearningProject }) {
 					) : (
 						<p className="text-sm text-muted-foreground">请选择一个章节。</p>
 					)}
+				</div>
 				</div>
 			)}
 		</div>

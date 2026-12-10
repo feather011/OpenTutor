@@ -101,6 +101,8 @@ export const learningKeys = {
 		['learning', 'activities', userId, 'project', projectId, 'limit', limit] as const,
 	/** 导师会话的公共前缀：失效与身份隔离都按它。 */
 	mentorSessions: (userId: string) => ['learning', 'mentor-sessions', userId] as const,
+	learningBook: (userId: string, projectId = '') =>
+		['learning', 'learning-book', userId, 'project', projectId] as const,
 	mentorSession: (userId: string, sessionId: string) =>
 		['learning', 'mentor-sessions', userId, sessionId] as const,
 	mentorMessages: (userId: string, sessionId: string) =>
