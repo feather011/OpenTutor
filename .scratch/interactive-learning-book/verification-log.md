@@ -467,3 +467,15 @@ PG 临时容器 `opentutor-v2-pg-books` 已删除，无 `opentutor_test_%` 残�
 - 章节滚动：新增 `opentutor.learning-book-scroll.v1:<user>:<project>:<book>:<chapter>` 键，按章节保存/恢复阅读容器 `scrollTop`；键包含账号、项目、书、章，组件测试断言隔离；缺失章节回退沿用原逻辑并测试。
 - Playwright `e2e/learning-book.spec.ts` 扩展（隔离 SQLite + Fake Runtime）：章节编辑保存→刷新；80 段长章节滚动至 420→刷新恢复；引用重新核验/打开资料段落；通过 `OT_E2E_DB_PATH` 在隔离库改写 `resource_files.content`，刷新后引用显示“与生成时不同”、旧 quote 不出现、当前段落可查看；练习→实际作答→刷新；桌面与 390px 均验证操作可用且无横向溢出。变更状态注入仅用于浏览器展示对照，后端正文变化过滤由 SQLite/PG 测试覆盖。
 - 结果：Playwright **1 passed**；组件 `LearningBookSection.test.tsx` 9 passed；Mock 学习书测试 3 passed；前端全量 **67 files / 1063 tests passed**；`npm run typecheck`、`npm run lint`、`npm run build` 通过；后端引用过滤相关 **73 passed**（来源/练习/章节/API/评估/题库）。
+
+## 2026-12-10 — 引用页面内重新核验回修
+
+- 问题：引用组件只在首次核验时读取一次；页面停留期间资料变化后，再次核验仍显示旧的“已核验”与 quote，第二次点击不会重新请求。
+- 回修：每次点击都直接调用 `getResourceSegment` 重新读取当前段落；用返回文本的 SHA-256 与引用 `textSha256` 比对：
+  - 一致 → 状态更新为“已核验”，显示“当前段落（与生成时一致）”；
+  - 不同 → 立即隐藏旧 quote/sourceName，状态“与生成时不同”，显示当前段落；
+  - 资料移出/删除/读取失败 → 状态“不可用”，隐藏旧 quote，明确不可继续视为已核验；
+  - 请求序号防止旧响应覆盖新结果，核验中禁用重复点击。
+- 组件测试新增“页面不刷新、资料变化、连续两次核验、随后删除”路径：第二次核验读取新正文，第三次失败后状态变不可用且旧 quote 消失；`LearningBookSection.test.tsx` **10 passed**。
+- Playwright 扩展：不刷新页面连续两次改写正文并分别核验（第二次必须读到新正文），刷新后服务端仍 changed，页面停留期间删除资料后再次核验变 unavailable；桌面与 390px 均通过。
+- 结果：Playwright 学习书闭环 **1 passed**；前端全量 **67 files / 1064 tests passed**；typecheck、lint、build 通过。

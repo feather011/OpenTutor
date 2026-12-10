@@ -10,7 +10,7 @@
 | 后端测试 | `uv run pytest tests` | 1005 collected，974 passed，31 skipped（SQLite；3 项既有条件跳过 + 28 项 PostgreSQL 定向在无 `OT_TEST_POSTGRES_URL` 时跳过） |
 | 前端静态检查 | `npm run lint` / `npm run typecheck` | 通过 |
 | 前端构建 | `npm run build` | 通过 |
-| 前端测试 | `node scripts/run-tests.mjs run --maxWorkers=2` | 67 files / 1063 tests passed |
+| 前端测试 | `node scripts/run-tests.mjs run --maxWorkers=2` | 67 files / 1064 tests passed |
 | 规格 | `openspec validate --all --strict` | 41 passed（38 个主规格 + 2 个已取消的 Lab 变更 + 1 个进行中的学习书变更） |
 | E2E | Playwright：网页快照 3 项（repeat 6）、导师/建议 19 项、既有沉浸阅读 9 项、学习书 1 项 | 2026-12-10 学习书闭环 **1 passed**（隔离 SQLite/Fake Runtime：资料→大纲→章节→预览→练习→实际作答→刷新恢复→390px）；2026-12-09 导师教学方式、导师、建议与学习主线 **20 passed**；更早结果见历史记录 |
 | PostgreSQL | 真实 PG：执行视图并发读取、apply、来源竞争定向套件（2026-12-06）；网页导入重复确认、项目删除重放与 quota 跨 TTL 定向（2026-12-08） | 2026-12-06 套件 23 passed、1 skipped（本轮未重跑）；2026-12-08 网页导入定向 2 passed（PostgreSQL 18，独立库，`pg_blocking_pids` 证实等待）；不是 PG 全量 |
