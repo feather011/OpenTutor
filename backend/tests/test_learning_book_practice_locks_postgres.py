@@ -32,6 +32,7 @@ from app.domain.learning_book_sources import (
 from app.domain.projects import ProjectDraft, ProjectService
 from app.domain.resources import ResourcePatch, ResourceService
 from app.domain.tasks import delete_tasks_for_project
+from app.models.activity import ActivityRow
 from app.models.assessment import AssessmentRow
 from app.models.learning_book import LearningBookChapterRow, LearningBookRow
 from app.models.mentor import MentorExerciseDraftRow
@@ -572,6 +573,62 @@ async def test_project_delete_holds_project_and_confirm_is_not_found(
                 (await session.scalar(select(func.count()).select_from(LearningBookRow))) or 0
             )
         assert books == 0
+    finally:
+        release.set()
+        await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_concurrent_confirmation_returns_same_assessment(
+    postgres_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = create_database(postgres_database_url)
+    ids = await _setup(database)
+    held, release = asyncio.Event(), asyncio.Event()
+    pids: asyncio.Queue[int] = asyncio.Queue()
+    original = LearningBookPracticeService._lock_project
+
+    async def paused(session, user_id, project_id):
+        await pids.put(await _pid(session))
+        await original(session, user_id, project_id)
+        if not held.is_set():
+            held.set()
+            await release.wait()
+
+    monkeypatch.setattr(LearningBookPracticeService, "_lock_project", staticmethod(paused))
+    try:
+        first = asyncio.create_task(_practice(database).confirm("user-a", ids["draft_id"]))
+        await asyncio.wait_for(held.wait(), 10)
+        first_pid = await pids.get()
+        second = asyncio.create_task(_practice(database).confirm("user-a", ids["draft_id"]))
+        second_pid = await asyncio.wait_for(pids.get(), 10)
+        await _wait_blocked(database.session_factory, second_pid)
+        async with database.session_factory() as monitor:
+            blocking = await monitor.scalar(
+                text("SELECT pg_blocking_pids(:pid)"), {"pid": second_pid}
+            )
+        assert first_pid in blocking
+        release.set()
+        a, b = await asyncio.wait_for(asyncio.gather(first, second), 10)
+        assert a.assessment_id == b.assessment_id
+        assert a.assessment_id is not None
+        assert await _assessment_count(database) == 1
+        async with database.session_factory() as session:
+            activities = int(
+                (
+                    await session.scalar(
+                        select(func.count())
+                        .select_from(ActivityRow)
+                        .where(ActivityRow.kind == "assessment")
+                    )
+                )
+                or 0
+            )
+            stored = await session.scalar(
+                select(MentorExerciseDraftRow).where(MentorExerciseDraftRow.id == ids["draft_id"])
+            )
+        assert activities == 1
+        assert stored is not None and stored.status == "confirmed"
     finally:
         release.set()
         await database.dispose()

@@ -434,7 +434,7 @@ PG 临时容器 `opentutor-v2-pg-books` 已删除，无 `opentutor_test_%` 残�
 - 隔离 E2E 数据库 `backend/var/e2e-learning-book.db` 与临时 PG 容器已清理；未触碰既有容器/数据库。
 - 未验证：真实 Provider 的章节质量/长度稳定性/引用选择；PostgreSQL 全量（仅定向）；多进程部署；跨设备位置；
   长章节性能；预览放弃的两连接并发竞争（确认已测；放弃为幂等状态更新）。
-- 最终全量：`uv run pytest -q` **1002 collected / 972 passed / 30 skipped**（exit 0；跳过为 3 项既有条件跳过 + 27 项 PostgreSQL 定向在无 `OT_TEST_POSTGRES_URL` 时跳过）。本节静态检查同时复跑通过。
+- 最终全量：`uv run pytest -q` **1005 collected / 974 passed / 31 skipped**（exit 0；跳过为 3 项既有条件跳过 + 28 项 PostgreSQL 定向在无 `OT_TEST_POSTGRES_URL` 时跳过）。本节静态检查同时复跑通过。
 - 前端全量：`node scripts/run-tests.mjs run --maxWorkers=2` **67 files / 1059 tests passed**；`npm run typecheck`、`npm run lint`、`npm run build` 通过。
 
 ## 2026-12-10 — 验收边界回修（重放过滤、哈希结果、练习锁序、预览竞争）
@@ -445,3 +445,18 @@ PG 临时容器 `opentutor-v2-pg-books` 已删除，无 `opentutor_test_%` 残�
 - PostgreSQL 定向新增：确认 vs 资料移出、章节编辑、项目删除各两种先后顺序（6 passed），断言 `pg_blocking_pids` 等待、无失效评估/孤儿；预览并发放弃、确认/放弃竞争（2 passed，至多一次生效）。全部 PG 定向 **27 passed**（临时 PG18，端口 15440，容器已删除）。
 - SQLite 受影响测试：学习书练习/章节/大纲/API/来源/删除 + 评估/题库/来源 82 passed；评估与题库既有引用兼容测试通过。
 - 静态：`ruff check .`、`ruff format --check .`（247 files）、`mypy app tests`（206 source files）通过。
+
+## 2026-12-10 — 书练习并发重复确认回修
+
+- 根因：确认事务虽锁定项目/书/章节，但草稿行在等待前已被会话读过，`SELECT ... FOR UPDATE` 默认复用身份映射中的旧 `pending` 状态；两个请求都可能看到 pending 并各建一份评估。
+- 回修：
+  - 项目锁改为 no-op `UPDATE learning_projects SET updated_at = updated_at`：SQLite 首次写入即取得写事务锁，PostgreSQL 取得项目行锁，均在读取草稿前串行化。
+  - 草稿锁查询加 `populate_existing`，等待后强制读取数据库最新状态。
+  - 创建评估前执行条件领取 `UPDATE ... WHERE status='pending'` → `confirming`；失败回滚恢复 pending，成功与评估创建同事务提交。
+  - 输家条件更新 rowcount=0，回滚后重读已确认草稿并返回同一评估；评估已删除时保留 `learning_book_practice_assessment_missing` 冲突。
+- 新增正式测试：
+  - PostgreSQL 两连接：第一请求持项目锁，第二请求经 `pg_blocking_pids` 证实等待；返回同一 assessmentId，数据库仅 1 份评估、1 条 assessment 活动、草稿 confirmed。
+  - SQLite 两并发确认：均返回同一评估，1 份评估/活动。
+  - 失败回滚：资料移出 → 409、草稿 pending、0 评估；重新关联后确认成功，1 评估/活动。
+  - 评估删除后重复确认冲突（既有语义）。
+- 结果：PG 定向 **28 passed**（临时 PG18，端口 15440，容器已删除）；受影响 SQLite 72 passed；`ruff check .`、`format --check`（247 files）、`mypy app tests`（206 files）通过。

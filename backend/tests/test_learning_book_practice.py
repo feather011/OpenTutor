@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 from datetime import UTC, datetime
@@ -24,6 +25,7 @@ from app.domain.mentor_credentials import CredentialPayload
 from app.domain.projects import ProjectDraft, ProjectService
 from app.domain.question_bank import QuestionBankService
 from app.domain.resources import ResourcePatch, ResourceService
+from app.models.activity import ActivityRow
 from app.models.assessment import AssessmentQuestionRow, AssessmentRow
 from app.models.learning_book import LearningBookChapterRow, LearningBookRow
 from app.models.mentor import MentorExerciseDraftRow
@@ -362,6 +364,54 @@ async def test_repeat_confirm_rejects_deleted_assessment(
 
 
 @pytest.mark.asyncio
+async def test_failed_confirmation_rolls_back_and_can_retry(
+    migrated_database_url: str,
+) -> None:
+    database = create_database(migrated_database_url)
+    runtime = PracticeRuntime("placeholder")
+    service, _mentor, project_id, resource_id, book_id, chapter_id = await _setup(database, runtime)
+    try:
+        draft = await service.generate(
+            "user-a", book_id, project_id, chapter_id, client_request_id="practice-1"
+        )
+        async with database.session_factory() as session:
+            await ResourceService(session).update(
+                "user-a", resource_id, ResourcePatch(project_ids=())
+            )
+        with pytest.raises(Conflict):
+            await service.confirm("user-a", draft.id)
+        async with database.session_factory() as session:
+            stored = await session.scalar(
+                select(MentorExerciseDraftRow).where(MentorExerciseDraftRow.id == draft.id)
+            )
+            assessments = await session.scalar(select(func.count()).select_from(AssessmentRow))
+        assert stored is not None and stored.status == "pending"
+        assert assessments == 0
+
+        async with database.session_factory() as session:
+            await ResourceService(session).update(
+                "user-a", resource_id, ResourcePatch(project_ids=(project_id,))
+            )
+        confirmed = await service.confirm("user-a", draft.id)
+        assert confirmed.assessment_id
+        async with database.session_factory() as session:
+            assessments = await session.scalar(select(func.count()).select_from(AssessmentRow))
+            activities = await session.scalar(
+                select(func.count())
+                .select_from(ActivityRow)
+                .where(ActivityRow.kind == "assessment")
+            )
+            stored = await session.scalar(
+                select(MentorExerciseDraftRow).where(MentorExerciseDraftRow.id == draft.id)
+            )
+        assert assessments == 1
+        assert activities == 1
+        assert stored is not None and stored.status == "confirmed"
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.asyncio
 async def test_replay_and_read_filter_citations_after_source_changes(
     migrated_database_url: str,
 ) -> None:
@@ -511,5 +561,43 @@ async def test_assessment_result_and_bank_hide_old_hashed_quotes(
             changed_item = item_view.source["citations"][0]
             assert changed_item["status"] == "changed"
             assert changed_item["quote"] == ""
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_concurrent_confirmation_creates_one_assessment_on_sqlite(
+    migrated_database_url: str,
+) -> None:
+    database = create_database(migrated_database_url)
+    runtime = PracticeRuntime("placeholder")
+    service, _mentor, project_id, _resource_id, book_id, chapter_id = await _setup(
+        database, runtime
+    )
+    try:
+        draft = await service.generate(
+            "user-a", book_id, project_id, chapter_id, client_request_id="practice-1"
+        )
+        results = await asyncio.gather(
+            service.confirm("user-a", draft.id),
+            service.confirm("user-a", draft.id),
+            return_exceptions=True,
+        )
+        successes = [result for result in results if isinstance(result, type(draft))]
+        assert len(successes) == 2
+        assert successes[0].assessment_id == successes[1].assessment_id
+        async with database.session_factory() as session:
+            assessments = await session.scalar(select(func.count()).select_from(AssessmentRow))
+            activities = await session.scalar(
+                select(func.count())
+                .select_from(ActivityRow)
+                .where(ActivityRow.kind == "assessment")
+            )
+            stored = await session.scalar(
+                select(MentorExerciseDraftRow).where(MentorExerciseDraftRow.id == draft.id)
+            )
+        assert assessments == 1
+        assert activities == 1
+        assert stored is not None and stored.status == "confirmed"
     finally:
         await database.dispose()

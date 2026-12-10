@@ -12,7 +12,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errors import Conflict, ResourceNotFound
@@ -252,23 +252,12 @@ class LearningBookPracticeService:
                     MentorExerciseDraftRow.book_chapter_id == chapter.id,
                 )
                 .with_for_update()
+                .execution_options(populate_existing=True)
             )
             if draft is None:
                 raise ResourceNotFound("练习草稿不存在")
             if draft.status == "confirmed":
-                if draft.assessment_id:
-                    exists = await session.scalar(
-                        select(AssessmentRow.id).where(
-                            AssessmentRow.id == draft.assessment_id,
-                            AssessmentRow.user_id == user_id,
-                        )
-                    )
-                    if exists is None:
-                        raise Conflict(
-                            "该练习关联的评估已被删除。",
-                            code="learning_book_practice_assessment_missing",
-                        )
-                return self._dto(draft, book_id, project_id)
+                return await self._confirmed_dto(session, draft, user_id, book_id, project_id)
             if draft.status != "pending":
                 raise Conflict("练习草稿当前状态不能确认")
 
@@ -310,6 +299,45 @@ class LearningBookPracticeService:
             sources = tuple(
                 {"citations": list(question.get("citations", []))} for question in questions
             )
+
+            # Conditional claim makes SQLite and PostgreSQL agree on one winner:
+            # the loser re-reads the committed row and returns the same assessment.
+            claim_token = uuid.uuid4().hex
+            claimed_at = utc_now()
+            claimed = await session.execute(
+                update(MentorExerciseDraftRow)
+                .where(
+                    MentorExerciseDraftRow.id == draft_id,
+                    MentorExerciseDraftRow.user_id == user_id,
+                    MentorExerciseDraftRow.origin == "book",
+                    MentorExerciseDraftRow.book_chapter_id == chapter.id,
+                    MentorExerciseDraftRow.status == "pending",
+                )
+                .values(
+                    status="confirming",
+                    confirmation_started_at=claimed_at,
+                    confirmation_token=claim_token,
+                    updated_at=claimed_at,
+                )
+            )
+            if int(getattr(claimed, "rowcount", 0) or 0) != 1:
+                await session.rollback()
+                fresh = await session.scalar(
+                    select(MentorExerciseDraftRow)
+                    .where(
+                        MentorExerciseDraftRow.id == draft_id,
+                        MentorExerciseDraftRow.user_id == user_id,
+                        MentorExerciseDraftRow.origin == "book",
+                        MentorExerciseDraftRow.book_chapter_id == chapter.id,
+                    )
+                    .execution_options(populate_existing=True)
+                )
+                if fresh is not None and fresh.status == "confirmed":
+                    return await self._confirmed_dto(session, fresh, user_id, book_id, project_id)
+                raise Conflict(
+                    "练习草稿正在确认，请稍后重试。",
+                    code="learning_book_practice_confirmation_in_progress",
+                )
             assessment = await AssessmentService(session).create_without_commit(
                 user_id,
                 AssessmentDraft(
@@ -329,18 +357,42 @@ class LearningBookPracticeService:
             await session.commit()
             return self._dto(draft, book_id, project_id)
 
+    async def _confirmed_dto(
+        self,
+        session: AsyncSession,
+        draft: MentorExerciseDraftRow,
+        user_id: str,
+        book_id: str,
+        project_id: str,
+    ) -> BookPracticeDraft:
+        if draft.assessment_id:
+            exists = await session.scalar(
+                select(AssessmentRow.id).where(
+                    AssessmentRow.id == draft.assessment_id,
+                    AssessmentRow.user_id == user_id,
+                )
+            )
+            if exists is None:
+                raise Conflict(
+                    "该练习关联的评估已被删除。",
+                    code="learning_book_practice_assessment_missing",
+                )
+        return self._dto(draft, book_id, project_id)
+
     @staticmethod
     async def _lock_project(session: AsyncSession, user_id: str, project_id: str) -> None:
-        project = await session.scalar(
-            select(LearningProjectRow.id)
+        # A no-op UPDATE takes the project write lock on both SQLite and
+        # PostgreSQL before any draft read; the conditional claim below then sees
+        # the winner's committed state instead of a stale pre-lock snapshot.
+        result = await session.execute(
+            update(LearningProjectRow)
             .where(
                 LearningProjectRow.id == project_id,
                 LearningProjectRow.user_id == user_id,
             )
-            .with_for_update()
-            .execution_options(populate_existing=True)
+            .values(updated_at=LearningProjectRow.updated_at)
         )
-        if project is None:
+        if int(getattr(result, "rowcount", 0) or 0) != 1:
             raise ResourceNotFound("练习草稿不存在")
 
     @staticmethod
