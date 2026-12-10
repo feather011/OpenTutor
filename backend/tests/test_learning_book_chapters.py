@@ -13,6 +13,7 @@ from sqlalchemy import select, update
 from app.core.errors import ApiError, Conflict, ResourceNotFound
 from app.db.session import create_database
 from app.domain.learning_book_chapters import ChapterPreviewService
+from app.domain.learning_book_outline import LearningBookOutlineService
 from app.domain.mentor_credentials import CredentialPayload
 from app.domain.projects import ProjectDraft, ProjectService
 from app.domain.resources import ResourcePatch, ResourceService
@@ -471,6 +472,40 @@ async def test_invalid_output_fails_run_without_preview_and_replays_failure(
         assert replay.run.status == "failed"
         assert replay.preview is None
         assert runtime.calls == 1
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_chapter_with_pending_preview_cannot_be_deleted(
+    migrated_database_url: str,
+) -> None:
+    database = create_database(migrated_database_url)
+    runtime = ScriptedRuntime("placeholder")
+    project_id, resource_id, book_id, chapter_id = await _setup(database, runtime)
+    runtime.output = _chapter_output(resource_id)
+    try:
+        service = _service(database, runtime)
+        generated = await service.generate_chapter(
+            "user-a",
+            book_id,
+            project_id,
+            chapter_id,
+            client_request_id="req-1",
+            expected_chapter_version=1,
+        )
+        assert generated.preview is not None
+        outline = LearningBookOutlineService(database.session_factory, runtime, FakeCredentials())
+        with pytest.raises(Conflict) as raised:
+            await outline.delete_chapter(
+                "user-a",
+                book_id,
+                project_id,
+                chapter_id,
+                expected_outline_version=2,
+            )
+        assert raised.value.code == "learning_book_preview_pending"
+        assert (await _chapter(database, chapter_id)).id == chapter_id
     finally:
         await database.dispose()
 

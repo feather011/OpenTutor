@@ -208,6 +208,33 @@ async def test_generate_book_practice_keeps_origin_and_hashes(
         accessible = await service.get("user-a", draft.id)
         assert accessible.id == draft.id
         assert accessible.questions[0]["citations"][0]["available"] is True
+
+        async with database.session_factory() as session:
+            session.add(
+                MentorExerciseDraftRow(
+                    id="mentor-draft-1",
+                    user_id="user-a",
+                    project_id=project_id,
+                    session_id=None,
+                    book_chapter_id=None,
+                    resource_ids=[],
+                    payload={"title": "导师练习", "questions": []},
+                    status="pending",
+                    assessment_id=None,
+                    validation=None,
+                    origin="mentor",
+                    client_request_id="mentor-request-1",
+                    confirmation_started_at=None,
+                    confirmation_token=None,
+                    created_at=datetime.now(UTC),
+                    updated_at=datetime.now(UTC),
+                )
+            )
+            await session.commit()
+        with pytest.raises(ResourceNotFound):
+            await service.get("user-a", "mentor-draft-1")
+        with pytest.raises(ResourceNotFound):
+            await service.confirm("user-a", "mentor-draft-1")
     finally:
         await database.dispose()
 

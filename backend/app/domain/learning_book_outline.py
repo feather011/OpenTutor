@@ -17,6 +17,7 @@ from app.core.time import ensure_utc, next_updated_at, utc_now
 from app.domain.learning_book_runs import request_fingerprint
 from app.domain.learning_book_sources import SourceSnapshot, build_source_snapshot
 from app.models.learning_book import (
+    LearningBookChapterPreviewRow,
     LearningBookChapterRow,
     LearningBookGenerationRunRow,
     LearningBookRow,
@@ -456,6 +457,17 @@ class LearningBookOutlineService:
             if chapter.content.strip() or chapter.status != "outline":
                 raise Conflict(
                     "已有正文的章节不能从大纲删除。", code="learning_book_chapter_has_content"
+                )
+            pending_preview = await session.scalar(
+                select(LearningBookChapterPreviewRow.id).where(
+                    LearningBookChapterPreviewRow.chapter_id == chapter_id,
+                    LearningBookChapterPreviewRow.status == "pending",
+                )
+            )
+            if pending_preview is not None:
+                raise Conflict(
+                    "章节有待审预览，不能删除。",
+                    code="learning_book_preview_pending",
                 )
             active = await session.scalar(
                 select(LearningBookGenerationRunRow).where(
