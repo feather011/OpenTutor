@@ -1,9 +1,9 @@
 # Tasks
 
-## 1. 设计评审（本轮不勾选）
+## 1. 设计评审
 
 > 已确认的产品方向：一项目一书（首版限制）、显式删除/重新开始、确认后仍可新增空章/改标题/排序、引用变化可对照但不称原文、项目内单一入口、预算/保留可配置、练习作为同一首版后续切片且完整验收含作答。
-> 资源锁切片已独立验证：SQLite 8、PostgreSQL 定向 10（资源行串行化、项目删除/资源删除、零关联、A 删除后关联 B、FK 级联）；书操作参与的等待矩阵仍未实现，页面、生成、练习均未验证。不得把本组标为整体通过。
+> 设计经多轮 Codex 复核与用户决定回修；资源锁切片最初以 SQLite 8、PostgreSQL 定向 10 验证。归档前书操作等待矩阵、页面、生成与练习已补齐：PostgreSQL 定向 28、Playwright 学习书闭环 1、前端 1068、后端 1005/974/31。真实 Provider 质量、PostgreSQL 全量、多进程与跨设备位置等边界见验证记录。
 
 - [x] 1.1 评审 proposal/design/spec，确认一项目一书、删除/重新开始、确认后新增空章与排序、预览版本策略、第七页签与 390px。经多轮 Codex 设计复核与用户决定回修，最终 Playwright 覆盖第七页签与 390px。
 - [x] 1.2 确认资源行+项目锁协议已在资源切片验证，并明确书操作参与的等待矩阵（书生成/确认/练习确认与项目、资源删除交错）。真实 PostgreSQL 定向 28 passed，覆盖书删除/资源删除/项目删除及练习确认两种顺序。
@@ -13,7 +13,7 @@
 
 - [x] 2.1 新增 `learning_books`、`learning_book_chapters`、`learning_book_generation_runs`、`learning_book_chapter_previews` 模型与迁移；验证空库 upgrade 与旧行无回填。
 - [x] 2.2 增加 active outline/book、active chapter 可空唯一列、request id 唯一约束、FK/索引；验证每 book 一个 active outline run、每 chapter 一个 active chapter run。
-- [x] 2.3 为练习草稿增加 `book_chapter_id` 与索引；验证 mentor/reading 旧数据与查询不受影响。审计：claim/draft/return 按 origin 过滤，`_complete_confirmation` 尚未复核；唯一约束仍是 user+client_request_id 全局共享，书请求 ID 必须全局唯一，后续书练习入口需再补 origin/章节校验。
+- [x] 2.3 为练习草稿增加 `book_chapter_id` 与索引；验证 mentor/reading 旧数据与查询不受影响。归档时审计：claim/draft/return 按 origin 过滤，mentor `_complete_confirmation` 复核 origin；书练习使用独立原子确认路径，按 project→book→chapter→draft 加锁并复核章节/哈希；唯一约束仍是 user+client_request_id 全局共享，因此书请求 ID 必须全局唯一。
 - [x] 2.4 实现降级保护：存在书/章节/run/预览/book 草稿时拒绝；空数据可 downgrade 后重新 upgrade；SQLite 与 PG 分别记录。
 
 ## 3. 来源快照与引用
