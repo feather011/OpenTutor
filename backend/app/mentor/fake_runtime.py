@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from collections.abc import AsyncIterator
 from datetime import datetime
 from typing import Any
@@ -63,6 +64,65 @@ class FakeMentorRuntime:
         self.validate_credential(credential_payload)
         if "触发无效输出" in user_content or "触发无效输出" in system_prompt:
             return "这不是 JSON"
+        if "大纲规划器" in system_prompt:
+            return json.dumps(
+                {
+                    "status": "ok",
+                    "chapters": [
+                        {"title": "资料概览", "summary": "认识所选资料"},
+                        {"title": "核心概念", "summary": "理解关键概念"},
+                        {"title": "练习与巩固", "summary": "用练习检验理解"},
+                    ],
+                },
+                ensure_ascii=False,
+            )
+        if "章节撰写器" in system_prompt:
+            match = re.search(r"\[([^\s\]]+) p0\]", user_content)
+            resource_id = match.group(1) if match else ""
+            return json.dumps(
+                {
+                    "status": "ok",
+                    "content": "这是确定性假 Runtime 生成的演示正文，不是真实模型输出。",
+                    "citations": (
+                        [{"resourceId": resource_id, "paragraphId": "p0"}] if resource_id else []
+                    ),
+                },
+                ensure_ascii=False,
+            )
+        if "出题助手" in system_prompt:
+            marker = "原文段落（JSON）："
+            try:
+                sources = json.loads(user_content.rsplit(marker, 1)[1].strip())
+            except (KeyError, json.JSONDecodeError):
+                sources = []
+            resource_id = (
+                str(sources[0].get("resourceId", ""))
+                if isinstance(sources, list) and sources and isinstance(sources[0], dict)
+                else ""
+            )
+            try:
+                first_title = str(sources[0].get("sourceName", "资料"))
+            except (IndexError, AttributeError):
+                first_title = "资料"
+            return json.dumps(
+                {
+                    "questions": [
+                        {
+                            "prompt": f"演示题 {index + 1}：这段资料的主题是什么？",
+                            "options": [first_title, "与资料无关的主题"],
+                            "correctIndex": 0,
+                            "explanation": "确定性假 Runtime 的演示解析。",
+                            "citations": (
+                                [{"resourceId": resource_id, "paragraphId": "p0"}]
+                                if resource_id
+                                else []
+                            ),
+                        }
+                        for index in range(2)
+                    ]
+                },
+                ensure_ascii=False,
+            )
         path_marker = "路径证据（JSON）："
         if path_marker in user_content:
             try:

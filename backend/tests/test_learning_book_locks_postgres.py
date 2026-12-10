@@ -22,11 +22,17 @@ from sqlalchemy import func, select, text
 from app.core.errors import ResourceNotFound
 from app.db.session import create_database
 from app.domain import projects as projects_module
+from app.domain.learning_book_chapters import ChapterPreviewService
 from app.domain.learning_book_deletion import LearningBookService
 from app.domain.projects import ProjectDraft, ProjectService
 from app.domain.resources import ResourceService
 from app.domain.tasks import delete_tasks_for_project as _delete_tasks_for_project
-from app.models.learning_book import LearningBookChapterRow, LearningBookRow
+from app.models.learning_book import (
+    LearningBookChapterPreviewRow,
+    LearningBookChapterRow,
+    LearningBookGenerationRunRow,
+    LearningBookRow,
+)
 from app.models.learning_project import LearningProjectRow
 from app.models.resource import ResourceRow
 from app.models.resource_project import ResourceProjectRow
@@ -322,4 +328,129 @@ async def test_project_delete_wins_and_book_delete_returns_not_found(
         assert await _count(database, LearningProjectRow) == 0
     finally:
         release.set()
+        await database.dispose()
+
+
+class _Runtime:
+    def validate_credential(self, credential: dict[str, object]) -> None:
+        del credential
+
+    async def complete(self, *args: object, **kwargs: object) -> str:
+        del args, kwargs
+        raise AssertionError("confirmation must not call the model")
+
+
+class _Credentials:
+    async def load(self, user_id: str):
+        del user_id
+        return None
+
+
+@pytest.mark.asyncio
+async def test_concurrent_preview_confirmation_updates_once(
+    postgres_database_url: str,
+) -> None:
+    database = create_database(postgres_database_url)
+    project_id = await _project(database)
+    book_id = await _book(database, project_id)
+    now = datetime.now(UTC)
+    chapter_id = str(uuid4())
+    preview_id = str(uuid4())
+    async with database.session_factory() as session:
+        book = await session.scalar(select(LearningBookRow).where(LearningBookRow.id == book_id))
+        assert book is not None
+        chapter = await session.scalar(
+            select(LearningBookChapterRow).where(LearningBookChapterRow.book_id == book_id)
+        )
+        assert chapter is not None
+        chapter_id = chapter.id
+        run_id = str(uuid4())
+        session.add(
+            LearningBookGenerationRunRow(
+                id=run_id,
+                user_id="user-a",
+                book_id=book_id,
+                chapter_id=chapter_id,
+                kind="chapter",
+                status="succeeded",
+                claim_token="token",
+                lease_expires_at=now,
+                request_fingerprint="fp",
+                client_request_id="concurrent-request",
+                base_outline_version=2,
+                base_chapter_version=2,
+                sources_snapshot={},
+                result={},
+                error_code=None,
+                active_outline_book_id=None,
+                active_chapter_id=None,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        await session.flush()
+        session.add(
+            LearningBookChapterPreviewRow(
+                id=preview_id,
+                user_id="user-a",
+                book_id=book_id,
+                chapter_id=chapter_id,
+                run_id=run_id,
+                base_chapter_version=2,
+                content="并发确认正文",
+                citations=[],
+                sources_digest="digest",
+                status="pending",
+                confirmed_chapter_version=None,
+                result_digest=None,
+                active_chapter_id=chapter_id,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        await session.commit()
+    service = ChapterPreviewService(
+        database.session_factory,
+        _Runtime(),
+        _Credentials(),
+    )
+    try:
+        results = await asyncio.wait_for(
+            asyncio.gather(
+                service.confirm_preview(
+                    "user-a",
+                    book_id,
+                    project_id,
+                    chapter_id,
+                    preview_id,
+                    expected_chapter_version=2,
+                ),
+                service.confirm_preview(
+                    "user-a",
+                    book_id,
+                    project_id,
+                    chapter_id,
+                    preview_id,
+                    expected_chapter_version=2,
+                ),
+            ),
+            15,
+        )
+        assert [result.chapter_version for result in results] == [3, 3]
+        assert sorted(result.replayed for result in results) == [False, True]
+        async with database.session_factory() as session:
+            chapter_after = await session.scalar(
+                select(LearningBookChapterRow).where(LearningBookChapterRow.id == chapter_id)
+            )
+            preview_after = await session.scalar(
+                select(LearningBookChapterPreviewRow).where(
+                    LearningBookChapterPreviewRow.id == preview_id
+                )
+            )
+        assert chapter_after is not None and chapter_after.version == 3
+        assert preview_after is not None
+        assert preview_after.status == "confirmed"
+        assert preview_after.confirmed_chapter_version == 3
+        assert preview_after.active_chapter_id is None
+    finally:
         await database.dispose()
