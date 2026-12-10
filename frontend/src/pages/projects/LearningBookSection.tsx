@@ -100,16 +100,39 @@ function CitationItem({
 	projectId: string;
 	testPrefix: string;
 }) {
-	const [verification, setVerification] = useState<CitationVerification | null>(null);
+	const citationFingerprint = JSON.stringify([
+		citation.resourceId,
+		citation.paragraphId,
+		citation.textSha256,
+		citation.status,
+		citation.available,
+		citation.sourceName,
+		citation.quote,
+	]);
+	const [verification, setVerification] = useState<{
+		fingerprint: string;
+		result: CitationVerification;
+	} | null>(null);
 	const requestRef = useRef(0);
+	useEffect(() => {
+		// New server citation data invalidates any local verification and any
+		// in-flight request that started against the previous hash/status.
+		requestRef.current += 1;
+	}, [citationFingerprint]);
+	const effective =
+		verification?.fingerprint === citationFingerprint ? verification.result : null;
 	const canInspect = citation.status === 'available' || citation.status === 'changed';
-	const statusKind = verification?.status ?? citation.status;
+	const statusKind = effective?.status ?? citation.status;
 	const openHref = `/read/${citation.resourceId}?projectId=${encodeURIComponent(projectId)}&paragraph=${encodeURIComponent(citation.paragraphId)}`;
 
 	async function verify() {
 		const sequence = requestRef.current + 1;
 		requestRef.current = sequence;
-		setVerification({ status: 'checking' });
+		const fingerprintAtRequest = citationFingerprint;
+		setVerification({
+			fingerprint: fingerprintAtRequest,
+			result: { status: 'checking' },
+		});
 		try {
 			const segment = await getResourceSegment(
 				citation.resourceId,
@@ -127,18 +150,34 @@ function CitationItem({
 			if (requestRef.current !== sequence) {
 				return;
 			}
-			setVerification({
-				status: matches ? 'available' : 'changed',
-				text: segment.text,
-				sourceName: segment.sourceName,
+			setVerification((current) => {
+				if (current && current.fingerprint !== fingerprintAtRequest) {
+					return current;
+				}
+				return {
+					fingerprint: fingerprintAtRequest,
+					result: {
+						status: matches ? 'available' : 'changed',
+						text: segment.text,
+						sourceName: segment.sourceName,
+					},
+				};
 			});
 		} catch {
 			if (requestRef.current !== sequence) {
 				return;
 			}
-			setVerification({
-				status: 'unavailable',
-				reason: '资料已移出、删除，或当前段落无法读取；不能继续视为已核验。',
+			setVerification((current) => {
+				if (current && current.fingerprint !== fingerprintAtRequest) {
+					return current;
+				}
+				return {
+					fingerprint: fingerprintAtRequest,
+					result: {
+						status: 'unavailable',
+						reason: '资料已移出、删除，或当前段落无法读取；不能继续视为已核验。',
+					},
+				};
 			});
 		}
 	}
@@ -152,15 +191,15 @@ function CitationItem({
 					? '与生成时不同'
 					: '不可用';
 	const sourceName =
-		verification && verification.status !== 'checking' && verification.status !== 'unavailable'
-			? verification.sourceName || '当前来源'
-			: verification?.status === 'unavailable'
+		effective && effective.status !== 'checking' && effective.status !== 'unavailable'
+			? effective.sourceName || '当前来源'
+			: effective?.status === 'unavailable'
 				? '来源不可用'
 				: citation.sourceName || '来源不可用';
-	const showOldQuote = verification === null && Boolean(citation.quote);
+	const showOldQuote = effective === null && Boolean(citation.quote);
 	const currentText =
-		verification && (verification.status === 'available' || verification.status === 'changed')
-			? verification.text
+		effective && (effective.status === 'available' || effective.status === 'changed')
+			? effective.text
 			: null;
 
 	return (
@@ -182,7 +221,7 @@ function CitationItem({
 			</div>
 			{showOldQuote ? (
 				<blockquote className="mt-2 border-l-2 pl-3">{citation.quote}</blockquote>
-			) : verification === null ? (
+			) : effective === null ? (
 				<p className="mt-2 text-muted-foreground">
 					{citation.reason ??
 						'原文暂不可核验；章节正文仍保留，但不应当作已核验引文。'}
@@ -194,7 +233,7 @@ function CitationItem({
 						size="sm"
 						variant="outline"
 						onClick={verify}
-						disabled={verification?.status === 'checking'}
+						disabled={effective?.status === 'checking'}
 						data-testid={`${testPrefix}-verify-${citation.paragraphId}`}
 					>
 						{statusKind === 'changed' ? '查看当前段落' : '重新核验'}
@@ -208,15 +247,15 @@ function CitationItem({
 					</Link>
 				</div>
 			)}
-			{verification?.status === 'checking' && (
+			{effective?.status === 'checking' && (
 				<p className="mt-2 text-xs text-muted-foreground">正在读取当前段落…</p>
 			)}
-			{verification?.status === 'unavailable' && (
+			{effective?.status === 'unavailable' && (
 				<p
 					className="mt-2 text-xs text-destructive"
 					data-testid={`${testPrefix}-current-error-${citation.paragraphId}`}
 				>
-					{verification.reason}
+					{effective.reason}
 				</p>
 			)}
 			{currentText !== null && (
@@ -225,7 +264,7 @@ function CitationItem({
 					data-testid={`${testPrefix}-current-${citation.paragraphId}`}
 				>
 					<p className="text-xs font-medium">
-						{verification?.status === 'changed'
+						{effective?.status === 'changed'
 							? '当前段落（与生成时不同）'
 							: '当前段落（与生成时一致）'}
 					</p>

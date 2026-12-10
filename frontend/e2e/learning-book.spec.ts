@@ -203,16 +203,27 @@ test('学习书完整闭环与刷新恢复', async ({ page }) => {
 		'用户编辑后的章节正文',
 	);
 
-	// 页面不刷新时资料变化：每次点击都重新读取当前段落，并更新引用状态。
+	// 先完成一次成功核验，随后资料在页面停留期间变化，再通过章节保存让
+	// 服务端返回新的引用数据（不刷新页面），旧核验状态必须立即失效。
+	const verifyCitation = page.getByTestId('learning-book-chapter-citations-verify-p0');
+	await verifyCitation.click();
+	await expect(
+		page.getByTestId('learning-book-chapter-citations-current-p0'),
+	).toContainText('与生成时一致');
 	changeResourceText(
 		resourceId,
 		['完全不同的当前段落。', '', '第二段也已变化。'].join(String.fromCharCode(10)),
 	);
-	const verifyCitation = page.getByTestId('learning-book-chapter-citations-verify-p0');
-	await verifyCitation.click();
+	await page.getByTestId('learning-book-edit').click();
+	await page.getByTestId('learning-book-content-input').fill('触发服务端引用刷新。');
+	await page.getByTestId('learning-book-save').click();
 	await expect(
 		page.getByTestId('learning-book-chapter-citations-status-p0'),
 	).toContainText('与生成时不同');
+	await expect(
+		page.getByTestId('learning-book-chapter-citations-current-p0'),
+	).toHaveCount(0);
+	await verifyCitation.click();
 	await expect(
 		page.getByTestId('learning-book-chapter-citations-current-p0'),
 	).toContainText('完全不同的当前段落');

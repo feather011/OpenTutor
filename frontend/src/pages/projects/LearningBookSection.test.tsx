@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createHash } from 'node:crypto';
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -484,5 +484,185 @@ describe('学习书页面', () => {
 			'Δ = b² − 4ac',
 		);
 		expect(mocks.getSegment).toHaveBeenCalledTimes(3);
+	});
+
+	it('服务端引用变为不可用后清除本地核验状态和旧引用', async () => {
+		mocks.book = { data: confirmedBook(), isLoading: false, error: null };
+		mocks.chapter = { data: chapterView(false), isLoading: false, error: null };
+		mocks.segment = { text: 'Δ = b² − 4ac', sourceName: '讲义' };
+		const view = render(
+			<MemoryRouter>
+				<LearningBookSection project={project} />
+			</MemoryRouter>,
+		);
+		fireEvent.click(await screen.findByTestId('learning-book-chapter-citations-verify-p0'));
+		await waitFor(() =>
+			expect(
+				screen.getByTestId('learning-book-chapter-citations-current-p0'),
+			).toBeTruthy(),
+		);
+
+		const unavailable = chapterView(false);
+		unavailable.citations[0] = {
+			...unavailable.citations[0],
+			available: false,
+			status: 'unavailable',
+			quote: '',
+			sourceName: '',
+			reason: '资料已删除或移出项目',
+		};
+		mocks.chapter = { data: unavailable, isLoading: false, error: null };
+		view.rerender(
+			<MemoryRouter>
+				<LearningBookSection project={project} />
+			</MemoryRouter>,
+		);
+		expect(
+			screen.getByTestId('learning-book-chapter-citations-status-p0').textContent,
+		).toBe('不可用');
+		expect(screen.queryByTestId('learning-book-chapter-citations-current-p0')).toBeNull();
+		expect(screen.getByTestId('learning-book-citation-p0').textContent).not.toContain(
+			'Δ = b² − 4ac',
+		);
+	});
+
+	it('服务端引用变为 changed 后不保留旧的“已核验”状态', async () => {
+		mocks.book = { data: confirmedBook(), isLoading: false, error: null };
+		mocks.chapter = { data: chapterView(false), isLoading: false, error: null };
+		mocks.segment = { text: 'Δ = b² − 4ac', sourceName: '讲义' };
+		const view = render(
+			<MemoryRouter>
+				<LearningBookSection project={project} />
+			</MemoryRouter>,
+		);
+		fireEvent.click(await screen.findByTestId('learning-book-chapter-citations-verify-p0'));
+		await waitFor(() =>
+			expect(
+				screen.getByTestId('learning-book-chapter-citations-status-p0').textContent,
+			).toBe('已核验'),
+		);
+
+		const changed = chapterView(false);
+		changed.citations[0] = {
+			...changed.citations[0],
+			available: false,
+			status: 'changed',
+			quote: '',
+			sourceName: '',
+			reason: '当前正文与生成时不同',
+		};
+		mocks.chapter = { data: changed, isLoading: false, error: null };
+		view.rerender(
+			<MemoryRouter>
+				<LearningBookSection project={project} />
+			</MemoryRouter>,
+		);
+		expect(
+			screen.getByTestId('learning-book-chapter-citations-status-p0').textContent,
+		).toBe('与生成时不同');
+		expect(screen.queryByTestId('learning-book-chapter-citations-current-p0')).toBeNull();
+		expect(screen.getByTestId('learning-book-citation-p0').textContent).not.toContain(
+			'Δ = b² − 4ac',
+		);
+	});
+
+	it('同资源段落哈希替换后旧核验结果失效，并按新哈希重新核验', async () => {
+		const newText = '替换后的段落正文。';
+		const newHash = createHash('sha256').update(newText).digest('hex');
+		mocks.book = { data: confirmedBook(), isLoading: false, error: null };
+		mocks.chapter = { data: chapterView(false), isLoading: false, error: null };
+		mocks.segment = { text: 'Δ = b² − 4ac', sourceName: '讲义' };
+		const view = render(
+			<MemoryRouter>
+				<LearningBookSection project={project} />
+			</MemoryRouter>,
+		);
+		fireEvent.click(await screen.findByTestId('learning-book-chapter-citations-verify-p0'));
+		await waitFor(() =>
+			expect(
+				screen.getByTestId('learning-book-chapter-citations-status-p0').textContent,
+			).toBe('已核验'),
+		);
+
+		const replaced = chapterView(false);
+		replaced.citations[0] = {
+			...replaced.citations[0],
+			textSha256: newHash,
+			quote: newText,
+		};
+		mocks.chapter = { data: replaced, isLoading: false, error: null };
+		view.rerender(
+			<MemoryRouter>
+				<LearningBookSection project={project} />
+			</MemoryRouter>,
+		);
+		expect(screen.queryByTestId('learning-book-chapter-citations-current-p0')).toBeNull();
+
+		mocks.segment = { text: newText, sourceName: '讲义' };
+		fireEvent.click(screen.getByTestId('learning-book-chapter-citations-verify-p0'));
+		await waitFor(() =>
+			expect(
+				screen.getByTestId('learning-book-chapter-citations-current-p0').textContent,
+			).toContain(newText),
+		);
+		expect(
+			screen.getByTestId('learning-book-chapter-citations-status-p0').textContent,
+		).toBe('已核验');
+	});
+
+	it('旧核验请求晚返回时不能覆盖新的服务端引用状态', async () => {
+		let resolveOld: ((value: {
+			resourceId: string;
+			resourceTitle: string;
+			paragraphId: string;
+			text: string;
+			sourceName: string;
+		}) => void) | null = null;
+		mocks.book = { data: confirmedBook(), isLoading: false, error: null };
+		mocks.chapter = { data: chapterView(false), isLoading: false, error: null };
+		mocks.getSegment.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					resolveOld = resolve;
+				}),
+		);
+		const view = render(
+			<MemoryRouter>
+				<LearningBookSection project={project} />
+			</MemoryRouter>,
+		);
+		fireEvent.click(await screen.findByTestId('learning-book-chapter-citations-verify-p0'));
+
+		const changed = chapterView(false);
+		changed.citations[0] = {
+			...changed.citations[0],
+			available: false,
+			status: 'changed',
+			quote: '',
+			sourceName: '',
+			reason: '当前正文与生成时不同',
+		};
+		mocks.chapter = { data: changed, isLoading: false, error: null };
+		view.rerender(
+			<MemoryRouter>
+				<LearningBookSection project={project} />
+			</MemoryRouter>,
+		);
+		await act(async () => {
+			resolveOld?.({
+				resourceId: 'resource-1',
+				resourceTitle: '讲义',
+				paragraphId: 'p0',
+				text: '旧请求返回的正文',
+				sourceName: '讲义',
+			});
+		});
+		expect(
+			screen.getByTestId('learning-book-chapter-citations-status-p0').textContent,
+		).toBe('与生成时不同');
+		expect(screen.queryByTestId('learning-book-chapter-citations-current-p0')).toBeNull();
+		expect(screen.getByTestId('learning-book-citation-p0').textContent).not.toContain(
+			'旧请求返回的正文',
+		);
 	});
 });
