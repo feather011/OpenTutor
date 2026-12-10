@@ -261,6 +261,7 @@ async def test_confirm_creates_one_assessment_and_revalidates_sources(
         confirmed = await service.confirm("user-a", draft.id)
         assert confirmed.status == "confirmed"
         assert confirmed.assessment_id
+        assert confirmed.questions == []
         async with database.session_factory() as session:
             count = await session.scalar(select(func.count()).select_from(AssessmentRow))
         assert count == 1

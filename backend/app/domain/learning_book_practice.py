@@ -423,6 +423,11 @@ class LearningBookPracticeService:
         questions: list[dict[str, Any]] | None = None,
     ) -> BookPracticeDraft:
         payload = draft.payload if isinstance(draft.payload, dict) else {}
+        resolved = questions if questions is not None else self._questions(draft)
+        if draft.status == "confirmed":
+            # After the assessment exists, answers must not be returned by the
+            # draft endpoint; the assessment read API hides them until submit.
+            resolved = []
         return BookPracticeDraft(
             id=draft.id,
             book_id=book_id,
@@ -430,7 +435,7 @@ class LearningBookPracticeService:
             project_id=project_id,
             title=str(payload.get("title") or "章节练习"),
             resource_ids=list(draft.resource_ids or ()),
-            questions=questions if questions is not None else self._questions(draft),
+            questions=resolved,
             status=draft.status,
             assessment_id=draft.assessment_id,
             created_at=draft.created_at,
