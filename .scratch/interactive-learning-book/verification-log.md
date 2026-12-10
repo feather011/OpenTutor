@@ -364,3 +364,24 @@ PG 临时容器 `opentutor-v2-pg-books` 已删除，无 `opentutor_test_%` 残�
   PG 迁移 `tests/test_learning_books_postgres.py` **5 passed**（端口 15440，容器已删除）。
 - 3.3 的练习响应过滤与生成/确认入口并发复核留待入口接通；任务未勾选。
 - 静态检查通过；全量 **952 collected，934 passed，18 skipped**（exit 0）。
+
+## 2026-12-10 — 大纲生成、结构编辑与确认（4.1、4.3）
+
+- 新增 `app/domain/learning_book_outline.py`：
+  - `LearningBookOutlineService.generate_outline`：先锁项目→书，校验 outline 草稿/版本，生成有界来源快照，
+    按 user+client_request_id 做请求幂等；同 ID 成功重放返回当前书且不再次调用模型，同 ID 不同输入 409；
+    active outline run（lease 未过期）409，过期 lease 标记 stale 后由新请求接替；递增 generation_epoch。
+  - 模型调用在事务外；结果落库前重新锁项目/书，校验 claim token、run 仍 running、状态仍草稿且
+    outline_version 未变；否则标记 superseded/冲突，旧 worker 不覆盖新大纲。
+  - 输出严格校验：JSON、status=ok、1–20 章、标题非空且唯一、标题/摘要长度；失败列 failed + error_code，
+    不创建章节、不递增 outline_version。
+  - 章节结构：新增空章（任意位置）、改标题、整表排序（必须包含全部章节）、删除空章；均以
+    outline_version 为 CAS，active outline run 期间 409；确认后仍允许新增空章/改名/排序/删除空章，
+    但含正文或非 outline 状态的章节不可删除。
+  - `confirm_outline`：仅草稿可确认，校验版本、outline_stale、active run 与至少一章；重复确认幂等。
+- 测试 `tests/test_learning_book_outline.py`（7 passed）：生成占位/版本递增/outline_stale 清除、
+  同 ID 重放不重复调用、过期版本不调用模型、无效输出 failed 无副作用、active/过期 run、
+  确认版本与重复确认、确认后结构编辑、正文保护与删除后重排；并断言未创建任务/评估/知识点/计划。
+- 未实现：预览/待审章节删除校验（待预览切片）、来源内容变化后生成前重新授权（3.4）。
+- 静态检查：`ruff check .`、`ruff format --check .`（235 files）、`mypy app tests`（194 source files）通过；
+  全量 `uv run pytest -q` **959 collected / 941 passed / 18 skipped**（exit 0）。
