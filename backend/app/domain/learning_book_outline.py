@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 from dataclasses import dataclass
 from datetime import timedelta
@@ -15,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errors import ApiError, Conflict, InvalidInput, ResourceNotFound
 from app.core.time import ensure_utc, next_updated_at, utc_now
+from app.domain.learning_book_runs import request_fingerprint
 from app.domain.learning_book_sources import SourceSnapshot, build_source_snapshot
 from app.models.learning_book import (
     LearningBookChapterRow,
@@ -123,12 +123,16 @@ def parse_outline_output(raw: str, snapshot: SourceSnapshot) -> list[OutlineChap
     return result
 
 
-def _fingerprint(kind: str, book_id: str, resource_ids: list[str]) -> str:
-    raw = json.dumps(
-        {"kind": kind, "book": book_id, "resources": resource_ids},
-        sort_keys=True,
+def _outline_fingerprint(user_id: str, book_id: str, version: int, resource_ids: list[str]) -> str:
+    return request_fingerprint(
+        user_id=user_id,
+        book_id=book_id,
+        kind="outline",
+        chapter_id=None,
+        base_outline_version=version,
+        base_chapter_version=None,
+        selected_resource_ids=resource_ids,
     )
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 class LearningBookOutlineService:
@@ -254,7 +258,12 @@ class LearningBookOutlineService:
         async with self._session_factory() as session:
             await self._lock_project(session, user_id, project_id)
             book = await self._lock_book(session, user_id, book_id, project_id)
-            fingerprint = _fingerprint("outline", book_id, list(book.selected_resource_ids or ()))
+            fingerprint = _outline_fingerprint(
+                user_id,
+                book_id,
+                expected_outline_version,
+                list(book.selected_resource_ids or ()),
+            )
             existing = await session.scalar(
                 select(LearningBookGenerationRunRow).where(
                     LearningBookGenerationRunRow.user_id == user_id,

@@ -176,11 +176,21 @@ async def test_generate_outline_creates_chapters_and_replays_request(
             book_id,
             project_id,
             client_request_id="req-1",
-            expected_outline_version=2,
+            expected_outline_version=1,
         )
         assert runtime.calls == 1
         assert replay.outline_version == 2
         assert len(await _chapters(database, book_id)) == 2
+        with pytest.raises(Conflict) as reused:
+            await service.generate_outline(
+                "user-a",
+                book_id,
+                project_id,
+                client_request_id="req-1",
+                expected_outline_version=2,
+            )
+        assert reused.value.code == "learning_book_request_conflict"
+        assert runtime.calls == 1
 
         async with database.session_factory() as session:
             for table in ("tasks", "assessments", "knowledge_nodes", "plan_entries"):
