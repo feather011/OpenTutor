@@ -434,5 +434,5 @@ PG 临时容器 `opentutor-v2-pg-books` 已删除，无 `opentutor_test_%` 残�
 - 隔离 E2E 数据库 `backend/var/e2e-learning-book.db` 与临时 PG 容器已清理；未触碰既有容器/数据库。
 - 未验证：真实 Provider 的章节质量/长度稳定性/引用选择；PostgreSQL 全量（仅定向）；多进程部署；跨设备位置；
   长章节性能；预览放弃的两连接并发竞争（确认已测；放弃为幂等状态更新）。
-- 最终全量：`uv run pytest -q` **991 collected / 969 passed / 22 skipped**（exit 0；跳过为 3 项既有条件跳过 + 19 项 PostgreSQL 定向在无 `OT_TEST_POSTGRES_URL` 时跳过）。
+- 最终全量：`uv run pytest -q` **991 collected / 969 passed / 22 skipped**（exit 0；跳过为 3 项既有条件跳过 + 19 项 PostgreSQL 定向在无 `OT_TEST_POSTGRES_URL` 时跳过）。最终代码（含练习答案隐藏与章节重放状态映射）再次全量 exit 0；本节静态检查同时复跑通过。
 - 前端全量：`node scripts/run-tests.mjs run --maxWorkers=2` **67 files / 1059 tests passed**；`npm run typecheck`、`npm run lint`、`npm run build` 通过。
