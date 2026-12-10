@@ -479,3 +479,14 @@ PG 临时容器 `opentutor-v2-pg-books` 已删除，无 `opentutor_test_%` 残�
 - 组件测试新增“页面不刷新、资料变化、连续两次核验、随后删除”路径：第二次核验读取新正文，第三次失败后状态变不可用且旧 quote 消失；`LearningBookSection.test.tsx` **10 passed**。
 - Playwright 扩展：不刷新页面连续两次改写正文并分别核验（第二次必须读到新正文），刷新后服务端仍 changed，页面停留期间删除资料后再次核验变 unavailable；桌面与 390px 均通过。
 - 结果：Playwright 学习书闭环 **1 passed**；前端全量 **67 files / 1064 tests passed**；typecheck、lint、build 通过。
+
+## 2026-12-10 — 引用本地核验状态与服务端数据同步
+
+- 问题：引用组件把本地核验结果与首次 props 混用；服务端章节重新返回 changed/unavailable 或同段落新哈希时，旧“已核验”/当前段落仍可能残留；旧核验请求晚返回也可能覆盖新状态。
+- 回修：
+  - 为每个引用计算服务端身份指纹（resourceId、paragraphId、textSha256、status、available、sourceName、quote）。
+  - 本地核验结果只在与当前指纹一致时生效；服务端数据变化后旧结果立即失效，状态/quote 以新 props 为准。
+  - 指纹变化时递增请求序号；响应使用函数式更新，拒绝用旧指纹结果覆盖新指纹状态。
+- 组件回归新增 4 项：核验成功后服务端变为 unavailable、变为 changed、同资源段落新哈希替换、旧请求晚返回；`LearningBookSection.test.tsx` **14 passed**。
+- Playwright 新增“不刷新页面”路径：先核验成功，改写正文后通过章节保存触发服务端返回新引用数据，旧核验立即失效并显示 changed；随后连续核验读取新正文；刷新后仍 changed；页面停留期间删除资料后核验变 unavailable。学习书闭环 **1 passed**。
+- 结果：前端全量 **67 files / 1068 tests passed**；typecheck、lint、build 通过；OpenSpec 41/41。

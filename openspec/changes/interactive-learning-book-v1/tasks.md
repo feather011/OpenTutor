@@ -81,7 +81,7 @@
 ## 11. 集成与浏览器
 
 - [x] 11.1 后端定向与全量：`uv run pytest tests`、`ruff check .`、`ruff format --check .`、`mypy app tests`；记录结果。全量 1005 collected / 974 passed / 31 skipped；静态检查通过。
-- [x] 11.2 前端全量：`node scripts/run-tests.mjs run --maxWorkers=2`、`npm run typecheck`、`npm run lint`、`npm run build`。67 files / 1064 tests passed；其余均通过。
+- [x] 11.2 前端全量：`node scripts/run-tests.mjs run --maxWorkers=2`、`npm run typecheck`、`npm run lint`、`npm run build`。67 files / 1068 tests passed；其余均通过。
 - [x] 11.3 Playwright（隔离 SQLite + Fake Runtime）：大纲→确认→章节→预览→编辑保存→长章节滚动刷新→引用核验/打开段落→正文变化对照→练习→实际作答→刷新恢复；桌面与 390px 均验证。失败/超时/旧 worker/并发由后端定向测试覆盖。
 - [x] 11.4 记录未验证项：真实 Provider 质量、PG 全量、多进程部署、跨设备位置、长章节性能。
 
