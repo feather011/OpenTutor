@@ -74,15 +74,15 @@
 
 - [x] 10.1 实现书/大纲/章节/预览/运行/删除 API 与错误码；测试契约、幂等与过期版本。
 - [x] 10.2 项目页新增唯一“学习书”第七页签；390px Playwright 验证入口可点击、无页面横向溢出。
-- [x] 10.3 实现大纲（含确认后新增空章/排序）、章节阅读/编辑、预览确认/放弃、引用展开与不可用/已变化状态。
+- [x] 10.3 实现大纲（含确认后新增空章/排序）、章节阅读/编辑、预览确认/放弃、引用重新核验/打开资料段落、不可用/已变化状态（已变化明确标注“与生成时不同”）。
 - [x] 10.4 实现练习草稿预览/确认与评估跳转；测试失败重试与既有评估回归。
-- [x] 10.5 实现刷新恢复书/章节/active run/pending preview 与 localStorage 位置；测试缺失章节回退。
+- [x] 10.5 实现刷新恢复书/章节/active run/pending preview、所选章节与章节内滚动位置；测试长章节中段刷新恢复、缺失章节回退、账号/项目/书/章节键隔离。
 
 ## 11. 集成与浏览器
 
-- [x] 11.1 后端定向与全量：`uv run pytest tests`、`ruff check .`、`ruff format --check .`、`mypy app tests`；记录结果。全量 991 collected / 969 passed / 22 skipped；静态检查通过。
-- [x] 11.2 前端全量：`node scripts/run-tests.mjs run --maxWorkers=2`、`npm run typecheck`、`npm run lint`、`npm run build`。67 files / 1059 tests passed；其余均通过。
-- [x] 11.3 Playwright（隔离 SQLite + Fake Runtime）：大纲→确认→章节→预览→练习→实际作答→刷新恢复→390px。失败/超时/旧 worker/并发/资源变化由后端定向测试覆盖，未全部重复搬进浏览器。
+- [x] 11.1 后端定向与全量：`uv run pytest tests`、`ruff check .`、`ruff format --check .`、`mypy app tests`；记录结果。全量 1005 collected / 974 passed / 31 skipped；静态检查通过。
+- [x] 11.2 前端全量：`node scripts/run-tests.mjs run --maxWorkers=2`、`npm run typecheck`、`npm run lint`、`npm run build`。67 files / 1063 tests passed；其余均通过。
+- [x] 11.3 Playwright（隔离 SQLite + Fake Runtime）：大纲→确认→章节→预览→编辑保存→长章节滚动刷新→引用核验/打开段落→正文变化对照→练习→实际作答→刷新恢复；桌面与 390px 均验证。失败/超时/旧 worker/并发由后端定向测试覆盖。
 - [x] 11.4 记录未验证项：真实 Provider 质量、PG 全量、多进程部署、跨设备位置、长章节性能。
 
 ## 12. 文档

@@ -460,3 +460,10 @@ PG 临时容器 `opentutor-v2-pg-books` 已删除，无 `opentutor_test_%` 残�
   - 失败回滚：资料移出 → 409、草稿 pending、0 评估；重新关联后确认成功，1 评估/活动。
   - 评估删除后重复确认冲突（既有语义）。
 - 结果：PG 定向 **28 passed**（临时 PG18，端口 15440，容器已删除）；受影响 SQLite 72 passed；`ruff check .`、`format --check`（247 files）、`mypy app tests`（206 files）通过。
+
+## 2026-12-10 — 学习书整体验收回修（引用核对、章节滚动、浏览器扩展）
+
+- 引用核对：`CitationItem` 对 available/changed 提供“重新核验/查看当前段落”和内联当前文本，并提供 `/read/{resourceId}?projectId=&paragraph=` 链接打开对应段落；available 显示“与生成时一致”，changed 明确显示“与生成时不同”，unavailable 保持无 quote、无核验入口。前端组件测试覆盖三种状态与链接目标。
+- 章节滚动：新增 `opentutor.learning-book-scroll.v1:<user>:<project>:<book>:<chapter>` 键，按章节保存/恢复阅读容器 `scrollTop`；键包含账号、项目、书、章，组件测试断言隔离；缺失章节回退沿用原逻辑并测试。
+- Playwright `e2e/learning-book.spec.ts` 扩展（隔离 SQLite + Fake Runtime）：章节编辑保存→刷新；80 段长章节滚动至 420→刷新恢复；引用重新核验/打开资料段落；通过 `OT_E2E_DB_PATH` 在隔离库改写 `resource_files.content`，刷新后引用显示“与生成时不同”、旧 quote 不出现、当前段落可查看；练习→实际作答→刷新；桌面与 390px 均验证操作可用且无横向溢出。变更状态注入仅用于浏览器展示对照，后端正文变化过滤由 SQLite/PG 测试覆盖。
+- 结果：Playwright **1 passed**；组件 `LearningBookSection.test.tsx` 9 passed；Mock 学习书测试 3 passed；前端全量 **67 files / 1063 tests passed**；`npm run typecheck`、`npm run lint`、`npm run build` 通过；后端引用过滤相关 **73 passed**（来源/练习/章节/API/评估/题库）。
