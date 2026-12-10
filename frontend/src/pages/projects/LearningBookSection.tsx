@@ -9,7 +9,7 @@ import {
 	Trash2Icon,
 	XIcon,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -29,7 +29,9 @@ import type {
 } from '@/domain/learning-book';
 import {
 	loadLearningBookPosition,
+	loadLearningBookScroll,
 	saveLearningBookPosition,
+	saveLearningBookScroll,
 	useAddLearningBookChapter,
 	useConfirmBookPractice,
 	useConfirmLearningBookOutline,
@@ -48,7 +50,10 @@ import {
 	useSession,
 	useUpdateLearningBookChapter,
 } from '@/hooks/use-learning-book';
-import { useLearningResourcesByProject } from '@/hooks/use-learning-data';
+import {
+	useLearningResourcesByProject,
+	useResourceSegment,
+} from '@/hooks/use-learning-data';
 
 function requestId(): string {
 	if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
@@ -64,11 +69,105 @@ function errorText(error: unknown): string | null {
 	return error instanceof Error ? error.message : '操作失败，请稍后重试。';
 }
 
+function CitationItem({
+	citation,
+	projectId,
+	testPrefix,
+}: {
+	citation: LearningBookCitation;
+	projectId: string;
+	testPrefix: string;
+}) {
+	const [revealed, setRevealed] = useState(false);
+	const segment = useResourceSegment(
+		citation.resourceId,
+		citation.paragraphId,
+		projectId,
+		{ enabled: revealed },
+	);
+	const segmentText = segment.data?.text;
+	const canInspect = citation.status === 'available' || citation.status === 'changed';
+	const differs =
+		citation.status === 'changed' ||
+		(revealed && segmentText !== undefined && segmentText !== citation.quote);
+	const openHref = `/read/${citation.resourceId}?projectId=${encodeURIComponent(projectId)}&paragraph=${encodeURIComponent(citation.paragraphId)}`;
+	return (
+		<li
+			className="rounded-md border p-3 text-sm"
+			data-testid={`learning-book-citation-${citation.paragraphId}`}
+		>
+			<div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+				<span>{citation.sourceName || '来源不可用'}</span>
+				{citation.page !== null && <span>第 {citation.page} 页</span>}
+				<span
+					className={
+						citation.status === 'available' ? 'text-emerald-600' : 'text-amber-600'
+					}
+				>
+					{citation.status === 'available'
+						? '已核验'
+						: citation.status === 'changed'
+							? '与生成时不同'
+							: '不可用'}
+				</span>
+			</div>
+			{citation.quote ? (
+				<blockquote className="mt-2 border-l-2 pl-3">{citation.quote}</blockquote>
+			) : (
+				<p className="mt-2 text-muted-foreground">
+					{citation.reason ??
+						'原文暂不可核验；章节正文仍保留，但不应当作已核验引文。'}
+				</p>
+			)}
+			{canInspect && (
+				<div className="mt-2 flex flex-wrap items-center gap-2">
+					<Button
+						size="sm"
+						variant="outline"
+						onClick={() => setRevealed(true)}
+						data-testid={`${testPrefix}-verify-${citation.paragraphId}`}
+					>
+						{citation.status === 'changed' ? '查看当前段落' : '重新核验'}
+					</Button>
+					<Link
+						className="text-xs underline underline-offset-2"
+						to={openHref}
+						data-testid={`${testPrefix}-open-${citation.paragraphId}`}
+					>
+						打开资料段落
+					</Link>
+				</div>
+			)}
+			{revealed && segment.isLoading && (
+				<p className="mt-2 text-xs text-muted-foreground">正在读取当前段落…</p>
+			)}
+			{revealed && segment.error && (
+				<p className="mt-2 text-xs text-destructive" data-testid={`${testPrefix}-current-error-${citation.paragraphId}`}>
+					当前段落不可读取；不能把它当作生成时原文。
+				</p>
+			)}
+			{revealed && segmentText !== undefined && (
+				<div
+					className="mt-2 rounded-md bg-muted/40 p-2"
+					data-testid={`${testPrefix}-current-${citation.paragraphId}`}
+				>
+					<p className="text-xs font-medium">
+						{differs ? '当前段落（与生成时不同）' : '当前段落（与生成时一致）'}
+					</p>
+					<blockquote className="mt-1 border-l-2 pl-3">{segmentText}</blockquote>
+				</div>
+			)}
+		</li>
+	);
+}
+
 function CitationList({
 	citations,
+	projectId,
 	testId = 'learning-book-citations',
 }: {
 	citations: LearningBookCitation[];
+	projectId: string;
 	testId?: string;
 }) {
 	if (!citations.length) {
@@ -77,36 +176,12 @@ function CitationList({
 	return (
 		<ul className="space-y-2" data-testid={testId}>
 			{citations.map((citation) => (
-				<li
+				<CitationItem
 					key={`${citation.resourceId}-${citation.paragraphId}`}
-					className="rounded-md border p-3 text-sm"
-					data-testid={`learning-book-citation-${citation.paragraphId}`}
-				>
-					<div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-						<span>{citation.sourceName || '来源不可用'}</span>
-						{citation.page !== null && <span>第 {citation.page} 页</span>}
-						<span
-							className={
-								citation.status === 'available'
-									? 'text-emerald-600'
-									: 'text-amber-600'
-							}
-						>
-							{citation.status === 'available'
-								? '已核验'
-								: citation.status === 'changed'
-									? '正文已变化'
-									: '不可用'}
-						</span>
-					</div>
-					{citation.quote ? (
-						<blockquote className="mt-2 border-l-2 pl-3">{citation.quote}</blockquote>
-					) : (
-						<p className="mt-2 text-muted-foreground">
-							{citation.reason ?? '原文暂不可核验；章节正文仍保留，但不应当作已核验引文。'}
-						</p>
-					)}
-				</li>
+					citation={citation}
+					projectId={projectId}
+					testPrefix={testId}
+				/>
 			))}
 		</ul>
 	);
@@ -144,6 +219,7 @@ function PreviewPanel({
 				</div>
 				<CitationList
 					citations={preview.citations}
+					projectId={projectId}
 					testId="learning-book-preview-citations"
 				/>
 				{preview.staleBased && (
@@ -300,6 +376,8 @@ function ChapterReader({
 	const chapterQuery = useLearningBookChapter(book.id, projectId, chapterId);
 	const update = useUpdateLearningBookChapter(projectId, book.id);
 	const generate = useGenerateLearningBookChapter(projectId, book.id);
+	const userId = useSession();
+	const scrollRef = useRef<HTMLDivElement | null>(null);
 	const [editing, setEditing] = useState(false);
 	const [draft, setDraft] = useState('');
 	const chapter = chapterQuery.data;
@@ -310,6 +388,16 @@ function ChapterReader({
 			setEditing(false);
 		}
 	}, [chapter]);
+	useEffect(() => {
+		const element = scrollRef.current;
+		if (!element || !chapter) {
+			return;
+		}
+		const saved = loadLearningBookScroll(userId, projectId, book.id, chapter.id);
+		if (saved !== null) {
+			element.scrollTop = saved;
+		}
+	}, [book.id, chapter, projectId, userId]);
 
 	if (chapterQuery.isLoading) {
 		return <p className="text-sm text-muted-foreground">正在读取章节…</p>;
@@ -382,7 +470,21 @@ function ChapterReader({
 					</div>
 				</div>
 			</CardHeader>
-			<CardContent className="space-y-4">
+			<CardContent>
+				<div
+					ref={scrollRef}
+					onScroll={(event) =>
+						saveLearningBookScroll(
+							userId,
+							projectId,
+							book.id,
+							chapter.id,
+							event.currentTarget.scrollTop,
+						)
+					}
+					className="max-h-[70vh] space-y-4 overflow-y-auto pr-1"
+					data-testid="learning-book-scroll"
+				>
 				{chapter.activeRun && (
 					<p className="text-sm text-muted-foreground" data-testid="learning-book-active-run">
 						章节正在生成；刷新后仍会恢复这个状态。
@@ -425,10 +527,12 @@ function ChapterReader({
 					<h3 className="mb-2 text-sm font-medium">原文引用</h3>
 					<CitationList
 						citations={chapter.citations}
+						projectId={projectId}
 						testId="learning-book-chapter-citations"
 					/>
 				</div>
 				<PracticePanel book={book} chapterId={chapter.id} projectId={projectId} />
+				</div>
 			</CardContent>
 		</Card>
 	);

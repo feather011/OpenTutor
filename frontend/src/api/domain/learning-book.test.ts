@@ -12,6 +12,7 @@ import {
 	selectLearningBookSources,
 	updateLearningBookChapter,
 } from './learning-book';
+import { learningBookPositionKey, learningBookScrollKey } from '@/hooks/use-learning-book';
 
 describe('learning book mock flow', () => {
 	it('runs outline → chapter → preview confirmation without model calls', async () => {
@@ -91,5 +92,26 @@ describe('learning book mock flow', () => {
 		await expect(
 			createLearningBook({ projectId, goal: '第二本', selectedResourceIds: [] }),
 		).rejects.toThrow('已有学习书');
+	});
+});
+
+describe('learning book local position keys', () => {
+	it('isolates account, project, book and chapter', () => {
+		const base = learningBookScrollKey('user-a', 'project-1', 'book-1', 'chapter-1');
+		expect(base).not.toBe(
+			learningBookScrollKey('user-b', 'project-1', 'book-1', 'chapter-1'),
+		);
+		expect(base).not.toBe(
+			learningBookScrollKey('user-a', 'project-2', 'book-1', 'chapter-1'),
+		);
+		expect(base).not.toBe(
+			learningBookScrollKey('user-a', 'project-1', 'book-2', 'chapter-1'),
+		);
+		expect(base).not.toBe(
+			learningBookScrollKey('user-a', 'project-1', 'book-1', 'chapter-2'),
+		);
+		expect(learningBookPositionKey('user-a', 'project-1', 'book-1')).not.toBe(
+			learningBookPositionKey('user-b', 'project-1', 'book-1'),
+		);
 	});
 });

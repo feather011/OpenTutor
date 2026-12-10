@@ -297,6 +297,7 @@ export function useDiscardLearningBookPreview(projectId: string, bookId: string 
 // ---------------------------------------------------------------- 阅读位置
 
 const POSITION_PREFIX = 'opentutor.learning-book-position.v1';
+const SCROLL_PREFIX = 'opentutor.learning-book-scroll.v1';
 
 export function learningBookPositionKey(
 	userId: string | null,
@@ -328,6 +329,52 @@ export function saveLearningBookPosition(
 		window.localStorage.setItem(
 			learningBookPositionKey(userId, projectId, bookId),
 			chapterId,
+		);
+	} catch {
+		// 隐私模式或配额耗尽时忽略：阅读位置只是本地便利，不是学习证据。
+	}
+}
+
+export function learningBookScrollKey(
+	userId: string | null,
+	projectId: string,
+	bookId: string,
+	chapterId: string,
+): string {
+	return `${SCROLL_PREFIX}:${userId ?? ''}:${projectId}:${bookId}:${chapterId}`;
+}
+
+export function loadLearningBookScroll(
+	userId: string | null,
+	projectId: string,
+	bookId: string,
+	chapterId: string,
+): number | null {
+	try {
+		const raw = window.localStorage.getItem(
+			learningBookScrollKey(userId, projectId, bookId, chapterId),
+		);
+		if (raw === null) {
+			return null;
+		}
+		const value = Number(raw);
+		return Number.isFinite(value) && value >= 0 ? value : null;
+	} catch {
+		return null;
+	}
+}
+
+export function saveLearningBookScroll(
+	userId: string | null,
+	projectId: string,
+	bookId: string,
+	chapterId: string,
+	scrollTop: number,
+): void {
+	try {
+		window.localStorage.setItem(
+			learningBookScrollKey(userId, projectId, bookId, chapterId),
+			String(Math.max(0, Math.round(scrollTop))),
 		);
 	} catch {
 		// 隐私模式或配额耗尽时忽略：阅读位置只是本地便利，不是学习证据。

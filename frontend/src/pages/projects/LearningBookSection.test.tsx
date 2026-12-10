@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { LearningProject, Resource } from '@/domain/learning';
@@ -27,10 +28,18 @@ const mocks = vi.hoisted(() => ({
 	confirmPractice: vi.fn(),
 	position: null as string | null,
 	savePosition: vi.fn(),
+	segment: null as { text: string; sourceName: string } | null,
+	scroll: 0 as number | null,
+	saveScroll: vi.fn(),
 }));
 
 vi.mock('@/hooks/use-learning-data', () => ({
 	useLearningResourcesByProject: () => mocks.resources,
+	useResourceSegment: () => ({
+		data: mocks.segment,
+		isLoading: false,
+		error: null,
+	}),
 }));
 
 vi.mock('@/hooks/use-learning-book', () => ({
@@ -102,6 +111,8 @@ vi.mock('@/hooks/use-learning-book', () => ({
 	}),
 	loadLearningBookPosition: () => mocks.position,
 	saveLearningBookPosition: mocks.savePosition,
+	loadLearningBookScroll: () => mocks.scroll,
+	saveLearningBookScroll: mocks.saveScroll,
 }));
 
 const project: LearningProject = {
@@ -213,11 +224,17 @@ describe('学习书页面', () => {
 		mocks.chapter = { data: null, isLoading: false, error: null };
 		mocks.resources = { data: [], isLoading: false };
 		mocks.position = null;
+		mocks.segment = null;
+		mocks.scroll = 0;
 	});
 
 	it('没有学习书时创建并带入选定资料', async () => {
 		mocks.resources = { data: [resource], isLoading: false };
-		render(<LearningBookSection project={project} />);
+		render(
+			<MemoryRouter>
+				<LearningBookSection project={project} />
+			</MemoryRouter>,
+		);
 		fireEvent.change(screen.getByTestId('learning-book-goal'), {
 			target: { value: '理解判别式' },
 		});
@@ -232,7 +249,11 @@ describe('学习书页面', () => {
 
 	it('大纲草稿可以生成与确认，确认请求带当前版本', async () => {
 		mocks.book = { data: draftBook(), isLoading: false, error: null };
-		render(<LearningBookSection project={project} />);
+		render(
+			<MemoryRouter>
+				<LearningBookSection project={project} />
+			</MemoryRouter>,
+		);
 		expect(screen.getByTestId('learning-book-outline')).toBeTruthy();
 		fireEvent.click(screen.getByTestId('learning-book-generate-outline'));
 		expect(mocks.generateOutline.mock.calls[0][0]).toMatchObject({
@@ -245,7 +266,11 @@ describe('学习书页面', () => {
 	it('已确认章节展示正文、引用和待审预览，确认预览带章节版本', async () => {
 		mocks.book = { data: confirmedBook(), isLoading: false, error: null };
 		mocks.chapter = { data: chapterView(true), isLoading: false, error: null };
-		render(<LearningBookSection project={project} />);
+		render(
+			<MemoryRouter>
+				<LearningBookSection project={project} />
+			</MemoryRouter>,
+		);
 		await waitFor(() => expect(screen.getByTestId('learning-book-content')).toBeTruthy());
 		expect(screen.getByTestId('learning-book-content').textContent).toContain('已保存正文');
 		expect(screen.getByTestId('learning-book-chapter-citations').textContent).toContain('Δ = b² − 4ac');
@@ -264,7 +289,11 @@ describe('学习书页面', () => {
 	it('可发起章节练习并显示出题状态', async () => {
 		mocks.book = { data: confirmedBook(), isLoading: false, error: null };
 		mocks.chapter = { data: chapterView(false), isLoading: false, error: null };
-		render(<LearningBookSection project={project} />);
+		render(
+			<MemoryRouter>
+				<LearningBookSection project={project} />
+			</MemoryRouter>,
+		);
 		await waitFor(() => expect(screen.getByTestId('learning-book-practice')).toBeTruthy());
 		fireEvent.click(screen.getByTestId('learning-book-create-practice'));
 		expect(mocks.createPractice.mock.calls[0][0]).toMatchObject({
@@ -285,7 +314,11 @@ describe('学习书页面', () => {
 		mocks.book = { data: book, isLoading: false, error: null };
 		mocks.chapter = { data: chapterView(false), isLoading: false, error: null };
 		mocks.position = 'missing-chapter';
-		render(<LearningBookSection project={project} />);
+		render(
+			<MemoryRouter>
+				<LearningBookSection project={project} />
+			</MemoryRouter>,
+		);
 		await waitFor(() => expect(screen.getByTestId('learning-book-reader')).toBeTruthy());
 		expect(screen.getByTestId('learning-book-chapter-chapter-1').className).toContain(
 			'bg-muted',
@@ -311,11 +344,91 @@ describe('学习书页面', () => {
 		};
 		mocks.book = { data: confirmedBook(), isLoading: false, error: null };
 		mocks.chapter = { data: chapter, isLoading: false, error: null };
-		render(<LearningBookSection project={project} />);
+		render(
+			<MemoryRouter>
+				<LearningBookSection project={project} />
+			</MemoryRouter>,
+		);
 		await waitFor(() => expect(screen.getByTestId('learning-book-chapter-citations')).toBeTruthy());
 		expect(screen.getByTestId('learning-book-chapter-citations').textContent).toContain(
 			'资料已删除或移出项目',
 		);
 		expect(screen.getByTestId('learning-book-chapter-citations').textContent).not.toContain('Δ = b²');
+	});
+
+	it('可用引用可以重新核验并打开当前段落', async () => {
+		mocks.book = { data: confirmedBook(), isLoading: false, error: null };
+		mocks.chapter = { data: chapterView(false), isLoading: false, error: null };
+		mocks.segment = { text: 'Δ = b² − 4ac', sourceName: '讲义' };
+		render(
+			<MemoryRouter>
+				<LearningBookSection project={project} />
+			</MemoryRouter>,
+		);
+		await waitFor(() =>
+			expect(screen.getByTestId('learning-book-chapter-citations-verify-p0')).toBeTruthy(),
+		);
+		fireEvent.click(screen.getByTestId('learning-book-chapter-citations-verify-p0'));
+		await waitFor(() =>
+			expect(
+				screen.getByTestId('learning-book-chapter-citations-current-p0').textContent,
+			).toContain('与生成时一致'),
+		);
+		expect(
+			screen.getByTestId('learning-book-chapter-citations-open-p0').getAttribute('href'),
+		).toBe('/read/resource-1?projectId=project-1&paragraph=p0');
+	});
+
+	it('引用已变化时显示当前段落并标注与生成时不同', async () => {
+		const chapter = chapterView(false);
+		chapter.citations[0] = {
+			...chapter.citations[0],
+			available: false,
+			status: 'changed',
+			quote: '',
+			sourceName: '',
+			reason: '当前正文与生成时不同',
+		};
+		mocks.book = { data: confirmedBook(), isLoading: false, error: null };
+		mocks.chapter = { data: chapter, isLoading: false, error: null };
+		mocks.segment = { text: '完全不同的当前正文', sourceName: '讲义' };
+		render(
+			<MemoryRouter>
+				<LearningBookSection project={project} />
+			</MemoryRouter>,
+		);
+		await waitFor(() =>
+			expect(screen.getByTestId('learning-book-chapter-citations-verify-p0')).toBeTruthy(),
+		);
+		fireEvent.click(screen.getByTestId('learning-book-chapter-citations-verify-p0'));
+		await waitFor(() =>
+			expect(
+				screen.getByTestId('learning-book-chapter-citations-current-p0').textContent,
+			).toContain('与生成时不同'),
+		);
+		const current = screen.getByTestId('learning-book-chapter-citations-current-p0');
+		expect(current.textContent).toContain('完全不同的当前正文');
+		expect(current.textContent).not.toContain('Δ = b²');
+	});
+
+	it('章节内滚动位置保存并在刷新后恢复', async () => {
+		mocks.book = { data: confirmedBook(), isLoading: false, error: null };
+		mocks.chapter = { data: chapterView(false), isLoading: false, error: null };
+		mocks.scroll = 420;
+		render(
+			<MemoryRouter>
+				<LearningBookSection project={project} />
+			</MemoryRouter>,
+		);
+		const scroll = await screen.findByTestId('learning-book-scroll');
+		await waitFor(() => expect(scroll.scrollTop).toBe(420));
+		fireEvent.scroll(scroll, { target: { scrollTop: 250 } });
+		expect(mocks.saveScroll).toHaveBeenCalledWith(
+			'user-a',
+			'project-1',
+			'book-1',
+			'chapter-1',
+			250,
+		);
 	});
 });
