@@ -7,10 +7,15 @@ question-bank entries and activities.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+from uuid import uuid4
+
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ResourceNotFound
+from app.core.errors import ApiError, Conflict, InvalidInput, ResourceNotFound
+from app.domain.resource_text import ResourceTextService, ResourceUnreadable
 from app.models.learning_book import (
     LearningBookChapterPreviewRow,
     LearningBookChapterRow,
@@ -78,6 +83,94 @@ async def delete_learning_books_for_project(session: AsyncSession, project_id: s
 class LearningBookService:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
+
+    async def create_book(
+        self,
+        user_id: str,
+        project_id: str,
+        *,
+        goal: str,
+        resource_ids: list[str] | tuple[str, ...] = (),
+    ) -> LearningBookRow:
+        """Create the one book of a project after validating readable sources."""
+        text = goal.strip()
+        if not text:
+            raise InvalidInput("学习目标不能为空")
+        if len(text) > 500:
+            raise InvalidInput("学习目标过长")
+        unique_ids = list(dict.fromkeys(str(item) for item in resource_ids))
+        await self._lock_project(user_id, project_id)
+        existing = await self._session.scalar(
+            select(LearningBookRow.id).where(LearningBookRow.project_id == project_id)
+        )
+        if existing is not None:
+            raise Conflict("该项目已有学习书。", code="learning_book_exists")
+        service = ResourceTextService(self._session)
+        unreadable: list[dict[str, str]] = []
+        for resource_id in unique_ids:
+            try:
+                await service.load(user_id, resource_id, project_id)
+            except ResourceUnreadable as error:
+                unreadable.append(
+                    {"resourceId": resource_id, "reason": error.reason, "message": error.message}
+                )
+            except ResourceNotFound:
+                unreadable.append(
+                    {"resourceId": resource_id, "reason": "not_found", "message": "资料不存在"}
+                )
+        if unreadable:
+            raise ApiError(
+                "所选资料中有无法阅读或不属于该项目的资料。",
+                code="learning_book_sources_unreadable",
+                status_code=422,
+                details={"unreadable": unreadable},
+            )
+        now = datetime.now(UTC)
+        book = LearningBookRow(
+            id=str(uuid4()),
+            user_id=user_id,
+            project_id=project_id,
+            goal=text,
+            status="outline_draft",
+            outline_stale=False,
+            selected_resource_ids=unique_ids,
+            outline_version=1,
+            generation_epoch=0,
+            created_at=now,
+            updated_at=now,
+        )
+        self._session.add(book)
+        try:
+            await self._session.commit()
+        except IntegrityError:
+            await self._session.rollback()
+            raise Conflict("该项目已有学习书。", code="learning_book_exists") from None
+        return book
+
+    async def list_books(self, user_id: str, project_id: str) -> list[LearningBookRow]:
+        await self._lock_project(user_id, project_id)
+        rows = await self._session.scalars(
+            select(LearningBookRow)
+            .where(
+                LearningBookRow.user_id == user_id,
+                LearningBookRow.project_id == project_id,
+            )
+            .order_by(LearningBookRow.created_at)
+        )
+        return list(rows.all())
+
+    async def get_book(self, user_id: str, book_id: str, project_id: str) -> LearningBookRow:
+        await self._lock_project(user_id, project_id)
+        book = await self._session.scalar(
+            select(LearningBookRow).where(
+                LearningBookRow.id == book_id,
+                LearningBookRow.user_id == user_id,
+                LearningBookRow.project_id == project_id,
+            )
+        )
+        if book is None:
+            raise ResourceNotFound("学习书不存在")
+        return book
 
     async def delete_book(self, user_id: str, book_id: str, project_id: str) -> None:
         """Delete one book and its children; independent records are untouched."""

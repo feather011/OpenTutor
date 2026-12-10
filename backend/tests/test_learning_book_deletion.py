@@ -8,7 +8,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select, text
 
-from app.core.errors import ResourceNotFound
+from app.core.errors import ApiError, Conflict, InvalidInput, ResourceNotFound
 from app.db.session import create_database
 from app.domain.learning_book_deletion import LearningBookService
 from app.domain.projects import ProjectDraft, ProjectService
@@ -147,6 +147,64 @@ async def _book_data(database, project_id: str) -> tuple[str, str]:
 async def _count(database, table: str) -> int:
     async with database.session_factory() as session:
         return int(await session.scalar(text(f"SELECT COUNT(*) FROM {table}")) or 0)
+
+
+@pytest.mark.asyncio
+async def test_create_book_validates_goal_sources_and_one_per_project(
+    migrated_database_url: str,
+) -> None:
+    database = create_database(migrated_database_url)
+    project_id = await _project(database)
+    other_project = await _project(database)
+    resource_id = await _resource(database, project_id)
+    await _resource(database, other_project)
+    try:
+        async with database.session_factory() as session:
+            book = await LearningBookService(session).create_book(
+                "user-a", project_id, goal="  学会判别式  ", resource_ids=[resource_id]
+            )
+        assert book.goal == "学会判别式"
+        assert book.status == "outline_draft"
+        assert book.selected_resource_ids == [resource_id]
+        async with database.session_factory() as session:
+            with pytest.raises(Conflict) as duplicate:
+                await LearningBookService(session).create_book("user-a", project_id, goal="第二本")
+        assert duplicate.value.code == "learning_book_exists"
+
+        async with database.session_factory() as session:
+            books = await LearningBookService(session).list_books("user-a", project_id)
+        assert [item.id for item in books] == [book.id]
+        async with database.session_factory() as session:
+            loaded = await LearningBookService(session).get_book("user-a", book.id, project_id)
+        assert loaded.id == book.id
+        async with database.session_factory() as session:
+            with pytest.raises(ResourceNotFound):
+                await LearningBookService(session).get_book("user-a", book.id, other_project)
+        async with database.session_factory() as session:
+            with pytest.raises(InvalidInput):
+                await LearningBookService(session).create_book("user-b", other_project, goal="   ")
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_create_book_rejects_unreadable_or_foreign_sources(
+    migrated_database_url: str,
+) -> None:
+    database = create_database(migrated_database_url)
+    project_id = await _project(database)
+    other_project = await _project(database)
+    foreign = await _resource(database, other_project)
+    try:
+        async with database.session_factory() as session:
+            with pytest.raises(ApiError) as raised:
+                await LearningBookService(session).create_book(
+                    "user-a", project_id, goal="目标", resource_ids=[foreign]
+                )
+        assert raised.value.code == "learning_book_sources_unreadable"
+        assert await _count(database, "learning_books") == 0
+    finally:
+        await database.dispose()
 
 
 @pytest.mark.asyncio
