@@ -44,7 +44,7 @@ def test_migration_history_starts_from_the_baseline(
     """迁移历史从基线开始，业务表由后续版本新增。"""
     script = ScriptDirectory.from_config(make_alembic_config("sqlite+aiosqlite:///:memory:"))
     assert script.get_base() == "0001_baseline"
-    assert script.get_heads() == ["0037_learning_books"]
+    assert script.get_heads() == ["0038_learning_book_outline_stale"]
 
 
 def test_upgrade_head_creates_the_opentutor_version_table(
@@ -57,7 +57,7 @@ def test_upgrade_head_creates_the_opentutor_version_table(
     assert VERSION_TABLE in tables
     # 不使用 Alembic 的默认版本表名，避免与 AgentScope Storage 混淆。
     assert "alembic_version" not in tables
-    assert _version_rows(path) == ["0037_learning_books"]
+    assert _version_rows(path) == ["0038_learning_book_outline_stale"]
 
 
 def test_downgrade_base_returns_to_the_empty_state(
@@ -80,7 +80,7 @@ def test_migrations_are_repeatable(
 
     command.upgrade(config, "head")
     first = _version_rows(path)
-    assert first == ["0037_learning_books"]
+    assert first == ["0038_learning_book_outline_stale"]
 
     command.upgrade(config, "head")
     assert _version_rows(path) == first
@@ -656,7 +656,8 @@ def test_downgrade_refuses_while_quick_practice_drafts_exist(
         )
         connection.commit()
 
-    # 0037–0026 can roll back, but 0025 refuses while quick-practice drafts exist.
+    # 0038–0026 can roll back, but 0025 refuses while quick-practice drafts exist.
+    command.downgrade(config, "-1")
     command.downgrade(config, "-1")
     command.downgrade(config, "-1")
     command.downgrade(config, "-1")
@@ -804,6 +805,12 @@ def test_downgrading_the_new_migrations_in_order(
     config = make_alembic_config(_database_url(path))
     command.upgrade(config, "head")
 
+    # 0038 -> 0037: drop the outline-stale marker.
+    command.downgrade(config, "-1")
+    book_columns = {
+        row[1] for row in sqlite3.connect(path).execute("PRAGMA table_info(learning_books)")
+    }
+    assert "outline_stale" not in book_columns
     # 0037 -> 0036: drop learning-book tables and the book-chapter column.
     command.downgrade(config, "-1")
     tables = _tables(path)
@@ -1542,7 +1549,8 @@ def test_downgrade_refuses_while_teaching_mode_requests_exist(
         )
         connection.commit()
 
-    # 0037 -> 0036 drops empty book tables; 0036 refuses while teaching modes exist.
+    # 0038 -> 0037 -> 0036 drops empty book state; 0036 refuses while teaching modes exist.
+    command.downgrade(config, "-1")
     command.downgrade(config, "-1")
     with pytest.raises(RuntimeError):
         command.downgrade(config, "-1")
@@ -1571,6 +1579,7 @@ def test_downgrade_removes_teaching_mode_when_no_request_exists(
         )
         connection.commit()
 
+    command.downgrade(config, "-1")  # 0038 -> 0037
     command.downgrade(config, "-1")  # 0037 -> 0036
     command.downgrade(config, "-1")  # 0036 -> 0035
 
@@ -1607,6 +1616,10 @@ def test_learning_book_tables_and_constraints_exist(
             for row in connection.execute("PRAGMA table_info(mentor_exercise_drafts)")
         }
         assert draft_columns["book_chapter_id"] == 0
+        book_columns = {
+            row[1]: row[3] for row in connection.execute("PRAGMA table_info(learning_books)")
+        }
+        assert book_columns["outline_stale"] == 1
         book_indexes = {row[1] for row in connection.execute("PRAGMA index_list(learning_books)")}
         run_indexes = {
             row[1] for row in connection.execute("PRAGMA index_list(learning_book_generation_runs)")
@@ -1701,7 +1714,7 @@ def test_learning_book_downgrade_refuses_with_data(
     with pytest.raises(RuntimeError):
         command.downgrade(config, "-1")
 
-    assert _version_rows(path) == ["0037_learning_books"]
+    assert _version_rows(path) == ["0038_learning_book_outline_stale"]
     with sqlite3.connect(path) as connection:
         assert connection.execute("SELECT COUNT(*) FROM learning_books").fetchone()[0] == 1
 
@@ -1720,7 +1733,8 @@ def test_learning_book_downgrade_roundtrip_when_empty(
         )
         connection.commit()
 
-    command.downgrade(config, "-1")
+    command.downgrade(config, "-1")  # 0038 -> 0037
+    command.downgrade(config, "-1")  # 0037 -> 0036
 
     assert _version_rows(path) == ["0036_mentor_teaching_mode"]
     assert "learning_books" not in _tables(path)
@@ -1735,7 +1749,7 @@ def test_learning_book_downgrade_roundtrip_when_empty(
         )
 
     command.upgrade(config, "head")
-    assert _version_rows(path) == ["0037_learning_books"]
+    assert _version_rows(path) == ["0038_learning_book_outline_stale"]
 
 
 def test_learning_book_downgrade_refuses_book_origin_draft(
@@ -1752,6 +1766,8 @@ def test_learning_book_downgrade_refuses_book_origin_draft(
         )
         connection.commit()
 
+    # 0038 -> 0037 drops only the empty stale marker; the 0037 draft guard refuses next.
+    command.downgrade(config, "-1")
     with pytest.raises(RuntimeError):
         command.downgrade(config, "-1")
 
@@ -1779,6 +1795,7 @@ def test_learning_book_downgrade_refuses_chapter_linked_draft(
         )
         connection.commit()
 
+    command.downgrade(config, "-1")  # 0038 -> 0037 drops the empty stale marker.
     with pytest.raises(RuntimeError):
         command.downgrade(config, "-1")
 

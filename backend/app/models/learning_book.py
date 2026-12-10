@@ -14,6 +14,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     DateTime,
     ForeignKey,
     Index,
@@ -60,6 +61,8 @@ class LearningBookRow(Base):
     )
     goal: Mapped[str] = mapped_column(Text, nullable=False, default="")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="outline_draft")
+    #: True when selected resources changed after the outline was generated.
+    outline_stale: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     selected_resource_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     outline_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     generation_epoch: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

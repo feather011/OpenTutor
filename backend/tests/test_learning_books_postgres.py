@@ -159,7 +159,7 @@ async def test_learning_book_downgrade_protection_on_postgres(
     await _book(url)
     with pytest.raises(RuntimeError):
         await asyncio.to_thread(command.downgrade, config, "-1")
-    assert await _version(url) == "0037_learning_books"
+    assert await _version(url) == "0038_learning_book_outline_stale"
     assert await _scalar(url, "SELECT COUNT(*) FROM learning_books") == 1
 
 
@@ -179,7 +179,8 @@ async def test_learning_book_old_drafts_and_empty_downgrade_on_postgres(
         is None
     )
 
-    await asyncio.to_thread(command.downgrade, config, "-1")
+    await asyncio.to_thread(command.downgrade, config, "-1")  # 0038 -> 0037
+    await asyncio.to_thread(command.downgrade, config, "-1")  # 0037 -> 0036
     assert await _version(url) == "0036_mentor_teaching_mode"
     assert (
         await _scalar(
@@ -198,7 +199,7 @@ async def test_learning_book_old_drafts_and_empty_downgrade_on_postgres(
     )
 
     await asyncio.to_thread(command.upgrade, config, "head")
-    assert await _version(url) == "0037_learning_books"
+    assert await _version(url) == "0038_learning_book_outline_stale"
 
 
 @pytest.mark.asyncio
@@ -212,6 +213,7 @@ async def test_downgrade_refuses_book_origin_draft_on_postgres(
         "status, origin, created_at, updated_at) VALUES ('d-book', 'u-1', 'p-1', '[]', '{}', "
         "'pending', 'book', now(), now())",
     )
+    await asyncio.to_thread(command.downgrade, config, "-1")  # 0038 -> 0037
     with pytest.raises(RuntimeError):
         await asyncio.to_thread(command.downgrade, config, "-1")
     assert await _version(url) == "0037_learning_books"
@@ -243,7 +245,7 @@ async def test_downgrade_refuses_chapter_linked_draft_on_postgres(
     )
     with pytest.raises(RuntimeError):
         await asyncio.to_thread(command.downgrade, config, "-1")
-    assert await _version(url) == "0037_learning_books"
+    assert await _version(url) == "0038_learning_book_outline_stale"
     row = await _scalar(
         url,
         "SELECT origin || ':' || book_chapter_id FROM mentor_exercise_drafts WHERE id='d-linked'",
