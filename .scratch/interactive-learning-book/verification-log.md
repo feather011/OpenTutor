@@ -385,3 +385,54 @@ PG 临时容器 `opentutor-v2-pg-books` 已删除，无 `opentutor_test_%` 残�
 - 未实现：预览/待审章节删除校验（待预览切片）、来源内容变化后生成前重新授权（3.4）。
 - 静态检查：`ruff check .`、`ruff format --check .`（235 files）、`mypy app tests`（194 source files）通过；
   全量 `uv run pytest -q` **959 collected / 941 passed / 18 skipped**（exit 0）。
+
+## 2026-12-10 — 章节生成、预览、编辑、删除、练习与界面（切片）
+
+### 后端
+
+- 章节生成：`app/domain/learning_book_chapters.py` 实现 claim/lease/token、fingerprint（用户/书/章节/基准版本/资源/prompt 版本）、
+  同 ID 重放、active 唯一、stale 回收、模型调用事务外、落库前重新校验章节版本与来源哈希；输出严格校验
+  JSON/正文 ≤6000 字符/引用 ≤20 且只接受快照段落；失败/超时/取消记录 failed + 稳定 error_code，不保存预览。
+- 预览状态机：生成只写 pending preview；确认需 previewId + expectedChapterVersion，事务内重读哈希并原子替换正文/引用、
+  版本 +1、记录 confirmed version/result digest；重复确认返回记录结果；版本变化 409；放弃幂等；pending 时第二次生成 409；
+  含正文/非 outline/待审预览的章节不可删除。待审预览基于旧版本时标记 staleBased 且不可确认。
+- 读取过滤：章节/预览引用统一经 `filter_book_citations`；未关联/删除→unavailable，哈希变化→changed，均不回旧 quote。
+- 运行清理：仅删除窗口外、无任何预览引用、非 running 的 terminal run；窗口内所有 request 记录保留。
+- 删除：项目删除显式清理书/章节/run/预览/book 草稿；书删除保留独立评估/作答/题库/活动；资源删除/移出保留正文、引用不可用。
+- 书练习：`app/domain/learning_book_practice.py` 以 origin=book + book_chapter_id 隔离；来源为章节当前已核验引用并携带
+  textSha256；确认复用 `validate_exercise_output`/评估创建，并在确认事务内重新校验章节归属、章节版本与哈希；重复确认幂等；
+  mentor/reading 与 book 互不可读取/确认。
+- HTTP：新增 `/api/learning-books` 创建/列表/读取/删除、来源选择、大纲生成/结构编辑/确认、章节读取/生成/编辑、
+  预览确认/放弃、练习创建/读取/确认；所有查询同时按用户、项目、书/章节归属过滤；错误沿用 `{code,message}`。
+
+### 前端
+
+- 新增学习书领域类型、真实 API 客户端、Mock 实现与数据源分派；`learningBook` 纳入 `DataDomain` 与可用性地图。
+- 项目页新增唯一“学习书”页签；空态创建（目标 + 资料勾选）、大纲生成/增删空章/改名/排序/确认、确认后结构编辑、
+  章节阅读/编辑版本冲突、待审预览（含 staleBased）、引用展开与不可用/已变化、练习预览/确认/评估跳转。
+- localStorage 阅读位置按 `userId:projectId:bookId` 保存；缺失章节回退到有正文章节/第一章。
+- TanStack Query 键包含 userId；生成/确认后失效书与章节查询，刷新恢复 active run/pending preview/chapter。
+
+### 验证
+
+| 命令 | 结果 |
+| --- | --- |
+| `uv run pytest tests/test_learning_book_outline.py` | 7 passed |
+| `uv run pytest tests/test_learning_book_chapters.py` | 16 passed |
+| `uv run pytest tests/test_learning_book_deletion.py` | 5 passed |
+| `uv run pytest tests/test_learning_book_practice.py` | 3 passed |
+| `uv run pytest tests/test_learning_book_api.py` | 2 passed（完整 API 流程含练习） |
+| `uv run pytest tests/test_learning_book_sources.py` | 7 passed |
+| PG 定向：`tests/test_learning_book_locks_postgres.py` | 3 passed（独立临时 PG18，端口 15440；`pg_blocking_pids` 断言） |
+| PG 回归：`tests/test_learning_book_locks_postgres.py` + `tests/test_learning_books_postgres.py` + `tests/test_resource_link_locks_postgres.py` | 19 passed（含两连接并发预览确认：一次更新、一次重放） |
+| `uv run ruff check .` / `format --check .` / `mypy app tests` | 通过（246 files formatted；205 source files） |
+| 前端 `LearningBookSection.test.tsx` | 6 passed |
+| 前端 `learning-book.test.ts` | 2 passed |
+| `node scripts/run-tests.mjs run src/api/domain/learning.test.ts src/api/domain/source.test.ts` | 138 passed |
+| Playwright `e2e/learning-book.spec.ts`（隔离 SQLite + Fake Runtime） | **1 passed**：资料→大纲→确认→章节生成→预览确认→刷新→练习→实际作答→刷新恢复→390px 无横向溢出 |
+
+- 隔离 E2E 数据库 `backend/var/e2e-learning-book.db` 与临时 PG 容器已清理；未触碰既有容器/数据库。
+- 未验证：真实 Provider 的章节质量/长度稳定性/引用选择；PostgreSQL 全量（仅定向）；多进程部署；跨设备位置；
+  长章节性能；预览放弃的两连接并发竞争（确认已测；放弃为幂等状态更新）。
+- 最终全量：`uv run pytest -q` **991 collected / 969 passed / 22 skipped**（exit 0；跳过为 3 项既有条件跳过 + 19 项 PostgreSQL 定向在无 `OT_TEST_POSTGRES_URL` 时跳过）。
+- 前端全量：`node scripts/run-tests.mjs run --maxWorkers=2` **67 files / 1059 tests passed**；`npm run typecheck`、`npm run lint`、`npm run build` 通过。
