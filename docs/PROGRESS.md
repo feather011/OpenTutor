@@ -6,8 +6,8 @@
 
 | 范围 | 命令 | 结果（2026-12-08） |
 | --- | --- | --- |
-| 后端静态检查 | `ruff check .` / `ruff format --check .` / `mypy app tests` | 通过（246 files formatted；205 source files） |
-| 后端测试 | `uv run pytest tests` | 991 collected，969 passed，22 skipped（SQLite；3 项既有条件跳过 + 19 项 PostgreSQL 定向在无 `OT_TEST_POSTGRES_URL` 时跳过） |
+| 后端静态检查 | `ruff check .` / `ruff format --check .` / `mypy app tests` | 通过（247 files formatted；206 source files） |
+| 后端测试 | `uv run pytest tests` | 1002 collected，972 passed，30 skipped（SQLite；3 项既有条件跳过 + 27 项 PostgreSQL 定向在无 `OT_TEST_POSTGRES_URL` 时跳过） |
 | 前端静态检查 | `npm run lint` / `npm run typecheck` | 通过 |
 | 前端构建 | `npm run build` | 通过 |
 | 前端测试 | `node scripts/run-tests.mjs run --maxWorkers=2` | 67 files / 1059 tests passed |

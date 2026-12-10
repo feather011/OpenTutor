@@ -434,5 +434,14 @@ PG 临时容器 `opentutor-v2-pg-books` 已删除，无 `opentutor_test_%` 残�
 - 隔离 E2E 数据库 `backend/var/e2e-learning-book.db` 与临时 PG 容器已清理；未触碰既有容器/数据库。
 - 未验证：真实 Provider 的章节质量/长度稳定性/引用选择；PostgreSQL 全量（仅定向）；多进程部署；跨设备位置；
   长章节性能；预览放弃的两连接并发竞争（确认已测；放弃为幂等状态更新）。
-- 最终全量：`uv run pytest -q` **991 collected / 969 passed / 22 skipped**（exit 0；跳过为 3 项既有条件跳过 + 19 项 PostgreSQL 定向在无 `OT_TEST_POSTGRES_URL` 时跳过）。最终代码（含练习答案隐藏与章节重放状态映射）再次全量 exit 0；本节静态检查同时复跑通过。
+- 最终全量：`uv run pytest -q` **1002 collected / 972 passed / 30 skipped**（exit 0；跳过为 3 项既有条件跳过 + 27 项 PostgreSQL 定向在无 `OT_TEST_POSTGRES_URL` 时跳过）。本节静态检查同时复跑通过。
 - 前端全量：`node scripts/run-tests.mjs run --maxWorkers=2` **67 files / 1059 tests passed**；`npm run typecheck`、`npm run lint`、`npm run build` 通过。
+
+## 2026-12-10 — 验收边界回修（重放过滤、哈希结果、练习锁序、预览竞争）
+
+- 练习重放/读取统一过滤：`generate` 同 ID 重放和新建草稿返回、`get` 均经 `_filter_questions`；新增测试覆盖资料移出、删除、正文变化后重放，引用变 unavailable/changed、quote/sourceName 为空且不重复调用模型。
+- 评估结果与题库哈希校验：`source_access.sanitize_source_verified` 对带 `textSha256` 的引用重新读取段落，未关联/删除→unavailable，哈希不符→changed，均隐藏旧 quote/sourceName；未带哈希的 mentor/reading 引用保持原链接过滤。`AssessmentService.result` 与 `QuestionBankService.get_item` 接入；测试覆盖提交作答、收藏错题、复习作答后资料移出，旧引用不返回。
+- 书练习确认锁序：改为独立的原子确认事务，按 project → book → chapter → draft 顺序 `FOR UPDATE`，再校验章节版本/引用哈希并创建评估、更新草稿；锁定查询使用 `populate_existing`，避免身份映射返回等待前的旧章节版本。移除书练习对 MentorService 草稿确认路径的依赖。
+- PostgreSQL 定向新增：确认 vs 资料移出、章节编辑、项目删除各两种先后顺序（6 passed），断言 `pg_blocking_pids` 等待、无失效评估/孤儿；预览并发放弃、确认/放弃竞争（2 passed，至多一次生效）。全部 PG 定向 **27 passed**（临时 PG18，端口 15440，容器已删除）。
+- SQLite 受影响测试：学习书练习/章节/大纲/API/来源/删除 + 评估/题库/来源 82 passed；评估与题库既有引用兼容测试通过。
+- 静态：`ruff check .`、`ruff format --check .`（247 files）、`mypy app tests`（206 source files）通过。
