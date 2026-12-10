@@ -71,6 +71,7 @@ class LearningBookPracticeService:
     ) -> BookPracticeDraft:
         async with self._session_factory() as session:
             book, chapter = await self._context(session, user_id, book_id, project_id, chapter_id)
+            base_chapter_version = chapter.version
             if book.status != "confirmed":
                 raise Conflict(
                     "请先确认大纲，再生成章节练习。", code="learning_book_outline_not_confirmed"
@@ -167,7 +168,11 @@ class LearningBookPracticeService:
                         for citation in question.get("citations", [])
                     )
                 ),
-                payload={"title": exercise_title(sources), "questions": questions},
+                payload={
+                    "title": exercise_title(sources),
+                    "questions": questions,
+                    "baseChapterVersion": base_chapter_version,
+                },
                 status="pending",
                 assessment_id=None,
                 validation=None,
@@ -245,6 +250,7 @@ class LearningBookPracticeService:
             )
             if book is None:
                 raise ResourceNotFound("练习草稿不存在")
+            payload = row.payload if isinstance(row.payload, dict) else {}
             citations = [
                 {
                     "resourceId": citation.get("resourceId"),
@@ -260,6 +266,11 @@ class LearningBookPracticeService:
                 raise Conflict(
                     "章节引用已失效或发生变化，不能确认练习。",
                     code="learning_book_practice_sources_unavailable",
+                )
+            if int(payload.get("baseChapterVersion", chapter.version)) != chapter.version:
+                raise Conflict(
+                    "章节在出题后已发生变化，不能确认练习。",
+                    code="learning_book_practice_chapter_changed",
                 )
 
         await self._mentor.confirm_exercise_draft(

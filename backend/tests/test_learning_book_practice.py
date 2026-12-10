@@ -274,6 +274,18 @@ async def test_confirm_creates_one_assessment_and_revalidates_sources(
             "user-a", book_id, project_id, chapter_id, client_request_id="practice-2"
         )
         async with database.session_factory() as session:
+            chapter = await session.scalar(
+                select(LearningBookChapterRow).where(LearningBookChapterRow.id == chapter_id)
+            )
+            assert chapter is not None
+            chapter.version += 1
+            chapter.content = "用户修改后的章节"
+            await session.commit()
+        with pytest.raises(Conflict) as changed:
+            await service.confirm("user-a", second.id)
+        assert changed.value.code == "learning_book_practice_chapter_changed"
+
+        async with database.session_factory() as session:
             await ResourceService(session).update(
                 "user-a", resource_id, ResourcePatch(project_ids=())
             )
