@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from uuid import uuid4
-
 import pytest
 from sqlalchemy import select, update
 
@@ -21,7 +20,7 @@ from app.domain.learning_book_sources import (
 )
 from app.domain.projects import ProjectDraft, ProjectService
 from app.domain.resources import ResourcePatch, ResourceService
-from app.models.learning_book import LearningBookRow
+from app.models.learning_book import LearningBookGenerationRunRow, LearningBookRow
 from app.models.resource import ResourceFileRow, ResourceRow
 
 TEXT_A = "\n\n".join(
@@ -254,7 +253,54 @@ async def test_selection_change_marks_outline_stale_and_post_confirm_is_locked(
 
 
 @pytest.mark.asyncio
-async def test_selection_rejects_foreign_unlinked_or_unreadable(migrated_database_url: str) -> None:
+async def test_selection_rejects_while_outline_run_is_active(
+    migrated_database_url: str,
+) -> None:
+    database = create_database(migrated_database_url)
+    project_id = await _project(database, "项目 A")
+    resource_id = await _resource(database, project_id, "a.md", TEXT_A)
+    book_id = await _book(database, project_id, [resource_id])
+    now = datetime.now(UTC)
+    try:
+        async with database.session_factory() as session:
+            session.add(
+                LearningBookGenerationRunRow(
+                    id=str(uuid4()),
+                    user_id="user-a",
+                    book_id=book_id,
+                    chapter_id=None,
+                    kind="outline",
+                    status="running",
+                    claim_token="token",
+                    lease_expires_at=now.replace(year=now.year + 1),
+                    request_fingerprint="fingerprint",
+                    client_request_id="request-1",
+                    base_outline_version=1,
+                    base_chapter_version=None,
+                    sources_snapshot={},
+                    result=None,
+                    error_code=None,
+                    active_outline_book_id=book_id,
+                    active_chapter_id=None,
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            await session.commit()
+        async with database.session_factory() as session:
+            with pytest.raises(Conflict) as raised:
+                await LearningBookSourceService(session).select_resources(
+                    "user-a", book_id, project_id, [resource_id]
+                )
+        assert raised.value.code == "learning_book_run_running"
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_selection_rejects_foreign_unlinked_or_unreadable(
+    migrated_database_url: str,
+) -> None:
     database = create_database(migrated_database_url)
     project_id = await _project(database, "项目 A")
     other_project = await _project(database, "项目 B")

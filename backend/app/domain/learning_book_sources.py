@@ -16,14 +16,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ApiError, Conflict, InvalidInput, ResourceNotFound
-from app.core.time import next_updated_at
+from app.core.time import ensure_utc, next_updated_at, utc_now
 from app.domain.mentor_exercises import (
     MAX_SOURCE_CHARS,
     MAX_SOURCE_RESOURCES,
     SOURCE_EXCERPT_PARAGRAPHS,
 )
 from app.domain.resource_text import ResourceTextService, ResourceUnreadable
-from app.models.learning_book import LearningBookRow
+from app.models.learning_book import LearningBookGenerationRunRow, LearningBookRow
 
 __all__ = [
     "CitationView",
@@ -299,6 +299,18 @@ class LearningBookSourceService:
             raise Conflict(
                 "大纲已确认，不能再修改所选资料。",
                 code="learning_book_sources_locked",
+            )
+        active = await self._session.scalar(
+            select(LearningBookGenerationRunRow).where(
+                LearningBookGenerationRunRow.book_id == book_id,
+                LearningBookGenerationRunRow.kind == "outline",
+                LearningBookGenerationRunRow.status == "running",
+            )
+        )
+        if active is not None and ensure_utc(active.lease_expires_at) > utc_now():
+            raise Conflict(
+                "大纲正在生成，不能修改所选资料。",
+                code="learning_book_run_running",
             )
         unique_ids = list(dict.fromkeys(str(item) for item in resource_ids))
         service = ResourceTextService(self._session)
