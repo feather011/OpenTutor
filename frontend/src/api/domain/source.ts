@@ -63,6 +63,7 @@ export const DATA_DOMAINS = [
 	'assessments',
 	'activities',
 	'mentorSessions',
+	'learningBook',
 	'experiments',
 	'studyPlan',
 	'profile',

@@ -1025,6 +1025,7 @@ describe('领域可用性（mock / api / not-implemented）', () => {
 			'activities',
 			'studyPlan',
 			'mentorSessions',
+			'learningBook',
 		];
 		for (const domain of backed) {
 			expect(learning.domainAvailability[domain], domain).toBe('api');

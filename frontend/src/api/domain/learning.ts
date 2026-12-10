@@ -195,6 +195,7 @@ export const API_BACKED_DOMAINS: readonly DataDomain[] = Object.freeze<DataDomai
 	'activities',
 	'studyPlan',
 	'mentorSessions',
+	'learningBook',
 ]);
 
 /**

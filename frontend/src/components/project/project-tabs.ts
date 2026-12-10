@@ -11,6 +11,7 @@ export const PROJECT_TAB_KEYS = [
 	'tasks',
 	'assessments',
 	'learning-path',
+	'book',
 ] as const;
 
 export type ProjectTabKey = (typeof PROJECT_TAB_KEYS)[number];
@@ -22,6 +23,7 @@ export const projectTabLabels: Record<ProjectTabKey, string> = {
 	tasks: '任务',
 	assessments: '评估',
 	'learning-path': '学习路径',
+	book: '学习书',
 };
 
 /** 从路径尾段推断当前页签；无法识别时回落到概览。 */

@@ -1,0 +1,728 @@
+import {
+	ArrowDownIcon,
+	ArrowUpIcon,
+	BookOpenIcon,
+	CheckIcon,
+	PencilIcon,
+	PlusIcon,
+	RefreshCwIcon,
+	Trash2Icon,
+	XIcon,
+} from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import type { LearningProject, Resource } from '@/domain/learning';
+import type {
+	LearningBook,
+	LearningBookChapterSummary,
+	LearningBookCitation,
+	LearningBookPreviewView,
+} from '@/domain/learning-book';
+import {
+	loadLearningBookPosition,
+	saveLearningBookPosition,
+	useAddLearningBookChapter,
+	useConfirmLearningBookOutline,
+	useConfirmLearningBookPreview,
+	useCreateLearningBook,
+	useDeleteLearningBook,
+	useDeleteLearningBookChapter,
+	useDiscardLearningBookPreview,
+	useGenerateLearningBookChapter,
+	useGenerateLearningBookOutline,
+	useLearningBook,
+	useLearningBookChapter,
+	useRenameLearningBookChapter,
+	useReorderLearningBookChapters,
+	useSession,
+	useUpdateLearningBookChapter,
+} from '@/hooks/use-learning-book';
+import { useLearningResourcesByProject } from '@/hooks/use-learning-data';
+
+function requestId(): string {
+	if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+		return crypto.randomUUID();
+	}
+	return `request-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+function errorText(error: unknown): string | null {
+	if (!error) {
+		return null;
+	}
+	return error instanceof Error ? error.message : '操作失败，请稍后重试。';
+}
+
+function CitationList({
+	citations,
+	testId = 'learning-book-citations',
+}: {
+	citations: LearningBookCitation[];
+	testId?: string;
+}) {
+	if (!citations.length) {
+		return <p className="text-sm text-muted-foreground">本章没有引用。</p>;
+	}
+	return (
+		<ul className="space-y-2" data-testid={testId}>
+			{citations.map((citation) => (
+				<li
+					key={`${citation.resourceId}-${citation.paragraphId}`}
+					className="rounded-md border p-3 text-sm"
+					data-testid={`learning-book-citation-${citation.paragraphId}`}
+				>
+					<div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+						<span>{citation.sourceName || '来源不可用'}</span>
+						{citation.page !== null && <span>第 {citation.page} 页</span>}
+						<span
+							className={
+								citation.status === 'available'
+									? 'text-emerald-600'
+									: 'text-amber-600'
+							}
+						>
+							{citation.status === 'available'
+								? '已核验'
+								: citation.status === 'changed'
+									? '正文已变化'
+									: '不可用'}
+						</span>
+					</div>
+					{citation.quote ? (
+						<blockquote className="mt-2 border-l-2 pl-3">{citation.quote}</blockquote>
+					) : (
+						<p className="mt-2 text-muted-foreground">
+							{citation.reason ?? '原文暂不可核验；章节正文仍保留，但不应当作已核验引文。'}
+						</p>
+					)}
+				</li>
+			))}
+		</ul>
+	);
+}
+
+function PreviewPanel({
+	bookId,
+	chapterId,
+	chapterVersion,
+	preview,
+	projectId,
+}: {
+	bookId: string;
+	chapterId: string;
+	chapterVersion: number;
+	preview: LearningBookPreviewView;
+	projectId: string;
+}) {
+	const confirm = useConfirmLearningBookPreview(projectId, bookId);
+	const discard = useDiscardLearningBookPreview(projectId, bookId);
+	const busy = confirm.isPending || discard.isPending;
+	return (
+		<Card data-testid="learning-book-preview">
+			<CardHeader>
+				<CardTitle className="text-base">待审阅的生成结果</CardTitle>
+				<CardDescription>
+					{preview.staleBased
+						? '该预览基于旧章节版本，只能查看，不能确认；请放弃后重新生成。'
+						: '确认后才会替换当前章节正文。'}
+				</CardDescription>
+			</CardHeader>
+			<CardContent className="space-y-3">
+				<div className="whitespace-pre-wrap rounded-md bg-muted/40 p-3 text-sm">
+					{preview.content}
+				</div>
+				<CitationList
+					citations={preview.citations}
+					testId="learning-book-preview-citations"
+				/>
+				{preview.staleBased && (
+					<p className="text-sm text-amber-600" data-testid="learning-book-preview-stale">
+						章节已在别处修改，旧预览不可确认。
+					</p>
+				)}
+				{errorText(confirm.error ?? discard.error) && (
+					<p className="text-sm text-destructive" data-testid="learning-book-preview-error">
+						{errorText(confirm.error ?? discard.error)}
+					</p>
+				)}
+				<div className="flex flex-wrap gap-2">
+					<Button
+						size="sm"
+						disabled={busy || preview.staleBased}
+						onClick={() =>
+							confirm.mutate({
+								chapterId,
+								previewId: preview.id,
+								expectedChapterVersion: chapterVersion,
+							})
+						}
+						data-testid="learning-book-preview-confirm"
+					>
+						<CheckIcon className="size-4" /> 确认替换
+					</Button>
+					<Button
+						size="sm"
+						variant="outline"
+						disabled={busy}
+						onClick={() =>
+							discard.mutate({ chapterId, previewId: preview.id })
+						}
+						data-testid="learning-book-preview-discard"
+					>
+						<XIcon className="size-4" /> 放弃
+					</Button>
+				</div>
+			</CardContent>
+		</Card>
+	);
+}
+
+function ChapterReader({
+	book,
+	chapterId,
+	projectId,
+}: {
+	book: LearningBook;
+	chapterId: string;
+	projectId: string;
+}) {
+	const chapterQuery = useLearningBookChapter(book.id, projectId, chapterId);
+	const update = useUpdateLearningBookChapter(projectId, book.id);
+	const generate = useGenerateLearningBookChapter(projectId, book.id);
+	const [editing, setEditing] = useState(false);
+	const [draft, setDraft] = useState('');
+	const chapter = chapterQuery.data;
+	const error = errorText(chapterQuery.error);
+	useEffect(() => {
+		if (chapter) {
+			setDraft(chapter.content);
+			setEditing(false);
+		}
+	}, [chapter]);
+
+	if (chapterQuery.isLoading) {
+		return <p className="text-sm text-muted-foreground">正在读取章节…</p>;
+	}
+	if (error || !chapter) {
+		return <Alert variant="destructive"><AlertDescription>{error ?? '章节不存在'}</AlertDescription></Alert>;
+	}
+	const preview = chapter.pendingPreview;
+	return (
+		<Card data-testid="learning-book-reader">
+			<CardHeader className="gap-2">
+				<div className="flex flex-wrap items-start justify-between gap-2">
+					<div>
+						<CardTitle>{chapter.title}</CardTitle>
+						<CardDescription>
+							版本 {chapter.version} · {chapter.status === 'ready' ? '已保存正文' : '仅大纲'}
+						</CardDescription>
+					</div>
+					<div className="flex flex-wrap gap-2">
+						<Button
+							size="sm"
+							variant="outline"
+							disabled={Boolean(preview) || generate.isPending}
+							onClick={() =>
+								generate.mutate({
+									chapterId: chapter.id,
+									clientRequestId: requestId(),
+									expectedChapterVersion: chapter.version,
+								})
+							}
+							data-testid="learning-book-generate-chapter"
+						>
+							<RefreshCwIcon className="size-4" />
+							{generate.isPending ? '生成中…' : preview ? '有待审预览' : '生成本章'}
+						</Button>
+						{!editing ? (
+							<Button
+								size="sm"
+								variant="outline"
+								onClick={() => {
+									setDraft(chapter.content);
+									setEditing(true);
+								}}
+								data-testid="learning-book-edit"
+							>
+								<PencilIcon className="size-4" /> 编辑
+							</Button>
+						) : (
+							<>
+								<Button
+									size="sm"
+									disabled={update.isPending}
+									onClick={() =>
+										update.mutate({
+											chapterId: chapter.id,
+											title: chapter.title,
+											content: draft,
+											expectedChapterVersion: chapter.version,
+										})
+									}
+									data-testid="learning-book-save"
+								>
+									保存
+								</Button>
+								<Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
+									取消
+								</Button>
+							</>
+						)}
+					</div>
+				</div>
+			</CardHeader>
+			<CardContent className="space-y-4">
+				{chapter.activeRun && (
+					<p className="text-sm text-muted-foreground" data-testid="learning-book-active-run">
+						章节正在生成；刷新后仍会恢复这个状态。
+					</p>
+				)}
+				{errorText(generate.error ?? update.error) && (
+					<p className="text-sm text-destructive" data-testid="learning-book-chapter-error">
+						{errorText(generate.error ?? update.error)}
+					</p>
+				)}
+				{editing ? (
+					<Textarea
+						value={draft}
+						onChange={(event) => setDraft(event.target.value)}
+						rows={12}
+						data-testid="learning-book-content-input"
+					/>
+				) : chapter.content ? (
+					<div
+						className="whitespace-pre-wrap text-sm leading-7"
+						data-testid="learning-book-content"
+					>
+						{chapter.content}
+					</div>
+				) : (
+					<p className="text-sm text-muted-foreground">
+						本章还没有正文。生成结果会先进入待审预览，不会直接覆盖。
+					</p>
+				)}
+				{preview && (
+					<PreviewPanel
+						bookId={book.id}
+						chapterId={chapter.id}
+						chapterVersion={chapter.version}
+						preview={preview}
+						projectId={projectId}
+					/>
+				)}
+				<div>
+					<h3 className="mb-2 text-sm font-medium">原文引用</h3>
+					<CitationList
+						citations={chapter.citations}
+						testId="learning-book-chapter-citations"
+					/>
+				</div>
+			</CardContent>
+		</Card>
+	);
+}
+
+function OutlineEditor({
+	book,
+	projectId,
+}: {
+	book: LearningBook;
+	projectId: string;
+}) {
+	const generate = useGenerateLearningBookOutline(projectId, book.id);
+	const add = useAddLearningBookChapter(projectId, book.id);
+	const rename = useRenameLearningBookChapter(projectId, book.id);
+	const reorder = useReorderLearningBookChapters(projectId, book.id);
+	const remove = useDeleteLearningBookChapter(projectId, book.id);
+	const confirm = useConfirmLearningBookOutline(projectId, book.id);
+	const [titleDrafts, setTitleDrafts] = useState<Record<string, string>>({});
+	const [newTitle, setNewTitle] = useState('');
+	const [armedDelete, setArmedDelete] = useState<string | null>(null);
+	const busy =
+		generate.isPending || add.isPending || rename.isPending || reorder.isPending || remove.isPending || confirm.isPending;
+	const error = errorText(
+		generate.error ?? add.error ?? rename.error ?? reorder.error ?? remove.error ?? confirm.error,
+	);
+
+	function move(chapter: LearningBookChapterSummary, direction: -1 | 1) {
+		const ids = book.chapters.map((item) => item.id);
+		const index = ids.indexOf(chapter.id);
+		const target = index + direction;
+		if (target < 0 || target >= ids.length) {
+			return;
+		}
+		[ids[index], ids[target]] = [ids[target], ids[index]];
+		reorder.mutate({ chapterIds: ids, expectedOutlineVersion: book.outlineVersion });
+	}
+
+	return (
+		<Card data-testid="learning-book-outline">
+			<CardHeader>
+				<CardTitle className="text-base">大纲草稿</CardTitle>
+				<CardDescription>
+					生成后可增删空章、改标题和排序；确认前可反复调整。确认后仍可新增空章与排序。
+				</CardDescription>
+			</CardHeader>
+			<CardContent className="space-y-4">
+				{book.outlineStale && (
+					<p className="text-sm text-amber-600" data-testid="learning-book-outline-stale">
+						所选资料已变化，请重新生成或确认前检查大纲。
+					</p>
+				)}
+				<div className="space-y-2">
+					{book.chapters.map((chapter, index) => (
+						<div
+							key={chapter.id}
+							className="flex flex-wrap items-center gap-2 rounded-md border p-2"
+							data-testid={`learning-book-outline-chapter-${chapter.id}`}
+						>
+							<span className="w-6 text-xs text-muted-foreground">{index + 1}</span>
+							<Input
+								value={titleDrafts[chapter.id] ?? chapter.title}
+								onChange={(event) =>
+									setTitleDrafts((current) => ({
+										...current,
+										[chapter.id]: event.target.value,
+									}))
+								}
+								onBlur={(event) => {
+									const next = event.target.value.trim();
+									if (next && next !== chapter.title) {
+										rename.mutate({
+											chapterId: chapter.id,
+											title: next,
+											expectedOutlineVersion: book.outlineVersion,
+										});
+									}
+									setTitleDrafts((current) => {
+										const copy = { ...current };
+										delete copy[chapter.id];
+										return copy;
+									});
+								}}
+								aria-label={`章节 ${index + 1} 标题`}
+								className="min-w-40 flex-1"
+								data-testid={`learning-book-outline-title-${chapter.id}`}
+							/>
+							<Button
+								size="icon"
+								variant="ghost"
+								disabled={busy || index === 0}
+								onClick={() => move(chapter, -1)}
+								aria-label="上移"
+							>
+								<ArrowUpIcon className="size-4" />
+							</Button>
+							<Button
+								size="icon"
+								variant="ghost"
+								disabled={busy || index === book.chapters.length - 1}
+								onClick={() => move(chapter, 1)}
+								aria-label="下移"
+							>
+								<ArrowDownIcon className="size-4" />
+							</Button>
+							<Button
+								size="sm"
+								variant={armedDelete === chapter.id ? 'destructive' : 'ghost'}
+								disabled={busy || chapter.hasContent}
+								onClick={() => {
+									if (armedDelete === chapter.id) {
+										remove.mutate({
+											chapterId: chapter.id,
+											expectedOutlineVersion: book.outlineVersion,
+										});
+										setArmedDelete(null);
+									} else {
+										setArmedDelete(chapter.id);
+									}
+								}}
+								data-testid={`learning-book-delete-chapter-${chapter.id}`}
+							>
+								{armedDelete === chapter.id ? '确认删除' : <Trash2Icon className="size-4" />}
+							</Button>
+						</div>
+					))}
+				</div>
+				<div className="flex flex-wrap gap-2">
+					<Input
+						value={newTitle}
+						onChange={(event) => setNewTitle(event.target.value)}
+						placeholder="新空章标题"
+						className="max-w-60"
+						data-testid="learning-book-new-chapter-title"
+					/>
+					<Button
+						variant="outline"
+						disabled={busy || !newTitle.trim()}
+						onClick={() => {
+							add.mutate({
+								title: newTitle.trim(),
+								position: book.chapters.length,
+								expectedOutlineVersion: book.outlineVersion,
+							});
+							setNewTitle('');
+						}}
+						data-testid="learning-book-add-chapter"
+					>
+						<PlusIcon className="size-4" /> 新增空章
+					</Button>
+				</div>
+				{error && <p className="text-sm text-destructive" data-testid="learning-book-outline-error">{error}</p>}
+				<div className="flex flex-wrap gap-2">
+					<Button
+						disabled={busy}
+						onClick={() =>
+							generate.mutate({
+								clientRequestId: requestId(),
+								expectedOutlineVersion: book.outlineVersion,
+							})
+						}
+						data-testid="learning-book-generate-outline"
+					>
+						{generate.isPending ? '生成中…' : book.chapters.length ? '重新生成大纲' : '生成大纲'}
+					</Button>
+					<Button
+						variant="secondary"
+						disabled={busy || !book.chapters.length}
+						onClick={() =>
+							confirm.mutate({ expectedOutlineVersion: book.outlineVersion })
+						}
+						data-testid="learning-book-confirm-outline"
+					>
+						确认大纲
+					</Button>
+				</div>
+				<p className="text-xs text-muted-foreground">
+					重新生成会调用模型，可能产生费用；已有正文时不会覆盖。
+				</p>
+			</CardContent>
+		</Card>
+	);
+}
+
+export function LearningBookSection({ project }: { project: LearningProject }) {
+	const userId = useSession();
+	const bookQuery = useLearningBook(project.id);
+	const resourcesQuery = useLearningResourcesByProject(project.id);
+	const create = useCreateLearningBook(project.id);
+	const remove = useDeleteLearningBook(project.id, bookQuery.data?.id ?? null);
+	const [goal, setGoal] = useState('');
+	const [selected, setSelected] = useState<string[]>([]);
+	const [activeChapterId, setActiveChapterId] = useState<string | null>(null);
+	const [armedDelete, setArmedDelete] = useState(false);
+	const book = bookQuery.data ?? null;
+	const resources: Resource[] = useMemo(
+		() => resourcesQuery.data ?? [],
+		[resourcesQuery.data],
+	);
+
+	useEffect(() => {
+		if (!book) {
+			setActiveChapterId(null);
+			return;
+		}
+		const exists = book.chapters.some((chapter) => chapter.id === activeChapterId);
+		if (exists) {
+			return;
+		}
+		const saved = loadLearningBookPosition(userId, project.id, book.id);
+		const next =
+			book.chapters.find((chapter) => chapter.id === saved)?.id ??
+			book.chapters.find((chapter) => chapter.hasContent)?.id ??
+			book.chapters[0]?.id ??
+			null;
+		setActiveChapterId(next);
+	}, [activeChapterId, book, project.id, userId]);
+
+	function selectChapter(chapterId: string) {
+		setActiveChapterId(chapterId);
+		if (book) {
+			saveLearningBookPosition(userId, project.id, book.id, chapterId);
+		}
+	}
+
+	if (bookQuery.isLoading) {
+		return <p className="text-sm text-muted-foreground">正在读取学习书…</p>;
+	}
+	if (bookQuery.error) {
+		return (
+			<Alert variant="destructive">
+				<AlertTitle>学习书读取失败</AlertTitle>
+				<AlertDescription>{errorText(bookQuery.error)}</AlertDescription>
+			</Alert>
+		);
+	}
+
+	if (!book) {
+		return (
+			<Card data-testid="learning-book-empty">
+				<CardHeader>
+					<CardTitle className="flex items-center gap-2">
+						<BookOpenIcon className="size-5" /> 创建学习书
+					</CardTitle>
+					<CardDescription>
+						学习书把选定资料整理为可审阅的大纲与章节。生成内容先进入待审预览，不会自动成为学习证据。
+					</CardDescription>
+				</CardHeader>
+				<CardContent className="space-y-4">
+					<div className="space-y-2">
+						<Label htmlFor="learning-book-goal">学习目标</Label>
+						<Input
+							id="learning-book-goal"
+							value={goal}
+							onChange={(event) => setGoal(event.target.value)}
+							placeholder="例如：理解一元二次方程的判别式"
+							data-testid="learning-book-goal"
+						/>
+					</div>
+					<div className="space-y-2">
+						<Label>选择资料</Label>
+						{resources.length === 0 ? (
+							<p className="text-sm text-muted-foreground">
+								项目还没有资料；可以先创建学习书，之后再选择来源。
+							</p>
+						) : (
+							<div className="space-y-2">
+								{resources.map((resource) => (
+									<label
+										key={resource.id}
+										className="flex items-center gap-2 text-sm"
+									>
+										<Checkbox
+											checked={selected.includes(resource.id)}
+											onCheckedChange={(checked) =>
+												setSelected((current) =>
+													checked
+														? [...current, resource.id]
+														: current.filter((id) => id !== resource.id),
+												)
+											}
+										/>
+										{resource.title}
+									</label>
+								))}
+							</div>
+						)}
+					</div>
+					{errorText(create.error) && (
+						<p className="text-sm text-destructive" data-testid="learning-book-create-error">
+							{errorText(create.error)}
+						</p>
+					)}
+					<Button
+						disabled={create.isPending || !goal.trim()}
+						onClick={() =>
+							create.mutate({
+								projectId: project.id,
+								goal: goal.trim(),
+								selectedResourceIds: selected,
+							})
+						}
+						data-testid="learning-book-create"
+					>
+						{create.isPending ? '创建中…' : '创建学习书'}
+					</Button>
+				</CardContent>
+			</Card>
+		);
+	}
+
+	const activeChapter = book.chapters.find((chapter) => chapter.id === activeChapterId);
+	return (
+		<div className="space-y-4" data-testid="learning-book-section">
+			<Card>
+				<CardHeader className="gap-2">
+					<div className="flex flex-wrap items-start justify-between gap-2">
+						<div>
+							<CardTitle>{book.goal}</CardTitle>
+							<CardDescription>
+								{book.status === 'confirmed' ? '大纲已确认' : '大纲草稿'} ·{' '}
+								{book.selectedResourceIds.length} 份资料 · 版本 {book.outlineVersion}
+							</CardDescription>
+						</div>
+						<Button
+							size="sm"
+							variant={armedDelete ? 'destructive' : 'outline'}
+							disabled={remove.isPending}
+							onClick={() => {
+								if (armedDelete) {
+									remove.mutate();
+									setArmedDelete(false);
+								} else {
+									setArmedDelete(true);
+								}
+							}}
+							data-testid="learning-book-delete"
+						>
+							{armedDelete ? '确认删除学习书' : '删除学习书'}
+						</Button>
+					</div>
+				</CardHeader>
+				<CardContent className="space-y-3">
+					{book.activeRun && (
+						<p className="text-sm text-muted-foreground" data-testid="learning-book-book-run">
+							正在生成{book.activeRun.kind === 'outline' ? '大纲' : '章节'}；刷新后会恢复该状态。
+						</p>
+					)}
+					{book.pendingPreviews.length > 0 && (
+						<p className="text-sm text-amber-600" data-testid="learning-book-pending-count">
+							{book.pendingPreviews.length} 个待审预览
+						</p>
+					)}
+					{errorText(remove.error) && (
+						<p className="text-sm text-destructive">{errorText(remove.error)}</p>
+					)}
+				</CardContent>
+			</Card>
+
+			{book.status === 'outline_draft' ? (
+				<OutlineEditor book={book} projectId={project.id} />
+			) : (
+				<div className="grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
+					<Card className="self-start">
+						<CardHeader>
+							<CardTitle className="text-base">章节</CardTitle>
+						</CardHeader>
+						<CardContent className="space-y-1">
+							{book.chapters.map((chapter) => (
+								<button
+									key={chapter.id}
+									type="button"
+									onClick={() => selectChapter(chapter.id)}
+									className={`w-full rounded-md px-3 py-2 text-left text-sm ${
+										chapter.id === activeChapterId
+											? 'bg-muted font-medium'
+											: 'hover:bg-muted/60'
+									}`}
+									data-testid={`learning-book-chapter-${chapter.id}`}
+								>
+									{chapter.title}
+									{chapter.hasContent && (
+										<span className="ml-2 text-xs text-emerald-600">已写</span>
+									)}
+								</button>
+							))}
+						</CardContent>
+					</Card>
+					{activeChapter ? (
+						<ChapterReader
+							book={book}
+							chapterId={activeChapter.id}
+							projectId={project.id}
+						/>
+					) : (
+						<p className="text-sm text-muted-foreground">请选择一个章节。</p>
+					)}
+				</div>
+			)}
+		</div>
+	);
+}

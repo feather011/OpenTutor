@@ -65,6 +65,7 @@ function useAvailabilitiesByDomain(): Record<DataDomain, DomainAvailability> {
 	const assessments = useDomainAvailability('assessments');
 	const activities = useDomainAvailability('activities');
 	const mentorSessions = useDomainAvailability('mentorSessions');
+	const learningBook = useDomainAvailability('learningBook');
 	const experiments = useDomainAvailability('experiments');
 	const studyPlan = useDomainAvailability('studyPlan');
 	const profile = useDomainAvailability('profile');
@@ -77,6 +78,7 @@ function useAvailabilitiesByDomain(): Record<DataDomain, DomainAvailability> {
 		assessments,
 		activities,
 		mentorSessions,
+		learningBook,
 		experiments,
 		studyPlan,
 		profile,
