@@ -121,6 +121,11 @@ class ResourceText:
     truncated: bool
     kind: Literal["text", "pdf", "web"] = "text"
     paragraph_pages: tuple[int | None, ...] = ()
+    #: True when a paragraph was hard-cut at ``MAX_PARAGRAPH_CHARS`` and its next
+    #: paragraph continues the same source paragraph. Clients must not infer this
+    #: from text length: the cut counts code points, while JavaScript counts UTF-16
+    #: units, and a natural 2000-character paragraph is not a cut.
+    paragraph_continues: tuple[bool, ...] = ()
     page_count: int | None = None
     coverage: PdfCoverage | None = None
     web_coverage: WebCoverage | None = None
@@ -143,20 +148,50 @@ def paragraphs_from_content(content: bytes, content_type: str) -> tuple[str, ...
     return tuple(paragraphs)
 
 
-def _split_paragraphs(text: str) -> tuple[list[str], bool]:
+def _split_paragraphs_with_continuation(
+    text: str,
+) -> tuple[list[str], list[bool], bool]:
+    """Split text into paragraph chunks and record which chunks were hard-cut.
+
+    ``continues[index]`` is true when chunk ``index`` was cut at
+    ``MAX_PARAGRAPH_CHARS`` and chunk ``index + 1`` is its direct continuation.
+    The flag travels over the API so clients can rejoin chunks without guessing
+    from character counts.
+    """
     normalized = text.replace("\r\n", "\n").replace("\r", "\n")
     chunks: list[str] = []
+    continues: list[bool] = []
     for raw in re.split(r"\n\s*\n", normalized):
         paragraph = raw.strip()
         if not paragraph:
             continue
-        while len(paragraph) > MAX_PARAGRAPH_CHARS:
-            chunks.append(paragraph[:MAX_PARAGRAPH_CHARS])
-            paragraph = paragraph[MAX_PARAGRAPH_CHARS:]
-        if paragraph:
-            chunks.append(paragraph)
+        pieces = [
+            paragraph[offset : offset + MAX_PARAGRAPH_CHARS]
+            for offset in range(0, len(paragraph), MAX_PARAGRAPH_CHARS)
+        ]
+        for position, piece in enumerate(pieces):
+            chunks.append(piece)
+            continues.append(position + 1 < len(pieces))
     truncated = len(chunks) > MAX_PARAGRAPHS
-    return chunks[:MAX_PARAGRAPHS], truncated
+    return chunks[:MAX_PARAGRAPHS], continues[:MAX_PARAGRAPHS], truncated
+
+
+def _split_paragraphs(text: str) -> tuple[list[str], bool]:
+    """Backward-compatible split used where paragraph boundaries alone are enough."""
+    chunks, _, truncated = _split_paragraphs_with_continuation(text)
+    return chunks, truncated
+
+
+def join_paragraph_chunks(
+    chunks: list[str] | tuple[str, ...], continues: list[bool] | tuple[bool, ...]
+) -> str:
+    """Rebuild source text, dropping the separator where a chunk was hard-cut."""
+    parts: list[str] = []
+    for index, chunk in enumerate(chunks):
+        if index > 0:
+            parts.append("" if index - 1 < len(continues) and continues[index - 1] else "\n\n")
+        parts.append(chunk)
+    return "".join(parts)
 
 
 def _pdf_reader(content: bytes):  # type: ignore[no-untyped-def]
@@ -184,6 +219,7 @@ def _load_pdf(content: bytes) -> ResourceText:
 
     paragraphs: list[str] = []
     pages: list[int | None] = []
+    continues: list[bool] = []
     text_chars = 0
     pages_processed = 0
     reason: Literal["page_limit", "char_limit", "paragraph_limit"] | None = None
@@ -204,13 +240,16 @@ def _load_pdf(content: bytes) -> ResourceText:
             if len(page_text) > remaining:
                 page_text = page_text[:remaining]
                 reason = "char_limit"
-            chunks, paragraph_truncated = _split_paragraphs(page_text)
-            for paragraph in chunks:
+            chunks, chunk_continues, paragraph_truncated = _split_paragraphs_with_continuation(
+                page_text
+            )
+            for chunk_index, paragraph in enumerate(chunks):
                 if len(paragraphs) >= MAX_PARAGRAPHS:
                     reason = reason or "paragraph_limit"
                     break
                 paragraphs.append(paragraph)
                 pages.append(index + 1)
+                continues.append(chunk_continues[chunk_index])
             if paragraph_truncated:
                 reason = reason or "paragraph_limit"
             text_chars += len(page_text)
@@ -243,6 +282,7 @@ def _load_pdf(content: bytes) -> ResourceText:
         truncated=truncated,
         kind="pdf",
         paragraph_pages=tuple(pages),
+        paragraph_continues=tuple(continues),
         page_count=page_count,
         coverage=PdfCoverage(
             page_count=page_count,
@@ -288,6 +328,7 @@ class ResourceTextService:
                 truncated=text.truncated,
                 kind="pdf",
                 paragraph_pages=text.paragraph_pages,
+                paragraph_continues=text.paragraph_continues,
                 page_count=text.page_count,
                 coverage=text.coverage,
             )
@@ -302,7 +343,7 @@ class ResourceTextService:
             raise ResourceUnreadable("binary_content", "原文件不是普通文本")
         if not decoded.strip():
             raise ResourceUnreadable("empty_text", "原文件没有可阅读的文本")
-        paragraphs, truncated = _split_paragraphs(decoded)
+        paragraphs, continues, truncated = _split_paragraphs_with_continuation(decoded)
         if not paragraphs:
             raise ResourceUnreadable("empty_text", "原文件没有可阅读的段落")
         return ResourceText(
@@ -313,6 +354,7 @@ class ResourceTextService:
             truncated=truncated,
             kind="text",
             paragraph_pages=tuple(None for _ in paragraphs),
+            paragraph_continues=tuple(continues),
         )
 
     async def _load_web_snapshot(self, resource: Resource) -> ResourceText:
@@ -325,7 +367,7 @@ class ResourceTextService:
             raise ResourceUnreadable("snapshot_missing", "网页快照正文不存在")
         if not row.text.strip():
             raise ResourceUnreadable("empty_text", "网页快照没有可阅读的文本")
-        paragraphs, split_truncated = _split_paragraphs(row.text)
+        paragraphs, continues, split_truncated = _split_paragraphs_with_continuation(row.text)
         if not paragraphs:
             raise ResourceUnreadable("empty_text", "网页快照没有可阅读的段落")
         raw_coverage = row.coverage if isinstance(row.coverage, dict) else {}
@@ -352,6 +394,7 @@ class ResourceTextService:
             truncated=web_coverage.truncated,
             kind="web",
             paragraph_pages=tuple(None for _ in paragraphs),
+            paragraph_continues=tuple(continues),
             web_coverage=web_coverage,
         )
 

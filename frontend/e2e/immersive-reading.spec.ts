@@ -98,6 +98,22 @@ test.describe('阶段 3 沉浸阅读首批', () => {
 		await expect(citation.getByTestId('citation-jump')).toBeVisible();
 	}
 
+	async function selectCodeLine(page: Page, unitId: string, text: string): Promise<void> {
+		const selected = await page
+			.locator(`[data-paragraph-id="${unitId}"] pre code`)
+			.evaluate((code, wanted) => {
+				const line = Array.from(code.children).find((element) => element.textContent === wanted);
+				if (!line) return false;
+				const range = document.createRange();
+				range.selectNodeContents(line);
+				const selection = window.getSelection();
+				selection?.removeAllRanges();
+				selection?.addRange(range);
+				return true;
+			}, text);
+		expect(selected).toBe(true);
+	}
+
 	async function askAboutParagraph(page: Page, paragraphId: string): Promise<void> {
 		await page.locator(`[data-paragraph-id="${paragraphId}"]`).selectText();
 		await page.getByTestId('reading-pane').dispatchEvent('pointerup');
@@ -178,20 +194,7 @@ test.describe('阶段 3 沉浸阅读首批', () => {
 		await expect(page.locator('[data-paragraph-id="p5"] td')).toHaveCount(2);
 
 		// A selection inside the grouped block still maps to one server paragraph.
-		await page.locator('[data-paragraph-id="p2"] pre code').evaluate((code) => {
-			const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
-			for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-				const index = node.textContent?.indexOf('const b = 2;') ?? -1;
-				if (index < 0) continue;
-				const range = document.createRange();
-				range.setStart(node, index);
-				range.setEnd(node, index + 'const b = 2;'.length);
-				const selection = window.getSelection();
-				selection?.removeAllRanges();
-				selection?.addRange(range);
-				return;
-			}
-		});
+		await selectCodeLine(page, 'p2', 'const b = 2;');
 		await page.getByTestId('reading-pane').dispatchEvent('pointerup');
 		await expect(page.getByTestId('reading-focus-context')).toContainText('p3');
 
@@ -246,6 +249,170 @@ test.describe('阶段 3 沉浸阅读首批', () => {
 		await page.goto(readingUrl(resourceId, projectId, sessionId));
 		await expect(page.locator('[data-paragraph-id="p0"] h1')).toHaveText('标题');
 		await expect(page.getByTestId('reading-truncated')).toContainText('只显示了前面的段落');
+	});
+
+	test('硬切续段按服务端标记合并，自然两千字符不合并', async ({ page }) => {
+		await login(page);
+		const projectId = await createProject(page, `E2E 硬切边界 ${Date.now()}`);
+		const uploadText = async (filename: string, content: string): Promise<string> => {
+			const response = await page.request.post(
+				`/api/resources/import?filename=${filename}&projectId=${projectId}`,
+				{
+					headers: { 'content-type': 'application/octet-stream' },
+					data: Buffer.from(content),
+				},
+			);
+			expect(response.status()).toBe(201);
+			const id = ((await response.json()) as { id: string }).id;
+			createdResources.push(id);
+			return id;
+		};
+		const naturalId = await uploadText(
+			'natural.md',
+			`${'x'.repeat(2000)}${String.fromCharCode(10, 10)}下一段`,
+		);
+		const cutId = await uploadText(
+			'emoji.md',
+			`${'😀'.repeat(2003)}${String.fromCharCode(10, 10)}尾段`,
+		);
+		const sessionId = await createSession(page, projectId, naturalId);
+
+		// Exactly 2000 characters followed by a blank line is two paragraphs.
+		await page.goto(readingUrl(naturalId, projectId, sessionId));
+		await expect(page.locator('[data-paragraph-id="p1"]')).toHaveText('下一段');
+		await expect(page.locator('[data-paragraph-id="p0"]')).not.toHaveAttribute(
+			'data-paragraph-ids',
+			/.*/,
+		);
+
+		// A real hard cut is joined even though emoji double the UTF-16 length.
+		await page.goto(readingUrl(cutId, projectId, sessionId));
+		const unit = page.locator('[data-paragraph-id="p0"]');
+		await expect(unit).toHaveAttribute('data-paragraph-ids', JSON.stringify(['p0', 'p1']));
+		const points = await unit.evaluate((element) =>
+			Array.from(element.textContent ?? '').filter((char) => char === '😀').length,
+		);
+		expect(points).toBe(2003);
+		await expect(page.locator('[data-paragraph-id="p1"]')).toHaveCount(0);
+	});
+
+	test('键盘 Enter 使用当前选区，分组块不绑定到首段', async ({ page }) => {
+		await login(page);
+		const projectId = await createProject(page, `E2E 键盘选段 ${Date.now()}`);
+		const content = [
+			'# 键盘',
+			'',
+			'第一段。',
+			'',
+			'```js',
+			'const a = 1;',
+			'',
+			'const b = 2;',
+			'```',
+		].join(String.fromCharCode(10));
+		const upload = await page.request.post(
+			`/api/resources/import?filename=keyboard.md&projectId=${projectId}`,
+			{
+				headers: { 'content-type': 'application/octet-stream' },
+				data: Buffer.from(content),
+			},
+		);
+		expect(upload.status()).toBe(201);
+		const resourceId = ((await upload.json()) as { id: string }).id;
+		createdResources.push(resourceId);
+		const sessionId = await createSession(page, projectId, resourceId);
+		await page.goto(readingUrl(resourceId, projectId, sessionId));
+		await expect(page.locator('[data-paragraph-id="p2"]')).toHaveAttribute(
+			'data-paragraph-ids',
+			JSON.stringify(['p2', 'p3']),
+		);
+
+		// Enter without a selection on a grouped unit must not claim p2.
+		await page.locator('[data-paragraph-id="p2"]').focus();
+		await page.keyboard.press('Enter');
+		await expect(page.getByTestId('reading-selection-hint')).toContainText('多个原文段落');
+		await expect(page.getByTestId('reading-focus-context')).toHaveCount(0);
+
+		// A single-paragraph unit still attaches the whole paragraph.
+		await page.locator('[data-paragraph-id="p1"]').focus();
+		await page.keyboard.press('Enter');
+		await expect(page.getByTestId('reading-focus-context')).toContainText('p1');
+		await expect(page.getByTestId('reading-focus-context')).toContainText('第一段。');
+		await page.getByRole('button', { name: '移除选文上下文' }).click();
+
+		// A selection spanning p2/p3 is rejected instead of guessed.
+		await page.locator('[data-paragraph-id="p2"]').focus();
+		await page.locator('[data-paragraph-id="p2"]').evaluate((unit) => {
+			const range = document.createRange();
+			range.selectNodeContents(unit);
+			const selection = window.getSelection();
+			selection?.removeAllRanges();
+			selection?.addRange(range);
+		});
+		await page.keyboard.press('Enter');
+		await expect(page.getByTestId('reading-selection-hint')).toContainText(
+			'请只在单个段落内选择文字',
+		);
+		await expect(page.getByTestId('reading-focus-context')).toHaveCount(0);
+
+		// A selection inside p3 on Enter is the same evidence as a mouse selection.
+		await page.locator('[data-paragraph-id="p2"]').focus();
+		await selectCodeLine(page, 'p2', 'const b = 2;');
+		await page.keyboard.press('Enter');
+		const focus = page.getByTestId('reading-focus-context');
+		await expect(focus).toContainText('p3');
+		await expect(focus).toContainText('const b = 2;');
+		await expect(focus).not.toContainText('p2');
+
+		// The submitted message's server citation must match the visible selection.
+		await page.getByTestId('reading-composer').fill('这一段是什么？只依据所选段落回答。');
+		await page.getByTestId('reading-send').click();
+		await page.getByTestId('mentor-activity-toggle').last().click();
+		const citation = page.getByTestId('mentor-citation').first();
+		await expect(citation).toContainText('第 4 段');
+		await expandCitation(citation);
+		await expect(citation).toContainText('const b = 2;');
+		const segment = await page.request.get(
+			`/api/resources/${resourceId}/segments/p3?projectId=${projectId}`,
+		);
+		expect(segment.status()).toBe(200);
+		expect(((await segment.json()) as { text: string }).text).toContain('const b = 2;');
+		await citation.getByTestId('citation-jump').click();
+		// The grouped unit is anchored on p2 but carries p3, so the jump highlights it.
+		await expect(page.getByTestId('reading-highlight')).toHaveAttribute(
+			'data-paragraph-ids',
+			JSON.stringify(['p2', 'p3']),
+		);
+	});
+
+	test('TXT 仍按段落纯文本渲染并可选段引用', async ({ page }) => {
+		await login(page);
+		const projectId = await createProject(page, `E2E TXT ${Date.now()}`);
+		const upload = await page.request.post(
+			`/api/resources/import?filename=notes.txt&projectId=${projectId}`,
+			{
+				headers: { 'content-type': 'application/octet-stream' },
+				data: Buffer.from(
+					['第一段 TXT-A。', '', '第二段 TXT-B。'].join(String.fromCharCode(10)),
+				),
+			},
+		);
+		expect(upload.status()).toBe(201);
+		const resourceId = ((await upload.json()) as { id: string }).id;
+		createdResources.push(resourceId);
+		const sessionId = await createSession(page, projectId, resourceId);
+		await page.goto(readingUrl(resourceId, projectId, sessionId));
+
+		await expect(page.locator('[data-paragraph-id="p0"]')).toHaveText('第一段 TXT-A。');
+		await expect(page.locator('[data-paragraph-id="p1"]')).toHaveText('第二段 TXT-B。');
+		await expect(page.locator('[data-paragraph-id="p0"] h1')).toHaveCount(0);
+		await askAboutParagraph(page, 'p1');
+		await expandCitation(page.getByTestId('mentor-citation').first());
+		await page.getByTestId('citation-jump').first().click();
+		await expect(page.getByTestId('reading-highlight')).toHaveAttribute(
+			'data-paragraph-id',
+			'p1',
+		);
 	});
 
 	test('Markdown 阅读、选段提问、引用高亮与位置恢复', async ({ page }) => {

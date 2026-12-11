@@ -8,8 +8,12 @@ import {
 	stripRelativeResourceLinks,
 } from '@/lib/reading-markdown';
 
-function paragraph(paragraphId: string, text: string): ResourceTextParagraph {
-	return { paragraphId, text };
+function paragraph(
+	paragraphId: string,
+	text: string,
+	continues = false,
+): ResourceTextParagraph {
+	return { paragraphId, text, continues };
 }
 
 describe('reading markdown units', () => {
@@ -71,10 +75,10 @@ describe('reading markdown units', () => {
 		expect(units[1].markdown).toContain('| 值 1 | 值 2 |');
 	});
 
-	it('rejoins a paragraph the server hard-cut at its character limit', () => {
+	it('rejoins a hard-cut paragraph only because the server flagged it', () => {
 		const text = `${'a'.repeat(2000)}${'b'.repeat(20)}`;
 		const units = buildReadingUnits([
-			paragraph('p0', text.slice(0, 2000)),
+			paragraph('p0', text.slice(0, 2000), true),
 			paragraph('p1', text.slice(2000)),
 		]);
 		expect(units).toHaveLength(1);
@@ -82,13 +86,40 @@ describe('reading markdown units', () => {
 		expect(units[0].markdown).toBe(text);
 	});
 
-	it('rejoins a hard-cut chunk inside a fenced code block without a blank line', () => {
+	it('does not merge a natural 2000-character paragraph with the next one', () => {
+		const units = buildReadingUnits([
+			paragraph('p0', 'a'.repeat(2000), false),
+			paragraph('p1', '下一段'),
+		]);
+		expect(units.map((unit) => unit.paragraphs.map((item) => item.paragraphId))).toEqual([
+			['p0'],
+			['p1'],
+		]);
+	});
+
+	it('uses the server flag for emoji chunks whose UTF-16 length differs', () => {
+		const head = '😀'.repeat(2000);
+		expect(head.length).toBe(4000);
+		const units = buildReadingUnits([paragraph('p0', head, true), paragraph('p1', 'tail')]);
+		expect(units).toHaveLength(1);
+		expect(units[0].markdown).toBe(`${head}tail`);
+	});
+
+	it('rejoins a flagged hard-cut chunk inside a fenced code block without a blank line', () => {
 		const first = `\`\`\`text\n${'x'.repeat(1992)}`;
 		const second = `${'y'.repeat(10)}\n\`\`\``;
-		expect(first).toHaveLength(2000);
-		const units = buildReadingUnits([paragraph('p0', first), paragraph('p1', second)]);
+		const units = buildReadingUnits([paragraph('p0', first, true), paragraph('p1', second)]);
 		expect(units).toHaveLength(1);
 		expect(units[0].markdown).toBe(`${first}${second}`);
+	});
+
+	it('rejoins a flagged hard-cut list item continuation', () => {
+		const units = buildReadingUnits([
+			paragraph('p0', `- ${'x'.repeat(3000)}`, true),
+			paragraph('p1', '续行'),
+		]);
+		expect(units).toHaveLength(1);
+		expect(units[0].markdown).toBe(`- ${'x'.repeat(3000)}续行`);
 	});
 
 	it('drops targets of document-relative links but keeps their text', () => {

@@ -364,6 +364,11 @@ def create_resources_router(
                     page=(
                         text.paragraph_pages[index] if index < len(text.paragraph_pages) else None
                     ),
+                    continues=(
+                        text.paragraph_continues[index]
+                        if index < len(text.paragraph_continues)
+                        else False
+                    ),
                 )
                 for index, paragraph in enumerate(text.paragraphs)
             ],

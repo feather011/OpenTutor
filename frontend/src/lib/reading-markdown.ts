@@ -16,19 +16,13 @@ export interface ReadingUnit {
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const LIST_ITEM = /^ {0,3}(?:[-+*]|\d{1,9}[.)])\s+/;
-/**
- * Mirrors `MAX_PARAGRAPH_CHARS` in `backend/app/domain/resource_text.py`. The
- * server cuts any longer paragraph into exactly this many characters, so such a
- * chunk must be concatenated with its continuation instead of a blank line.
- */
-const PARAGRAPH_CHAR_LIMIT = 2000;
 
 function joinGroupText(group: ResourceTextParagraph[]): string {
 	return group
 		.map((paragraph, position) => {
 			if (position === 0) return paragraph.text;
 			const previous = group[position - 1];
-			return `${previous.text.length === PARAGRAPH_CHAR_LIMIT ? '' : '\n\n'}${paragraph.text}`;
+			return `${previous.continues === true ? '' : '\n\n'}${paragraph.text}`;
 		})
 		.join('');
 }
@@ -103,15 +97,13 @@ export function buildReadingUnits(paragraphs: ResourceTextParagraph[]): ReadingU
 				open = fenceOpenAfter(paragraphs[end].text, open);
 				end += 1;
 			}
-		} else {
-			if (isListItem(first.text)) {
-				while (end < paragraphs.length && isListItem(paragraphs[end].text)) end += 1;
-			}
-			// A chunk at the character limit was hard-cut by the server; its
-			// continuation belongs to the same paragraph.
-			while (end < paragraphs.length && paragraphs[end - 1].text.length === PARAGRAPH_CHAR_LIMIT) {
-				end += 1;
-			}
+		} else if (isListItem(first.text)) {
+			while (end < paragraphs.length && isListItem(paragraphs[end].text)) end += 1;
+		}
+		// The server marks hard-cut chunks; their next paragraph is a continuation
+		// of the same source paragraph and must stay in the same display unit.
+		while (end < paragraphs.length && paragraphs[end - 1].continues === true) {
+			end += 1;
 		}
 		const group = paragraphs.slice(index, end);
 		units.push({

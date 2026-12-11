@@ -939,6 +939,26 @@ describe('资源解析', () => {
 		});
 	});
 
+	it('解析服务端硬切续段标记，缺省为 false', async () => {
+		installFetch(() =>
+			jsonResponse({
+				resourceId: 'r-1',
+				resourceTitle: '长文',
+				sourceName: 'long.md',
+				kind: 'text',
+				paragraphs: [
+					{ paragraphId: 'p0', text: 'a', continues: true },
+					{ paragraphId: 'p1', text: 'b', continues: false },
+					{ paragraphId: 'p2', text: 'c' },
+				],
+				truncated: false,
+			}),
+		);
+
+		const text = await getResourceText('r-1', 'p-1');
+		expect(text.paragraphs.map((item) => item.continues)).toEqual([true, false, false]);
+	});
+
 	it('网页快照全文解析 kind=web 与 webCoverage', async () => {
 		installFetch(() =>
 			jsonResponse({

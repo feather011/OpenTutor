@@ -1681,6 +1681,7 @@ export function getResourceText(resourceId: string): Promise<ResourceText> {
 			paragraphId: segment.paragraphId,
 			text: segment.quote,
 			page: undefined,
+			continues: false,
 		})),
 		truncated: false,
 	});

@@ -56,6 +56,10 @@ class ResourceParagraphResponse(Schema):
     paragraph_id: str
     text: str
     page: int | None = None
+    #: True when the server hard-cut this paragraph at its character limit and
+    #: the next paragraph continues it. Clients must join on this flag, not on
+    #: text length (the cut counts code points, not UTF-16 units).
+    continues: bool = False
 
 
 class ResourceSegmentResponse(Schema):

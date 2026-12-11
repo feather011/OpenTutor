@@ -2212,6 +2212,7 @@ export async function getResourceText(
 				paragraphId: requireString(item.paragraphId, 'paragraphId'),
 				text: requireString(item.text, 'text'),
 				page: typeof item.page === 'number' ? item.page : undefined,
+				continues: item.continues === true,
 			};
 		}),
 		pageCount: typeof raw.pageCount === 'number' ? raw.pageCount : undefined,

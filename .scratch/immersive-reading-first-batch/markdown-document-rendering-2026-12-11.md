@@ -20,14 +20,14 @@
 - `buildReadingUnits(paragraphs)` 把服务端段落组合为显示单元：
   - fenced code block 跨段时合并到围栏闭合；
   - 连续列表项段落合并（loose list）；
-  - 以 2000 字符硬切产生的续段用空字符串连接（不插入空行）；该数值对应后端 `MAX_PARAGRAPH_CHARS`，注释已标明来源。
+  - 服务端以 `continues=true` 标记的硬切续段用空字符串连接（不插入空行），不再按文本长度推断。
 - 单元内保留全部原始 `ResourceTextParagraph`；`markdown` 只用于显示。
 - `paragraphIdForSelection(unit, selectedText)` 在分组单元内用规范化文本唯一定位原段落；定位不到（例如跨段选择）返回 `null`。
 - `stripRelativeResourceLinks(markdown)` 只处理围栏外、行内代码外的内联链接：相对链接保留文字、去掉目标；`#`、`http(s)`、`mailto:`、`tel:` 保留。参考式链接定义与 HTML 不处理。
 
 `frontend/src/pages/reading/ReadingPage.tsx`：
 
-- Markdown 资源使用 `buildReadingUnits(...).map(renderUnit)`；PDF/TXT 仍逐段渲染。
+- Markdown 资源使用 `buildReadingUnits(...).map(renderUnit)`；PDF/TXT 仍逐段渲染（每段一个单段单元）。
 - 每个单元仍是 `[data-paragraph-id]` 元素：单段单元与原来一致；分组单元以内联 `data-paragraph-ids` 列出全部段落 ID，`paragraphRefs` 为每个 ID 指向同一节点，引用回跳、高亮和位置恢复继续按原 ID 工作。
 - 选段：同一单元内选择；单段单元直接使用 `data-paragraph-id`；分组单元用 `paragraphIdForSelection` 映射，映射失败或选区跨单元时提示“请只在单个段落内选择文字。”
 - 新增截断提示：`text.truncated=true` 时显示“原文超过单次可读段落上限，只显示了前面的段落；完整内容请下载原件。”，不与“完整文档”混淆。
@@ -41,7 +41,7 @@
 - 分组单元内的选段必须落在某一个服务端段落内；跨段选择按既有规则拒绝，不会把整段代码块伪装成单段证据。
 - 参考式链接（`[x][ref]` + 定义）和原始 HTML 链接不经 `stripRelativeResourceLinks`，仍由 `urlTransform` 兜底丢弃 href。
 - 相对图片显示为替代文字；不加载原文档目录下的资源。
-- 硬切续段依赖“上一段长度恰为 2000”这一服务端硬切特征；若自然段落恰好 2000 字符且后接空行分段，会与下一段直接拼接。后端常量变化时需同步 `PARAGRAPH_CHAR_LIMIT`。
+- 硬切续段依赖服务端 `continues` 字段；缺少该字段的旧服务端按“不续接”处理，显示会分段但不会伪造引用。
 - 分组代码块的语法高亮按合并后的语言标记渲染；位置恢复按单元内第一个可见 ID 保存。
 - 超过 5000 段的原文只显示前 5000 段；界面已提示，但未提供分段续读。
 
@@ -65,3 +65,35 @@
 
 - 代码、E2E、本记录与 `docs/PROGRESS.md` 一次性提交；HEAD 以 `git log -1` 为准。
 - 不 push、不 merge；未改动体验环境（8021/5181）、体验数据库、凭据和既有未跟踪资料。
+
+## 6. 回修（2026-12-11，第二提交）
+
+### 键盘选段
+
+- 分组单元内的 Enter 不再把整组内容绑定到首段：优先使用当前 DOM 选区（鼠标或辅助技术/浏览器光标浏览产生的选区），按 `paragraphIdForSelection` 映射到唯一服务端段落；选区跨段或无法唯一映射时显示“请只在单个段落内选择文字”，不发送焦点。
+- 分组单元没有选区时按 Enter：清空焦点并提示“这一块包含多个原文段落，请先用鼠标或 Shift+方向键选中其中一段”，不会提交首段 ID。
+- 单段单元的 Enter 保持原行为（整段作为选段）。
+- Shift+方向键等键盘选区在释放 Shift 时走与鼠标相同的处理；只在 Shift 释放时附加，避免把焦点提前移到输入框而中断选区。
+- 浏览器未开启光标浏览时，普通 div 无法用方向键生成选区；此时 Enter 仍按“无选区”处理并明确提示。
+
+### 硬切边界契约
+
+- `GET /api/resources/{id}/text` 的每个段落新增 `continues: boolean`：仅当该段被服务端按 `MAX_PARAGRAPH_CHARS` 硬切、下一段是同一原段落的直接续段时为 `true`。`pN` ID 与原文不变。
+- 服务端切分改为 `_split_paragraphs_with_continuation`，按码点切分并记录标记；文本、PDF、网页快照三条读取路径都携带该标记。网页快照存储正文时用 `join_paragraph_chunks` 保留硬切续段相邻，使重新切分得到相同 ID 与标记。
+- 兼容性：字段为新增且默认 `false`，旧客户端忽略；新客户端在字段缺失时按不续接处理。前端解析器与 Mock 同步；后端响应 schema、API 端点、前端类型与 Mock 均已更新。
+- 不再用“长度恰好 2000”推断：恰好 2000 字符后自然换段保持两段；emoji 等非 BMP 字符按 Python 码点切分（JS UTF-16 长度不同）仍能正确续接；代码块与列表内的硬切续段同样按标记合并。
+
+### 验证（第二提交）
+
+隔离环境：SQLite `backend/var/e2e-reading-md2-20261211.db`，后端 8022（Fake Runtime；网页快照用例使用 `tests.e2e_web_server:app` 的确定性传输），前端 5182；未调用付费模型。
+
+- 后端 `uv run pytest tests/test_resource_text.py tests/test_resources_api.py tests/test_web_snapshot_resource.py -q` → **42 passed**；新增覆盖自然 2000 字符、真实硬切、emoji（码点）与 API `continues` 标记。
+- `uv run ruff check app tests`、`uv run ruff format --check app tests`、`uv run mypy app tests` → 通过。
+- 前端 `node scripts/run-tests.mjs run --maxWorkers=1` → **1097 passed**；`npm run typecheck`、`npm run lint`、`npm run build` → 通过。
+- `OT_E2E_BASE_URL=http://127.0.0.1:5182 npx playwright test e2e/immersive-reading.spec.ts` → **15 passed**，新增：
+  - “硬切续段按服务端标记合并，自然两千字符不合并”：真实 2003 个 emoji 与自然 2000 字符文档；
+  - “键盘 Enter 使用当前选区，分组块不绑定到首段”：无选区 Enter 提示、单段整段 Enter、跨段选区拒绝、p3 选区提交后焦点显示 p3/选文，发送后引用为第 4 段（p3），segment API 原文一致，回跳高亮该分组单元；
+  - “TXT 仍按段落纯文本渲染并可选段引用”。
+- `e2e/web-import.spec.ts` **3 passed**、`e2e/resources.spec.ts` **5 passed**（PDF/TXT/网页快照回归）。
+- 未验证：真实光标浏览环境下的 Shift+方向键手速操作（测试用程序化选区 + Enter 验证映射）；PostgreSQL、多进程。
+

@@ -528,6 +528,25 @@ def test_reading_text_returns_ordered_paragraphs_and_pdf_pages(
     assert segment.json()["page"] == 2
 
 
+def test_reading_text_marks_hard_cut_continuations(
+    migrated_client: TestClient,
+) -> None:
+    project_id = _create_project(migrated_client, HEADERS_A, "续段标记")
+    natural = "x" * 2000
+    resource_id = _import_text(
+        migrated_client,
+        "long.md",
+        f"{natural}\n\n下一段\n\n{'y' * 2005}",
+        project_id,
+    )
+    response = _text(migrated_client, resource_id, project_id)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert [item["paragraphId"] for item in body["paragraphs"]] == ["p0", "p1", "p2", "p3"]
+    assert [item["continues"] for item in body["paragraphs"]] == [False, False, True, False]
+    assert [len(item["text"]) for item in body["paragraphs"]] == [2000, 3, 2000, 5]
+
+
 def test_reading_text_reports_scanned_pdf_and_keeps_the_download(
     migrated_client: TestClient,
 ) -> None:

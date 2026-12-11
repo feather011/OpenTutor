@@ -1,5 +1,12 @@
 import { DownloadIcon, ExternalLinkIcon, SparklesIcon } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+	type KeyboardEvent as ReactKeyboardEvent,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { ApiRequestError } from '@/api/domain/errors';
@@ -313,7 +320,7 @@ export function ReadingPage() {
 	}, [projectId, resourceId, textQuery.data, userId]);
 
 	const readTextSelection = useCallback(
-		(): { paragraphId: string; text: string } | { error: string } | null => {
+		(scope?: HTMLElement): { paragraphId: string; text: string } | { error: string } | null => {
 			const pane = paneRef.current;
 			const selected = window.getSelection();
 			if (!pane || !selected || selected.isCollapsed || selected.rangeCount === 0) return null;
@@ -328,6 +335,7 @@ export function ReadingPage() {
 			const anchor = anchorNode?.closest<HTMLElement>('[data-reading-unit]');
 			const focusElement = focusNode?.closest<HTMLElement>('[data-reading-unit]');
 			if (!anchor || !focusElement || !pane.contains(anchor)) return null;
+			if (scope && anchor !== scope) return null;
 			if (anchor !== focusElement) {
 				return { error: '请只在单个段落内选择文字。' } as const;
 			}
@@ -374,6 +382,17 @@ export function ReadingPage() {
 		}
 		attachFocusSnippet(selected.paragraphId, selected.text);
 	}, [attachFocusSnippet, readTextSelection]);
+
+	// Keyboard selection (Shift + arrows) is the same evidence as a mouse
+	// selection. Attach only when Shift is released: attaching moves focus to the
+	// composer, which would otherwise interrupt the selection mid-way.
+	const handleKeyboardSelection = useCallback(
+		(event: ReactKeyboardEvent<HTMLDivElement>) => {
+			if (event.key !== 'Shift') return;
+			enterMentorWithSelection();
+		},
+		[enterMentorWithSelection],
+	);
 
 	useEffect(() => {
 		const updateSelectionHint = () => {
@@ -538,9 +557,26 @@ export function ReadingPage() {
 				onKeyDown={(event) => {
 					if (event.key !== 'Enter') return;
 					event.preventDefault();
-					const selectedText = event.currentTarget.textContent?.trim() ?? '';
-					if (!selectedText) return;
-					attachFocusSnippet(ids[0], selectedText);
+					const selected = readTextSelection(event.currentTarget);
+					if (selected && 'error' in selected) {
+						setSelectionHint(selected.error);
+						return;
+					}
+					if (selected) {
+						attachFocusSnippet(selected.paragraphId, selected.text);
+						return;
+					}
+					if (ids.length > 1) {
+						// A grouped unit spans several server paragraphs; binding the whole
+						// group to one id would claim evidence the learner did not select.
+						setFocus(null);
+						setFocusSnippet('');
+						setSelectionHint('这一块包含多个原文段落，请先用鼠标或 Shift+方向键选中其中一段。');
+						return;
+					}
+					const text = event.currentTarget.textContent?.trim() ?? '';
+					if (!text) return;
+					attachFocusSnippet(ids[0], text);
 				}}
 				className={
 					highlighted
@@ -580,7 +616,7 @@ export function ReadingPage() {
 			: text.paragraphs.map(paragraphNode);
 		// renderUnit/paragraphNode are intentionally inline; dependencies cover all inputs.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [attachFocusSnippet, highlightId, isMarkdown, text]);
+	}, [attachFocusSnippet, highlightId, isMarkdown, readTextSelection, text]);
 
 	if (resourceQuery.isLoading || (textQuery.isLoading && !notFound)) {
 		return (
@@ -760,6 +796,7 @@ export function ReadingPage() {
 								data-testid="reading-pane"
 								onScroll={handleScroll}
 								onPointerUp={enterMentorWithSelection}
+								onKeyUp={handleKeyboardSelection}
 								className="min-h-[320px] flex-1 overflow-y-auto rounded-md border bg-background p-4 text-[17px] leading-8 text-[var(--reading-text)] sm:p-6"
 							>
 								<div className="mx-auto max-w-[68ch]">{content}</div>

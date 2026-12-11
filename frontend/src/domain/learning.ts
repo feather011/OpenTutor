@@ -693,6 +693,11 @@ export interface ResourceTextParagraph {
 	text: string;
 	/** PDF physical page (1-based); TXT/Markdown omit it. */
 	page?: number;
+	/**
+	 * True when the server hard-cut this paragraph at its character limit and the
+	 * next paragraph continues it. Do not infer continuation from text length.
+	 */
+	continues?: boolean;
 }
 
 export interface ResourceTextCoverage {

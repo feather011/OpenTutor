@@ -449,7 +449,7 @@ backend/
 | `GET` | `/api/resources` | 列出当前账号的资源，支持 `?projectId=` `?category=` `?type=` `?q=` |
 | `POST` | `/api/resources` | 创建资源（成功 201）；只有 `title` 必填 |
 | `GET` | `/api/resources/{id}` | 取单个资源 |
-| `GET` | `/api/resources/{id}/text?projectId=` | 按顺序取全文段落；TXT/Markdown 无页号，文本 PDF 带物理页号与提取覆盖信息 |
+| `GET` | `/api/resources/{id}/text?projectId=` | 按顺序取全文段落；TXT/Markdown 无页号，文本 PDF 带物理页号与提取覆盖信息；段落带 `continues`，标记被 2000 字符硬切后由下一段续接 |
 | `GET` | `/api/resources/{id}/segments/{paragraphId}?projectId=` | 取可核验段落；PDF 同时返回物理页号 |
 | `PATCH` | `/api/resources/{id}` | 更新资源；`projectIds` 提供即**全量替换**关联 |
 | `DELETE` | `/api/resources/{id}` | 硬删除资源及其项目关联（204） |

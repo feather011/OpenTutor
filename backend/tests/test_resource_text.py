@@ -95,6 +95,52 @@ async def test_paragraphs_are_char_bounded(migrated_database_url: str) -> None:
         await database.dispose()
 
 
+async def test_paragraph_continuation_flags_mark_only_hard_cuts(
+    migrated_database_url: str,
+) -> None:
+    database = create_database(migrated_database_url)
+    try:
+        async with database.session_factory() as session:
+            natural = "x" * MAX_PARAGRAPH_CHARS
+            resource = await ResourceService(session).import_file(
+                "user-a",
+                filename="自然两千.md",
+                content=f"{natural}\n\n下一段".encode(),
+            )
+            text = await ResourceTextService(session).load("user-a", resource.id)
+            assert [len(paragraph) for paragraph in text.paragraphs] == [MAX_PARAGRAPH_CHARS, 3]
+            assert text.paragraph_continues == (False, False)
+
+            hard_cut = await ResourceService(session).import_file(
+                "user-a",
+                filename="硬切.md",
+                content=("y" * (MAX_PARAGRAPH_CHARS + 5)).encode(),
+            )
+            hard_text = await ResourceTextService(session).load("user-a", hard_cut.id)
+            assert [len(paragraph) for paragraph in hard_text.paragraphs] == [
+                MAX_PARAGRAPH_CHARS,
+                5,
+            ]
+            assert hard_text.paragraph_continues == (True, False)
+
+            # The cut counts code points; a non-BMP character is one Python char
+            # but two UTF-16 units, so clients must rely on this flag.
+            emoji = "😀" * (MAX_PARAGRAPH_CHARS + 3)
+            emoji_cut = await ResourceService(session).import_file(
+                "user-a",
+                filename="emoji.md",
+                content=emoji.encode(),
+            )
+            emoji_text = await ResourceTextService(session).load("user-a", emoji_cut.id)
+            assert [len(paragraph) for paragraph in emoji_text.paragraphs] == [
+                MAX_PARAGRAPH_CHARS,
+                3,
+            ]
+            assert emoji_text.paragraph_continues == (True, False)
+    finally:
+        await database.dispose()
+
+
 async def test_pdf_pages_are_extracted_with_stable_paragraph_ids(
     migrated_database_url: str,
 ) -> None:

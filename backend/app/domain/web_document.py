@@ -23,7 +23,11 @@ from urllib.parse import urlsplit
 from charset_normalizer import from_bytes, is_binary
 
 from app.domain.public_connection import ConnectionFactory, open_public_connection
-from app.domain.resource_text import WebCoverage, _split_paragraphs
+from app.domain.resource_text import (
+    WebCoverage,
+    _split_paragraphs_with_continuation,
+    join_paragraph_chunks,
+)
 from app.domain.safe_public_policy import PublicFetchFailure
 from app.domain.safe_public_transport import fetch_public_bytes
 
@@ -246,14 +250,17 @@ def extract_web_article(html: str) -> WebArticle:
         body = body[:MAX_WEB_TEXT_CHARS]
         truncated = True
         reason = "char_limit"
-    paragraphs, paragraph_truncated = _split_paragraphs(body)
+    paragraphs, continues, paragraph_truncated = _split_paragraphs_with_continuation(body)
     if len(paragraphs) > MAX_WEB_PARAGRAPHS:
         paragraphs = paragraphs[:MAX_WEB_PARAGRAPHS]
+        continues = continues[:MAX_WEB_PARAGRAPHS]
         paragraph_truncated = True
     if paragraph_truncated:
         truncated = True
         reason = reason or "paragraph_limit"
-    text = "\n\n".join(paragraphs)
+    # Keep hard-cut chunks adjacent so re-splitting the stored text restores the
+    # same paragraph ids and continuation flags.
+    text = join_paragraph_chunks(paragraphs, continues)
     title = (getattr(metadata, "title", None) or "").strip() or _title_fallback(html)
     return WebArticle(
         title=title[:200],
