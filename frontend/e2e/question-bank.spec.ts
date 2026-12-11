@@ -231,9 +231,14 @@ test.describe('阶段 2 题库与复习', () => {
 		const summaryAfter = ((await planAfter.json()) as { summary: unknown }).summary;
 		expect(summaryAfter).toEqual(summaryBefore);
 
-		// 首次提交前只显示题干与选项。
+		// 首次提交前只显示题干与选项；来源评估链接不能提前暴露答案。
 		await expect(page.getByTestId('practice-explanation')).toHaveCount(0);
 		await expect(page.getByTestId('practice-source')).toHaveCount(0);
+		await expect(page.getByTestId('item-source-assessment')).toContainText(
+			'首次复练提交后可查看评估结果',
+		);
+		await expect(page.getByRole('link', { name: '查看来源评估结果' })).toHaveCount(0);
+		await expect(page.getByTestId('item-knowledge-status')).toContainText('未关联知识点');
 
 		// 复练两次：从夹具的正确答案推导错选与对选，并断言先错后对。
 		const practiceCorrect = questions[1].correctIndex;
@@ -243,6 +248,36 @@ test.describe('阶段 2 题库与复习', () => {
 		await expect(page.getByTestId('practice-attempt')).toHaveCount(1);
 		await expect(page.getByTestId('practice-explanation')).toBeVisible();
 		await expect(page.getByTestId('practice-source').first()).toBeVisible();
+		await expect(page.getByRole('link', { name: '查看来源评估结果' })).toHaveAttribute(
+			'href',
+			`/assessments/${assessmentId}`,
+		);
+
+		// 关联知识点后可见；节点接口失败时明确显示不可用，不回退成“未关联”。
+		const chapter = await page.request.post('/api/knowledge/chapters', {
+			data: { projectId, title: `E2E 题库章节 ${Date.now()}` },
+		});
+		expect(chapter.status()).toBe(201);
+		const node = await page.request.post('/api/knowledge/nodes', {
+			data: { chapterId: ((await chapter.json()) as { id: string }).id, title: 'E2E 题库节点' },
+		});
+		expect(node.status()).toBe(201);
+		const nodeId = ((await node.json()) as { id: string }).id;
+		const linked = await page.request.put(`/api/question-bank/items/${item.id}/nodes`, {
+			data: { knowledgeNodeIds: [nodeId] },
+		});
+		expect(linked.status()).toBe(200);
+		await page.reload();
+		await expect(page.getByTestId('item-knowledge-status')).toContainText('E2E 题库节点');
+		await page.route('**/api/knowledge/nodes*', (route) =>
+			route.fulfill({ status: 500, body: 'nodes unavailable' }),
+		);
+		await page.reload();
+		await expect(page.getByTestId('item-knowledge-status')).toContainText(
+			'知识点状态暂不可用',
+		);
+		await expect(page.getByTestId('item-knowledge-status')).not.toContainText('未关联');
+		await page.unroute('**/api/knowledge/nodes*');
 
 		const afterWrong = await page.request.get(`/api/question-bank/items/${item.id}`);
 		const afterWrongBody = (await afterWrong.json()) as {
@@ -283,6 +318,15 @@ test.describe('阶段 2 题库与复习', () => {
 		await expect(page.getByTestId('practice-attempt')).toHaveCount(2);
 		await expect(page.getByTestId('practice-explanation')).toBeVisible();
 		await expect(page.getByText(/来源已失效/).first()).toBeVisible();
+
+		// 来源评估删除后仍保留题目快照，并明确不再有来源评估链接。
+		const deletedAssessment = await page.request.delete(`/api/assessments/${assessmentId}`);
+		expect(deletedAssessment.status()).toBe(204);
+		await page.reload();
+		await expect(page.getByTestId('item-source-assessment')).toContainText(
+			'来源评估已删除，题目快照仍保留',
+		);
+		await expect(page.getByRole('link', { name: '查看来源评估结果' })).toHaveCount(0);
 	});
 
 	test('跨项目与跨账号都拿不到题库数据', async ({ page }) => {
