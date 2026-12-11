@@ -28,6 +28,7 @@ import {
 } from '@/hooks/use-learning-data';
 import { todayKey } from '@/lib/calendar-date';
 import { reviewCycle } from '@/lib/review-cycle';
+import { KnowledgeNodeStatus } from '@/pages/question-bank/KnowledgeNodeStatus';
 
 const IMPORT_STATUS_LABEL: Record<QuestionImportRow['status'], string> = {
 	importable: '可导入',
@@ -162,7 +163,19 @@ function ImportPanel({ projectId }: { projectId: string }) {
 	);
 }
 
-function BankItemCard({ item, nodes }: { item: QuestionBankItem; nodes: KnowledgeNode[] }) {
+function BankItemCard({
+	item,
+	nodes,
+	nodesLoading,
+	nodesError,
+	onRetryNodes,
+}: {
+	item: QuestionBankItem;
+	nodes: KnowledgeNode[];
+	nodesLoading: boolean;
+	nodesError: boolean;
+	onRetryNodes: () => void;
+}) {
 	const addReview = useAddReviewItem();
 	const reschedule = useRescheduleReviewItem();
 	const setNodes = useSetQuestionBankItemNodes(item.id);
@@ -186,9 +199,6 @@ function BankItemCard({ item, nodes }: { item: QuestionBankItem; nodes: Knowledg
 	// the page may stay open across local midnight.
 	const addDate = () => (item.review ? date : dateTouched && date ? date : todayKey());
 
-	const nodeTitles = item.knowledgeNodeIds
-		.map((id) => nodes.find((node) => node.id === id)?.title ?? id)
-		.join('、');
 	const projectNodes = nodes.filter((node) => node.projectId === item.projectId);
 
 	return (
@@ -210,11 +220,14 @@ function BankItemCard({ item, nodes }: { item: QuestionBankItem; nodes: Knowledg
 					)}
 					{item.review ? ` · 待复习 ${item.review.plannedDate}` : ' · 未加入待复习'}
 				</CardDescription>
-				{item.knowledgeNodeIds.length ? (
-					<p className="text-xs text-text-tertiary" data-testid="node-chips">
-						知识点：{nodeTitles}
-					</p>
-				) : null}
+				<KnowledgeNodeStatus
+					nodeIds={item.knowledgeNodeIds}
+					nodes={nodes}
+					isLoading={nodesLoading}
+					isError={nodesError}
+					onRetry={onRetryNodes}
+					testId={`node-chips-${item.id}`}
+				/>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-3">
 				{item.revealed ? (
@@ -548,7 +561,14 @@ function QuestionBankManagement({ onReview }: { onReview: () => void }) {
 							共 {items.data?.length ?? 0} 条
 						</Badge>
 						{(items.data ?? []).map((item) => (
-							<BankItemCard key={item.id} item={item} nodes={nodes.data ?? []} />
+							<BankItemCard
+								key={item.id}
+								item={item}
+								nodes={nodes.data ?? []}
+								nodesLoading={nodes.isLoading}
+								nodesError={nodes.isError}
+								onRetryNodes={() => void nodes.refetch()}
+							/>
 						))}
 					</div>
 				)}

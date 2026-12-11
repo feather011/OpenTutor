@@ -10,8 +10,14 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
-import { usePracticeAttempt, useQuestionBankItem } from '@/hooks/use-learning-data';
+import type { QuestionBankItem } from '@/domain/learning';
+import {
+	useLearningKnowledgeNodesByProject,
+	usePracticeAttempt,
+	useQuestionBankItem,
+} from '@/hooks/use-learning-data';
 import { formatDate } from '@/lib/format';
+import { KnowledgeNodeStatus } from '@/pages/question-bank/KnowledgeNodeStatus';
 
 function optionLabel(item: { options: string[] }, index: number): string {
 	return item.options[index] ?? `选项 ${index + 1}`;
@@ -23,10 +29,50 @@ function optionLabel(item: { options: string[] }, index: number): string {
  * 首次提交前只显示题干与选项；提交后才出现正确答案、解析、原文和尝试历史。
  * 「原始错答」来自评估时的实际作答，与各次复练分开显示。
  */
+function SourceAssessment({
+	record,
+	revealed,
+}: {
+	record: QuestionBankItem;
+	revealed: boolean;
+}) {
+	if (record.origin === 'import') {
+		return (
+			<p className="text-xs text-text-tertiary" data-testid="item-source-assessment">
+				CSV 导入题 · 无来源评估
+			</p>
+		);
+	}
+	if (!record.assessmentId) {
+		return (
+			<p className="text-xs text-text-tertiary" data-testid="item-source-assessment">
+				来源评估已删除，题目快照仍保留
+			</p>
+		);
+	}
+	if (!revealed) {
+		return (
+			<p className="text-xs text-text-tertiary" data-testid="item-source-assessment">
+				来源评估已收藏；首次复练提交后可查看评估结果
+			</p>
+		);
+	}
+	return (
+		<Link
+			className="text-xs text-primary underline underline-offset-2"
+			to={`/assessments/${record.assessmentId}`}
+			data-testid="item-source-assessment"
+		>
+			查看来源评估结果
+		</Link>
+	);
+}
+
 export function QuestionBankItemPage() {
 	const { itemId = '' } = useParams();
 	const item = useQuestionBankItem(itemId);
 	const practice = usePracticeAttempt(itemId);
+	const nodes = useLearningKnowledgeNodesByProject(item.data?.projectId);
 	const [selected, setSelected] = useState<number | null>(null);
 	const [error, setError] = useState<string | null>(null);
 
@@ -100,6 +146,15 @@ export function QuestionBankItemPage() {
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="flex flex-col gap-3">
+						<KnowledgeNodeStatus
+							nodeIds={record.knowledgeNodeIds}
+							nodes={nodes.data}
+							isLoading={nodes.isLoading}
+							isError={nodes.isError}
+							onRetry={() => void nodes.refetch()}
+							testId="item-knowledge-status"
+						/>
+						<SourceAssessment record={record} revealed={revealed} />
 						{record.origin === 'import' ? (
 							<p
 								className="rounded-md border border-dashed p-2 text-sm text-text-tertiary"

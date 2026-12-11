@@ -28,7 +28,7 @@ const mocks = vi.hoisted(() => ({
 		data: [] as Array<{ id: string; projectId: string; title: string }>,
 		isLoading: false,
 		isError: false,
-		error: null,
+		error: null as unknown,
 		refetch: vi.fn(),
 	},
 	addReview: { mutateAsync: vi.fn(), isPending: false },
@@ -400,5 +400,39 @@ describe('QuestionBankPage', () => {
 			projectId: 'p-1',
 			file,
 		});
+	});
+
+	it('知识点展示区分未关联、已关联、节点不可用和读取失败', () => {
+		renderPage();
+		expect(screen.getByTestId('node-chips-qb-1').dataset.state).toBe('unlinked');
+		cleanup();
+
+		mocks.items = {
+			...mocks.items,
+			data: [{ ...ITEM, knowledgeNodeIds: ['n-1'] }],
+		};
+		mocks.nodes = {
+			...mocks.nodes,
+			data: [{ id: 'n-1', projectId: 'p-1', title: '特征值' }],
+		};
+		renderPage();
+		expect(screen.getByTestId('node-chips-qb-1').textContent).toContain('知识点：特征值');
+		cleanup();
+
+		mocks.nodes = { ...mocks.nodes, data: [] };
+		renderPage();
+		expect(screen.getByTestId('node-chips-qb-1').textContent).toContain('知识点不可用');
+		cleanup();
+
+		mocks.nodes = {
+			...mocks.nodes,
+			isError: true,
+			error: new Error('nodes failed'),
+		};
+		renderPage();
+		expect(screen.getByTestId('node-chips-qb-1').textContent).toContain(
+			'知识点状态暂不可用',
+		);
+		expect(screen.getByTestId('node-chips-qb-1').textContent).not.toContain('未关联');
 	});
 });
