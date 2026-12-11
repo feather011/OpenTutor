@@ -23,6 +23,11 @@ import {
 	useSetMentorSessionResources,
 	useStartQuickPractice,
 } from '@/hooks/use-learning-data';
+import {
+	buildReadingUnits,
+	paragraphIdForSelection,
+	type ReadingUnit,
+} from '@/lib/reading-markdown';
 import { clearRecentReading, writeRecentReading } from '@/lib/reading-recent';
 
 const POSITION_PREFIX = 'opentutor.reading-position.v1';
@@ -309,24 +314,42 @@ export function ReadingPage() {
 
 	const readTextSelection = useCallback(
 		(): { paragraphId: string; text: string } | { error: string } | null => {
-		const pane = paneRef.current;
-		const selected = window.getSelection();
-		if (!pane || !selected || selected.isCollapsed || selected.rangeCount === 0) return null;
-		const anchorNode =
-			selected.anchorNode instanceof Element ? selected.anchorNode : selected.anchorNode?.parentElement;
-		const focusNode =
-			selected.focusNode instanceof Element ? selected.focusNode : selected.focusNode?.parentElement;
-		const anchor = anchorNode?.closest<HTMLElement>('[data-paragraph-id]');
-		const focusElement = focusNode?.closest<HTMLElement>('[data-paragraph-id]');
-		if (!anchor || !focusElement || !pane.contains(anchor)) return null;
-		if (anchor.dataset.paragraphId !== focusElement.dataset.paragraphId) {
-			return { error: '请只在单个段落内选择文字。' } as const;
-		}
-		const text = selected.toString().trim();
-		const paragraphId = anchor.dataset.paragraphId;
-		return text && paragraphId ? { paragraphId, text } : null;
+			const pane = paneRef.current;
+			const selected = window.getSelection();
+			if (!pane || !selected || selected.isCollapsed || selected.rangeCount === 0) return null;
+			const anchorNode =
+				selected.anchorNode instanceof Element
+					? selected.anchorNode
+					: selected.anchorNode?.parentElement;
+			const focusNode =
+				selected.focusNode instanceof Element
+					? selected.focusNode
+					: selected.focusNode?.parentElement;
+			const anchor = anchorNode?.closest<HTMLElement>('[data-reading-unit]');
+			const focusElement = focusNode?.closest<HTMLElement>('[data-reading-unit]');
+			if (!anchor || !focusElement || !pane.contains(anchor)) return null;
+			if (anchor !== focusElement) {
+				return { error: '请只在单个段落内选择文字。' } as const;
+			}
+			const text = selected.toString().trim();
+			if (!text) return null;
+			const paragraphIds = anchor.dataset.paragraphIds;
+			const ids = paragraphIds ? (JSON.parse(paragraphIds) as string[]) : [];
+			if (ids.length > 1) {
+				const paragraphs = textQuery.data?.paragraphs ?? [];
+				const unit: ReadingUnit = {
+					paragraphs: paragraphs.filter((paragraph) => ids.includes(paragraph.paragraphId)),
+					markdown: '',
+				};
+				const paragraphId = paragraphIdForSelection(unit, text);
+				return paragraphId
+					? { paragraphId, text }
+					: ({ error: '请只在单个段落内选择文字。' } as const);
+			}
+			const paragraphId = anchor.dataset.paragraphId;
+			return paragraphId ? { paragraphId, text } : null;
 		},
-		[],
+		[textQuery.data],
 	);
 
 	const attachFocusSnippet = useCallback(
@@ -498,33 +521,40 @@ export function ReadingPage() {
 		if (notFound || unreadable) clearRecentReading(userId, resourceId);
 	}, [notFound, resourceId, unreadable, userId]);
 
-	const paragraphNode = (paragraph: ResourceTextParagraph) => (
-		<div
-			key={paragraph.paragraphId}
-			ref={(element) => {
-				paragraphRefs.current[paragraph.paragraphId] = element;
-			}}
-			data-paragraph-id={paragraph.paragraphId}
-			data-testid={
-				highlightId === paragraph.paragraphId ? 'reading-highlight' : 'reading-paragraph'
-			}
-			tabIndex={0}
-			onKeyDown={(event) => {
-				if (event.key !== 'Enter') return;
-				event.preventDefault();
-				const text = event.currentTarget.textContent?.trim() ?? '';
-				if (!text) return;
-				attachFocusSnippet(paragraph.paragraphId, text);
-			}}
-			className={
-				highlightId === paragraph.paragraphId
-					? 'my-4 rounded bg-[var(--reading-highlight)] px-3 py-2 whitespace-pre-wrap text-[var(--reading-highlight-foreground)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
-					: 'my-4 whitespace-pre-wrap focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
-			}
-		>
-			{isMarkdown ? <Markdown>{paragraph.text}</Markdown> : paragraph.text}
-		</div>
-	);
+	const renderUnit = (unit: ReadingUnit) => {
+		const ids = unit.paragraphs.map((paragraph) => paragraph.paragraphId);
+		const highlighted = ids.some((id) => id === highlightId);
+		return (
+			<div
+				key={ids[0]}
+				ref={(element) => {
+					for (const id of ids) paragraphRefs.current[id] = element;
+				}}
+				data-paragraph-id={ids[0]}
+				data-paragraph-ids={ids.length > 1 ? JSON.stringify(ids) : undefined}
+				data-reading-unit
+				data-testid={highlighted ? 'reading-highlight' : 'reading-paragraph'}
+				tabIndex={0}
+				onKeyDown={(event) => {
+					if (event.key !== 'Enter') return;
+					event.preventDefault();
+					const selectedText = event.currentTarget.textContent?.trim() ?? '';
+					if (!selectedText) return;
+					attachFocusSnippet(ids[0], selectedText);
+				}}
+				className={
+					highlighted
+						? 'my-4 rounded bg-[var(--reading-highlight)] px-3 py-2 whitespace-pre-wrap text-[var(--reading-highlight-foreground)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
+						: 'my-4 whitespace-pre-wrap focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
+				}
+			>
+				{isMarkdown ? <Markdown>{unit.markdown}</Markdown> : unit.markdown}
+			</div>
+		);
+	};
+
+	const paragraphNode = (paragraph: ResourceTextParagraph) =>
+		renderUnit({ paragraphs: [paragraph], markdown: paragraph.text });
 
 	const content = useMemo(() => {
 		if (!text) return null;
@@ -545,8 +575,10 @@ export function ReadingPage() {
 				);
 			});
 		}
-		return text.paragraphs.map(paragraphNode);
-		// paragraphNode is intentionally inline; dependencies cover all inputs.
+		return isMarkdown
+			? buildReadingUnits(text.paragraphs).map(renderUnit)
+			: text.paragraphs.map(paragraphNode);
+		// renderUnit/paragraphNode are intentionally inline; dependencies cover all inputs.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [attachFocusSnippet, highlightId, isMarkdown, text]);
 
@@ -688,6 +720,11 @@ export function ReadingPage() {
 								仅处理了 {text.coverage.pagesProcessed} / {text.coverage.pageCount} 页 （
 								{text.coverage.truncationReason === 'char_limit' ? '字符上限' : '页数上限'}），
 								后续内容未处理。
+							</p>
+						) : null}
+						{text?.truncated ? (
+							<p data-testid="reading-truncated" className="text-sm text-amber-700">
+								原文超过单次可读段落上限，只显示了前面的段落；完整内容请下载原件。
 							</p>
 						) : null}
 						{citationError ? (

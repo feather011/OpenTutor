@@ -14,6 +14,19 @@ const DEFAULT_PLUGINS = {
 	mermaid,
 };
 
+/**
+ * Resource markdown often contains links relative to the original document.
+ * They must not be resolved against the OpenTutor origin; keep absolute web,
+ * mail and fragment links, and drop other hrefs while leaving their text.
+ */
+function safeResourceUrl(url: string): string | null {
+	const value = url.trim();
+	if (value.startsWith('#') || /^(https?:|mailto:|tel:)/i.test(value)) {
+		return value;
+	}
+	return null;
+}
+
 function Markdown({
 	className,
 	plugins = DEFAULT_PLUGINS,
@@ -27,6 +40,7 @@ function Markdown({
 			controls={controls}
 			className={cn('cn-markdown w-full min-w-0 overflow-hidden', className)}
 			{...props}
+			urlTransform={props.urlTransform ?? safeResourceUrl}
 		/>
 	);
 }

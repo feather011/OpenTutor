@@ -130,6 +130,124 @@ test.describe('阶段 3 沉浸阅读首批', () => {
 		await expect(page.getByTestId('reading-highlight')).toHaveAttribute('data-paragraph-id', 'p1');
 	});
 
+	test('代码块跨空段、表格与相对链接按整份文档渲染', async ({ page }) => {
+		await login(page);
+		const projectId = await createProject(page, `E2E Markdown 文档级 ${Date.now()}`);
+		const content = [
+			'# 文档标题',
+			'',
+			'这是 **重点**，包含 [相对链接](guide.md) 和 [远程链接](https://example.com)。',
+			'',
+			'```js',
+			'const a = 1;',
+			'',
+			'const b = 2;',
+			'```',
+			'',
+			'- 条目一',
+			'- 条目二',
+			'',
+			'| 列 A | 列 B |',
+			'| --- | --- |',
+			'| 值 1 | 值 2 |',
+		].join(String.fromCharCode(10));
+		const upload = await page.request.post(`/api/resources/import?filename=document.md&projectId=${projectId}`, {
+			headers: { 'content-type': 'application/octet-stream' },
+			data: Buffer.from(content),
+		});
+		expect(upload.status()).toBe(201);
+		const resourceId = ((await upload.json()) as { id: string }).id;
+		createdResources.push(resourceId);
+		const sessionId = await createSession(page, projectId, resourceId);
+		await page.goto(readingUrl(resourceId, projectId, sessionId));
+
+		await expect(page.locator('[data-paragraph-id="p0"] h1')).toHaveText('文档标题');
+		await expect(page.locator('[data-paragraph-id="p1"] [data-streamdown="strong"]')).toHaveText(
+			'重点',
+		);
+		// Server still splits at blank lines (p2/p3); display groups them back into one code block.
+		await expect(page.locator('[data-paragraph-id="p2"] pre code')).toContainText('const a = 1;');
+		await expect(page.locator('[data-paragraph-id="p2"] pre code')).toContainText('const b = 2;');
+		await expect(page.locator('[data-paragraph-id="p2"]')).toHaveAttribute(
+			'data-paragraph-ids',
+			JSON.stringify(['p2', 'p3']),
+		);
+		await expect(page.locator('[data-paragraph-id="p4"] li')).toHaveCount(2);
+		await expect(page.locator('[data-paragraph-id="p5"] table')).toBeVisible();
+		await expect(page.locator('[data-paragraph-id="p5"] th')).toHaveCount(2);
+		await expect(page.locator('[data-paragraph-id="p5"] td')).toHaveCount(2);
+
+		// A selection inside the grouped block still maps to one server paragraph.
+		await page.locator('[data-paragraph-id="p2"] pre code').evaluate((code) => {
+			const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+			for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+				const index = node.textContent?.indexOf('const b = 2;') ?? -1;
+				if (index < 0) continue;
+				const range = document.createRange();
+				range.setStart(node, index);
+				range.setEnd(node, index + 'const b = 2;'.length);
+				const selection = window.getSelection();
+				selection?.removeAllRanges();
+				selection?.addRange(range);
+				return;
+			}
+		});
+		await page.getByTestId('reading-pane').dispatchEvent('pointerup');
+		await expect(page.getByTestId('reading-focus-context')).toContainText('p3');
+
+		// Selecting the whole grouped block spans p2 and p3, so it is rejected.
+		await page.locator('[data-paragraph-id="p2"]').selectText();
+		await page.getByTestId('reading-pane').dispatchEvent('pointerup');
+		await expect(page.getByTestId('reading-selection-hint')).toContainText(
+			'请只在单个段落内选择文字',
+		);
+
+		// Narrow screen: the grouped block and table stay readable without page overflow.
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.getByRole('button', { name: '阅读', exact: true }).click();
+		await expect(page.locator('[data-paragraph-id="p2"] pre code')).toContainText('const b = 2;');
+		await expect(page.locator('[data-paragraph-id="p5"] table')).toBeVisible();
+		const overflow = await page.evaluate(
+			() => document.documentElement.scrollWidth - window.innerWidth,
+		);
+		expect(overflow).toBeLessThanOrEqual(1);
+
+		// A document-relative link keeps its text but must not resolve against this site.
+		const prose = page.locator('[data-paragraph-id="p1"]');
+		await expect(prose).toContainText('相对链接');
+		await expect(prose).not.toContainText('[blocked]');
+		await expect(prose.locator('a[href*="guide.md"]')).toHaveCount(0);
+		// Absolute web links stay clickable; the confirmation shows the original URL.
+		await page.getByRole('button', { name: '远程链接' }).click();
+		await expect(page.getByText('https://example.com')).toBeVisible();
+	});
+
+	test('段落达到服务端上限时提示只显示了部分原文', async ({ page }) => {
+		await login(page);
+		const projectId = await createProject(page, `E2E 截断提示 ${Date.now()}`);
+		const upload = await page.request.post(
+			`/api/resources/import?filename=truncated.md&projectId=${projectId}`,
+			{
+				headers: { 'content-type': 'application/octet-stream' },
+				data: Buffer.from(['# 标题', '', '第一段。'].join(String.fromCharCode(10))),
+			},
+		);
+		expect(upload.status()).toBe(201);
+		const resourceId = ((await upload.json()) as { id: string }).id;
+		createdResources.push(resourceId);
+		const sessionId = await createSession(page, projectId, resourceId);
+		// The 5000-paragraph limit needs a huge document; only the response flag is
+		// overridden so the page's truncation notice can be verified cheaply.
+		await page.route(/\/api\/resources\/[^/]+\/text(\?|$)/, async (route) => {
+			const response = await route.fetch();
+			const body = (await response.json()) as Record<string, unknown>;
+			await route.fulfill({ response, json: { ...body, truncated: true } });
+		});
+		await page.goto(readingUrl(resourceId, projectId, sessionId));
+		await expect(page.locator('[data-paragraph-id="p0"] h1')).toHaveText('标题');
+		await expect(page.getByTestId('reading-truncated')).toContainText('只显示了前面的段落');
+	});
+
 	test('Markdown 阅读、选段提问、引用高亮与位置恢复', async ({ page }) => {
 		await login(page);
 		const projectId = await createProject(page, `E2E 阅读 ${Date.now()}`);
