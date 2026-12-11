@@ -111,6 +111,52 @@ describe('reading selection attribution', () => {
 		});
 	});
 
+	it('maps repeated list item text by element index', () => {
+		const element = unit('<ul><li>dup</li><li>dup</li></ul>');
+		const items = element.querySelectorAll('li');
+		const paragraphs = [paragraph('p0', '- dup'), paragraph('p1', '- dup')];
+		const first = document.createRange();
+		first.setStart(items[0].firstChild as Node, 0);
+		first.setEnd(items[0].firstChild as Node, 3);
+		expect(attributeSelection(element, first, paragraphs)).toEqual({ paragraphId: 'p0' });
+		const second = document.createRange();
+		second.setStart(items[1].firstChild as Node, 0);
+		second.setEnd(items[1].firstChild as Node, 3);
+		expect(attributeSelection(element, second, paragraphs)).toEqual({ paragraphId: 'p1' });
+	});
+
+	it('refuses a paragraph that contributes more than one list item', () => {
+		const element = unit('<ul><li>alpha</li><li>beta</li><li>gamma</li></ul>');
+		const items = element.querySelectorAll('li');
+		const result = attributeSelection(element, rangeOnText(items[1] as Node, 0, 4), [
+			paragraph('p0', '- alpha\n- beta'),
+			paragraph('p1', '- gamma'),
+		]);
+		expect(result).toEqual({ reason: 'unverifiable' });
+	});
+
+	it('refuses adjacent lists with different types', () => {
+		const element = unit(
+			'<ul><li>alpha</li><li>beta</li></ul><ol><li>gamma</li></ol>',
+		);
+		const items = element.querySelectorAll('li');
+		const result = attributeSelection(element, rangeOnText(items[1] as Node, 0, 4), [
+			paragraph('p0', '- alpha\n- beta'),
+			paragraph('p1', '1. gamma'),
+		]);
+		expect(result).toEqual({ reason: 'unverifiable' });
+	});
+
+	it('refuses nested list items', () => {
+		const element = unit('<ul><li>alpha<ul><li>beta</li></ul></li></ul>');
+		const items = element.querySelectorAll('li');
+		const result = attributeSelection(element, rangeOnText(items[1] as Node, 0, 4), [
+			paragraph('p0', '- alpha\n  - beta'),
+			paragraph('p1', '- gamma'),
+		]);
+		expect(result).toEqual({ reason: 'unverifiable' });
+	});
+
 	it('refuses a list whose element count does not match the paragraphs', () => {
 		const element = unit('<ul><li>alpha beta</li></ul>');
 		const items = element.querySelector('li');

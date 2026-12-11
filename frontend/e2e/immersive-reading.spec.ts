@@ -533,6 +533,100 @@ test.describe('阶段 3 沉浸阅读首批', () => {
 		await expect(page.getByTestId('reading-focus-context')).toContainText('重复');
 	});
 
+	test('列表选区仅在结构可证明时归属，混合列表类型拒绝', async ({ page }) => {
+		await login(page);
+		const projectId = await createProject(page, `E2E 列表归属 ${Date.now()}`);
+		const upload = async (filename: string, content: string): Promise<string> => {
+			const response = await page.request.post(
+				`/api/resources/import?filename=${filename}&projectId=${projectId}`,
+				{
+					headers: { 'content-type': 'application/octet-stream' },
+					data: Buffer.from(content),
+				},
+			);
+			expect(response.status()).toBe(201);
+			const id = ((await response.json()) as { id: string }).id;
+			createdResources.push(id);
+			return id;
+		};
+		const mixedId = await upload(
+			'mixed-list.md',
+			['- alpha', '- beta', '', '1. gamma'].join(String.fromCharCode(10)),
+		);
+		const dupId = await upload(
+			'dup-list.md',
+			['- dup', '', '- dup'].join(String.fromCharCode(10)),
+		);
+		const mixedSession = await createSession(page, projectId, mixedId);
+		await page.goto(readingUrl(mixedId, projectId, mixedSession));
+
+		// p0 contains two bullet items, p1 is an ordered list: the old first-list
+		// count (2) equalled the paragraph count (2) and mapped beta to p1.
+		const mixedUnit = page.locator('[data-paragraph-id="p0"]');
+		await expect(mixedUnit).toHaveAttribute('data-paragraph-ids', JSON.stringify(['p0', 'p1']));
+		await mixedUnit
+			.locator('li', { hasText: 'beta' })
+			.evaluate((item) => {
+				const range = document.createRange();
+				range.selectNodeContents(item);
+				const selection = window.getSelection();
+				selection?.removeAllRanges();
+				selection?.addRange(range);
+			});
+		await page.getByTestId('reading-pane').dispatchEvent('pointerup');
+		await expect(page.getByTestId('reading-selection-hint')).toContainText(
+			'无法确认选文属于哪一段',
+		);
+		await expect(page.getByTestId('reading-focus-context')).toHaveCount(0);
+
+		// One item per paragraph is provable; repeated text maps by element order.
+		const dupSession = await createSession(page, projectId, dupId);
+		await page.goto(readingUrl(dupId, projectId, dupSession));
+		const dupUnit = page.locator('[data-paragraph-id="p0"]');
+		await expect(dupUnit).toHaveAttribute('data-paragraph-ids', JSON.stringify(['p0', 'p1']));
+		const items = dupUnit.locator('li');
+		await items.nth(0).evaluate((item) => {
+			const range = document.createRange();
+			range.selectNodeContents(item);
+			const selection = window.getSelection();
+			selection?.removeAllRanges();
+			selection?.addRange(range);
+		});
+		await page.getByTestId('reading-pane').dispatchEvent('pointerup');
+		await expect(page.getByTestId('reading-focus-context')).toContainText('p0');
+
+		await items.nth(1).evaluate((item) => {
+			const range = document.createRange();
+			range.selectNodeContents(item);
+			const selection = window.getSelection();
+			selection?.removeAllRanges();
+			selection?.addRange(range);
+		});
+		await dupUnit.focus();
+		await page.keyboard.press('Enter');
+		const focus = page.getByTestId('reading-focus-context');
+		await expect(focus).toContainText('p1');
+		await expect(focus).not.toContainText('p0');
+
+		// The submitted paragraph id matches the second item's server segment.
+		await page.getByTestId('reading-composer').fill('这一段是什么？只依据所选段落回答。');
+		await page.getByTestId('reading-send').click();
+		await page.getByTestId('mentor-activity-toggle').last().click();
+		const citation = page.getByTestId('mentor-citation').first();
+		await expect(citation).toContainText('第 2 段');
+		await expandCitation(citation);
+		const segment = await page.request.get(
+			`/api/resources/${dupId}/segments/p1?projectId=${projectId}`,
+		);
+		expect(segment.status()).toBe(200);
+		expect(((await segment.json()) as { text: string }).text).toContain('dup');
+		await citation.getByTestId('citation-jump').click();
+		await expect(page.getByTestId('reading-highlight')).toHaveAttribute(
+			'data-paragraph-ids',
+			JSON.stringify(['p0', 'p1']),
+		);
+	});
+
 	test('硬切续段选区按位置归属，跨切点拒绝', async ({ page }) => {
 		await login(page);
 		const projectId = await createProject(page, `E2E 硬切选区 ${Date.now()}`);

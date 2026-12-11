@@ -31,10 +31,6 @@ const FENCE_OPEN = /^ {0,3}(?:`{3,}|~{3,})[^\n]*(?:\n|$)/;
 const FENCE_CLOSE_LINE = /^ {0,3}(?:`{3,}|~{3,})\s*$/;
 const LIST_ITEM = /^ {0,3}(?:[-+*]|\d{1,9}[.)])\s+/;
 
-function firstLine(text: string): string {
-	return text.split('\n')[0] ?? '';
-}
-
 function buildScale(
 	paragraphs: ResourceTextParagraph[],
 	contents: string[],
@@ -129,7 +125,7 @@ function attributeCode(
 	return mapRange(code, range, scale, 'cross_paragraph');
 }
 
-function listItemIndex(list: Element, node: Node): number | null {
+function directItemIndex(list: Element, node: Node): number | null {
 	const element =
 		node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
 	const item = element?.closest('li');
@@ -138,16 +134,38 @@ function listItemIndex(list: Element, node: Node): number | null {
 	return index >= 0 ? index : null;
 }
 
+/** A paragraph proves one top-level list item only if it has no later marker line. */
+function isSingleListItem(paragraph: ResourceTextParagraph): boolean {
+	const lines = paragraph.text.split('\n');
+	if (!LIST_ITEM.test(lines[0] ?? '')) return false;
+	return !lines.slice(1).some((line) => LIST_ITEM.test(line));
+}
+
+function topLevelLists(unit: Element): Element[] {
+	return Array.from(unit.querySelectorAll('ul, ol')).filter(
+		(element) => !element.parentElement?.closest('ul, ol'),
+	);
+}
+
 function attributeList(
-	list: Element,
+	unit: Element,
 	range: Range,
 	paragraphs: ResourceTextParagraph[],
 ): SelectionAttribution {
-	// Only a list with exactly one item per server paragraph has a verifiable
-	// element-to-paragraph mapping.
+	// One rendered list with exactly one direct item per paragraph is the only
+	// structure that proves the element-to-paragraph mapping. Multiple lists
+	// (mixed bullet/ordered), multi-item paragraphs and nested lists are refused
+	// rather than inferred from counts.
+	const lists = topLevelLists(unit);
+	if (lists.length !== 1) return { reason: 'unverifiable' };
+	const list = lists[0];
 	if (list.children.length !== paragraphs.length) return { reason: 'unverifiable' };
-	const start = listItemIndex(list, range.startContainer);
-	const end = listItemIndex(list, range.endContainer);
+	if (!Array.from(list.children).every((child) => child.tagName === 'LI')) {
+		return { reason: 'unverifiable' };
+	}
+	if (!paragraphs.every(isSingleListItem)) return { reason: 'unverifiable' };
+	const start = directItemIndex(list, range.startContainer);
+	const end = directItemIndex(list, range.endContainer);
 	if (start === null || end === null) return { reason: 'unverifiable' };
 	return start === end
 		? { paragraphId: paragraphs[start].paragraphId }
@@ -182,9 +200,8 @@ export function attributeSelection(
 	if (code && FENCE_OPEN.test(paragraphs[0].text)) {
 		return attributeCode(code, range, paragraphs);
 	}
-	const list = unit.querySelector('ul, ol');
-	if (list && paragraphs.every((paragraph) => LIST_ITEM.test(firstLine(paragraph.text)))) {
-		return attributeList(list, range, paragraphs);
+	if (topLevelLists(unit).length > 0) {
+		return attributeList(unit, range, paragraphs);
 	}
 	return attributeText(unit, range, paragraphs);
 }
