@@ -29,14 +29,14 @@ export function KnowledgeNodeStatus({
 			</p>
 		);
 	}
-	if (isLoading || (!nodes && !isError)) {
+	if (isLoading) {
 		return (
 			<p className="text-xs text-text-tertiary" data-testid={testId} data-state="loading">
 				知识点状态读取中…
 			</p>
 		);
 	}
-	if (isError || !nodes) {
+	if (isError) {
 		return (
 			<div className="flex flex-wrap items-center gap-2 text-xs" data-testid={testId} data-state="error">
 				<span className="text-text-tertiary">知识点状态暂不可用</span>
@@ -46,6 +46,13 @@ export function KnowledgeNodeStatus({
 					</Button>
 				)}
 			</div>
+		);
+	}
+	if (!nodes) {
+		return (
+			<p className="text-xs text-text-tertiary" data-testid={testId} data-state="not-queried">
+				尚未查询知识点
+			</p>
 		);
 	}
 	const byId = new Map(nodes.map((node) => [node.id, node]));

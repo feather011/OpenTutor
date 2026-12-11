@@ -19,7 +19,7 @@ import type {
 import {
 	useAddReviewItem,
 	useConfirmQuestionBankImport,
-	useLearningKnowledgeNodesByProject,
+	useLearningKnowledgeNodes,
 	useLearningProjects,
 	usePreviewQuestionBankImport,
 	useQuestionBankItems,
@@ -171,7 +171,7 @@ function BankItemCard({
 	onRetryNodes,
 }: {
 	item: QuestionBankItem;
-	nodes: KnowledgeNode[];
+	nodes: KnowledgeNode[] | undefined;
 	nodesLoading: boolean;
 	nodesError: boolean;
 	onRetryNodes: () => void;
@@ -199,7 +199,7 @@ function BankItemCard({
 	// the page may stay open across local midnight.
 	const addDate = () => (item.review ? date : dateTouched && date ? date : todayKey());
 
-	const projectNodes = nodes.filter((node) => node.projectId === item.projectId);
+	const projectNodes = (nodes ?? []).filter((node) => node.projectId === item.projectId);
 
 	return (
 		<Card data-testid="question-bank-item">
@@ -464,7 +464,7 @@ function QuestionBankManagement({ onReview }: { onReview: () => void }) {
 	const projectId = searchParams.get('projectId') ?? '';
 	const nodeId = searchParams.get('nodeId') ?? '';
 	const projects = useLearningProjects();
-	const nodes = useLearningKnowledgeNodesByProject(projectId || undefined);
+	const nodes = useLearningKnowledgeNodes({ projectId: projectId || undefined });
 	const items = useQuestionBankItems(projectId || undefined, nodeId || undefined);
 
 	const setParam = (key: string, value: string) => {
@@ -564,7 +564,7 @@ function QuestionBankManagement({ onReview }: { onReview: () => void }) {
 							<BankItemCard
 								key={item.id}
 								item={item}
-								nodes={nodes.data ?? []}
+								nodes={nodes.data}
 								nodesLoading={nodes.isLoading}
 								nodesError={nodes.isError}
 								onRetryNodes={() => void nodes.refetch()}

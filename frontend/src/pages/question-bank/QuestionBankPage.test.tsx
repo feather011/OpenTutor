@@ -25,12 +25,13 @@ const mocks = vi.hoisted(() => ({
 		refetch: vi.fn(),
 	},
 	nodes: {
-		data: [] as Array<{ id: string; projectId: string; title: string }>,
+		data: [] as Array<{ id: string; projectId: string; title: string }> | undefined,
 		isLoading: false,
 		isError: false,
 		error: null as unknown,
 		refetch: vi.fn(),
 	},
+	nodesProject: undefined as string | undefined,
 	addReview: { mutateAsync: vi.fn(), isPending: false },
 	reschedule: { mutateAsync: vi.fn(), isPending: false },
 	preview: { mutateAsync: vi.fn(), isPending: false },
@@ -41,7 +42,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/hooks/use-learning-data', () => ({
 	useQuestionBankItems: () => mocks.items,
 	useLearningProjects: () => mocks.projects,
-	useLearningKnowledgeNodesByProject: () => mocks.nodes,
+	useLearningKnowledgeNodes: (options: { projectId?: string } = {}) => {
+		mocks.nodesProject = options.projectId;
+		return mocks.nodes;
+	},
 	useAddReviewItem: () => mocks.addReview,
 	useRescheduleReviewItem: () => mocks.reschedule,
 	usePreviewQuestionBankImport: () => mocks.preview,
@@ -100,7 +104,14 @@ beforeEach(() => {
 		mutateAsync: vi.fn().mockResolvedValue({}),
 		isPending: false,
 	};
-	mocks.nodes = { ...mocks.nodes, data: [] };
+	mocks.nodes = {
+		data: [],
+		isLoading: false,
+		isError: false,
+		error: null,
+		refetch: vi.fn(),
+	};
+	mocks.nodesProject = undefined;
 });
 
 describe('QuestionBankPage', () => {
@@ -419,7 +430,14 @@ describe('QuestionBankPage', () => {
 		expect(screen.getByTestId('node-chips-qb-1').textContent).toContain('知识点：特征值');
 		cleanup();
 
-		mocks.nodes = { ...mocks.nodes, data: [] };
+		mocks.nodes = {
+		data: [],
+		isLoading: false,
+		isError: false,
+		error: null,
+		refetch: vi.fn(),
+	};
+	mocks.nodesProject = undefined;
 		renderPage();
 		expect(screen.getByTestId('node-chips-qb-1').textContent).toContain('知识点不可用');
 		cleanup();
@@ -430,6 +448,71 @@ describe('QuestionBankPage', () => {
 			error: new Error('nodes failed'),
 		};
 		renderPage();
+		expect(screen.getByTestId('node-chips-qb-1').textContent).toContain(
+			'知识点状态暂不可用',
+		);
+		expect(screen.getByTestId('node-chips-qb-1').textContent).not.toContain('未关联');
+	});
+
+	it('全部项目下每条题目用自己项目的有效节点解析', () => {
+		mocks.items = {
+			...mocks.items,
+			data: [
+				{ ...ITEM, id: 'qb-1', projectId: 'p-1', knowledgeNodeIds: ['n-1'] },
+				{ ...ITEM, id: 'qb-2', projectId: 'p-2', knowledgeNodeIds: ['n-2'] },
+			],
+		};
+		mocks.nodes = {
+			...mocks.nodes,
+			data: [
+				{ id: 'n-1', projectId: 'p-1', title: '项目一节点' },
+				{ id: 'n-2', projectId: 'p-2', title: '项目二节点' },
+			],
+		};
+		render(
+			<MemoryRouter initialEntries={['/question-bank?view=manage']}>
+				<QuestionBankPage />
+			</MemoryRouter>,
+		);
+		expect(mocks.nodesProject).toBeUndefined();
+		expect(screen.getByTestId('node-chips-qb-1').textContent).toContain('项目一节点');
+		expect(screen.getByTestId('node-chips-qb-2').textContent).toContain('项目二节点');
+	});
+
+	it('项目未选择且节点尚未查询时显示尚未查询，不显示不可用', () => {
+		mocks.items = {
+			...mocks.items,
+			data: [{ ...ITEM, knowledgeNodeIds: ['n-1'] }],
+		};
+		mocks.nodes = {
+			...mocks.nodes,
+			data: undefined,
+			isLoading: false,
+			isError: false,
+		};
+		render(
+			<MemoryRouter initialEntries={['/question-bank?view=manage']}>
+				<QuestionBankPage />
+			</MemoryRouter>,
+		);
+		expect(screen.getByTestId('node-chips-qb-1').dataset.state).toBe('not-queried');
+		expect(screen.getByTestId('node-chips-qb-1').textContent).toContain('尚未查询知识点');
+		expect(screen.getByTestId('node-chips-qb-1').textContent).not.toContain('知识点不可用');
+	});
+
+	it('切换项目时按项目重新查询节点；查询失败显示失败而非未关联', () => {
+		mocks.items = {
+			...mocks.items,
+			data: [{ ...ITEM, knowledgeNodeIds: ['n-1'] }],
+		};
+		mocks.nodes = {
+			...mocks.nodes,
+			data: undefined,
+			isError: true,
+			error: new Error('nodes failed'),
+		};
+		renderPage();
+		expect(mocks.nodesProject).toBe('p-1');
 		expect(screen.getByTestId('node-chips-qb-1').textContent).toContain(
 			'知识点状态暂不可用',
 		);
