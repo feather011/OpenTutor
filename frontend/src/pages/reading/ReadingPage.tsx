@@ -30,14 +30,13 @@ import {
 	useSetMentorSessionResources,
 	useStartQuickPractice,
 } from '@/hooks/use-learning-data';
-import {
-	buildReadingUnits,
-	paragraphIdForSelection,
-	type ReadingUnit,
-} from '@/lib/reading-markdown';
+import { buildReadingUnits, type ReadingUnit } from '@/lib/reading-markdown';
 import { clearRecentReading, writeRecentReading } from '@/lib/reading-recent';
+import { attributeSelection } from '@/lib/reading-selection';
 
 const POSITION_PREFIX = 'opentutor.reading-position.v1';
+const UNVERIFIABLE_SELECTION =
+	'无法确认选文属于哪一段，请缩小到单个段落内的连续文字后重试。';
 
 function detailsReason(error: unknown): string | undefined {
 	if (!(error instanceof ApiRequestError)) return undefined;
@@ -344,15 +343,23 @@ export function ReadingPage() {
 			const paragraphIds = anchor.dataset.paragraphIds;
 			const ids = paragraphIds ? (JSON.parse(paragraphIds) as string[]) : [];
 			if (ids.length > 1) {
-				const paragraphs = textQuery.data?.paragraphs ?? [];
-				const unit: ReadingUnit = {
-					paragraphs: paragraphs.filter((paragraph) => ids.includes(paragraph.paragraphId)),
-					markdown: '',
-				};
-				const paragraphId = paragraphIdForSelection(unit, text);
-				return paragraphId
-					? { paragraphId, text }
-					: ({ error: '请只在单个段落内选择文字。' } as const);
+				const all = textQuery.data?.paragraphs ?? [];
+				const ordered = ids
+					.map((id) => all.find((paragraph) => paragraph.paragraphId === id))
+					.filter((paragraph): paragraph is ResourceTextParagraph => paragraph !== undefined);
+				if (ordered.length !== ids.length) {
+					return { error: UNVERIFIABLE_SELECTION } as const;
+				}
+				const attribution = attributeSelection(anchor, selected.getRangeAt(0), ordered);
+				if ('reason' in attribution) {
+					return {
+						error:
+							attribution.reason === 'cross_paragraph'
+								? '请只在单个段落内选择文字。'
+								: UNVERIFIABLE_SELECTION,
+					} as const;
+				}
+				return { paragraphId: attribution.paragraphId, text };
 			}
 			const paragraphId = anchor.dataset.paragraphId;
 			return paragraphId ? { paragraphId, text } : null;
@@ -373,15 +380,23 @@ export function ReadingPage() {
 
 	// The selected quote is a display-only composer attachment. The server still
 	// resolves the paragraph and supplies the verified source evidence.
+	const rejectSelection = useCallback((message: string) => {
+		// A refused selection must not leave an earlier, unrelated focus visible:
+		// the learner could send evidence they no longer see selected.
+		setFocus(null);
+		setFocusSnippet('');
+		setSelectionHint(message);
+	}, []);
+
 	const enterMentorWithSelection = useCallback(() => {
 		const selected = readTextSelection();
 		if (!selected) return;
 		if ('error' in selected) {
-			setSelectionHint(selected.error);
+			rejectSelection(selected.error);
 			return;
 		}
 		attachFocusSnippet(selected.paragraphId, selected.text);
-	}, [attachFocusSnippet, readTextSelection]);
+	}, [attachFocusSnippet, readTextSelection, rejectSelection]);
 
 	// Keyboard selection (Shift + arrows) is the same evidence as a mouse
 	// selection. Attach only when Shift is released: attaching moves focus to the
@@ -559,7 +574,7 @@ export function ReadingPage() {
 					event.preventDefault();
 					const selected = readTextSelection(event.currentTarget);
 					if (selected && 'error' in selected) {
-						setSelectionHint(selected.error);
+						rejectSelection(selected.error);
 						return;
 					}
 					if (selected) {
@@ -569,9 +584,7 @@ export function ReadingPage() {
 					if (ids.length > 1) {
 						// A grouped unit spans several server paragraphs; binding the whole
 						// group to one id would claim evidence the learner did not select.
-						setFocus(null);
-						setFocusSnippet('');
-						setSelectionHint('这一块包含多个原文段落，请先用鼠标或 Shift+方向键选中其中一段。');
+						rejectSelection('这一块包含多个原文段落，请先用鼠标或 Shift+方向键选中其中一段。');
 						return;
 					}
 					const text = event.currentTarget.textContent?.trim() ?? '';

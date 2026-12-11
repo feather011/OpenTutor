@@ -97,3 +97,34 @@
 - `e2e/web-import.spec.ts` **3 passed**、`e2e/resources.spec.ts` **5 passed**（PDF/TXT/网页快照回归）。
 - 未验证：真实光标浏览环境下的 Shift+方向键手速操作（测试用程序化选区 + Enter 验证映射）；PostgreSQL、多进程。
 
+
+## 7. 选区归属改为 DOM 位置（2026-12-12，第三提交）
+
+### 问题
+
+`paragraphIdForSelection` 用“选中文字是否包含在段落文字中”判断归属。跨段选区的文字可能恰好等于另一段（例如列表项 `alpha` + `beta` 连起来等于第三项 `alphabeta`），会被误归属；重复文本则可能因多处命中被错误拒绝或归属。
+
+### 实现
+
+新增 `frontend/src/lib/reading-selection.ts`，按 DOM 位置与经过验证的比例尺判定归属，选中文字不再参与匹配：
+
+- 单段单元：直接返回该段 ID（位置与证据一致）。
+- 围栏代码单元：把每段代码内容（去掉首段开始围栏、末段结束围栏）按 `continues` 规则拼接成期望的代码文本（空行分段拼接单个换行；硬切续段直接相接），与 `pre code` 的 `textContent` 完全比对；通过后用 Range 从代码起点量出选区起止字符偏移，按偏移落在哪一段决定归属。起点/终点不在代码体内（如整块选择）视为跨段。
+- 列表单元：仅当列表元素数量与段落数量一致时，用选区的 `li` 元素索引映射；否则拒绝。
+- 其余多段单元（硬切散文）：仅当元素 `textContent` 与服务端段落按 `continues` 拼接的结果完全一致时，按字符偏移映射；出现 Markdown 语法导致渲染文字变化时拒绝。
+- 拒绝时统一清空已有焦点（避免旧焦点被误发），提示“请只在单个段落内选择文字”或“无法确认选文属于哪一段，请缩小到单个段落内的连续文字后重试”。
+
+`ReadingPage` 删除 `paragraphIdForSelection` 调用；`reading-markdown.ts` 不再导出文字匹配函数。服务端契约不变（继续使用 `pN` 与 `continues`）。
+
+### 验证（第三提交）
+
+隔离环境：SQLite `backend/var/e2e-reading-attr-20261212.db`，后端 8022（Fake Runtime），前端 5182；未调用付费模型。
+
+- 新增 `src/lib/reading-selection.test.ts` → **10 passed**：单段、跨段同文、重复代码行、跨代码块边界、硬切散文与硬切代码、渲染文字不一致、列表元素映射、列表数量不符、代码文字不符。
+- 前端全量 `node scripts/run-tests.mjs run --maxWorkers=1` → **70 files / 1105 tests passed**；`npm run typecheck`、`npm run lint`、`npm run build` 通过。
+- 阅读 E2E → **17 passed**，新增：
+  - “选区归属按 DOM 位置判定”：代码块跨 p0/p1 的选区文字为 `alpha\n\nbeta`，规范化后等于 p2 的 `alpha beta`，旧文字匹配会误归属 p2；现按位置拒绝且无焦点。重复代码行 `dup`：鼠标选第一行归 p3，键盘选第二行归 p4；发送后引用为第 5 段（p4），segment API 一致。同一段内重复“重复”选第二次仍归 p5。
+  - “硬切续段选区按位置归属”：2000 个 `A` + `BCDE` 的单元中，选 `BCDE` 归 p1；跨切点选区拒绝且清空焦点。
+- 既有 Markdown、键盘、TXT、选段/引用回跳、位置恢复、PDF/扫描件/页数上限、跨资料往返、手机切换全部通过；`continues` 自然分段、硬切与 emoji 用例保持通过；后端本轮未改动。
+- 未验证：其他浏览器对块级元素 `Selection.toString` 的换行差异（归属使用 Range 偏移，不依赖该字符串）；开启光标浏览后的手工 Shift+方向键。
+

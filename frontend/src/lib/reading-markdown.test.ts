@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ResourceTextParagraph } from '@/domain/learning';
-import {
-	buildReadingUnits,
-	normalizeMarkdownText,
-	paragraphIdForSelection,
-	stripRelativeResourceLinks,
-} from '@/lib/reading-markdown';
+import { buildReadingUnits, stripRelativeResourceLinks } from '@/lib/reading-markdown';
 
 function paragraph(
 	paragraphId: string,
@@ -51,16 +46,6 @@ describe('reading markdown units', () => {
 		expect(units[0].markdown).toContain('- 条目一');
 		expect(units[0].markdown).toContain('- 条目二');
 		expect(units[1].paragraphs[0].paragraphId).toBe('p2');
-	});
-
-	it('maps a selection inside a grouped unit to one server paragraph', () => {
-		const units = buildReadingUnits([
-			paragraph('p0', '```js\nconst a = 1;'),
-			paragraph('p1', 'const b = 2;\n```'),
-		]);
-		const unit = units[0];
-		expect(paragraphIdForSelection(unit, 'const b = 2;')).toBe('p1');
-		expect(paragraphIdForSelection(unit, 'const a = 1;\n\nconst b = 2;')).toBeNull();
 	});
 
 	it('keeps every paragraph when a single list item is followed by other content', () => {
@@ -137,9 +122,5 @@ describe('reading markdown units', () => {
 	it('leaves code spans and fenced code blocks untouched', () => {
 		const text = ['链接 `[x](a.md)` 保留写法', '```', '[y](b.md)', '```'].join('\n');
 		expect(stripRelativeResourceLinks(text)).toBe(text);
-	});
-
-	it('normalizes markdown syntax for selection matching', () => {
-		expect(normalizeMarkdownText('## 标题\n\n- **重点** [链接](x.md)')).toBe('标题 重点 链接');
 	});
 });

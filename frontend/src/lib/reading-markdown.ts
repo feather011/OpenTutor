@@ -114,37 +114,3 @@ export function buildReadingUnits(paragraphs: ResourceTextParagraph[]): ReadingU
 	}
 	return units;
 }
-
-/** Plain text approximation used only to map a selection inside a grouped unit. */
-export function normalizeMarkdownText(text: string): string {
-	return text
-		.split('\n')
-		.filter((line) => !FENCE.test(line))
-		.map((line) =>
-			line
-				.replace(/^ {0,3}(?:#{1,6}|>|[-+*]|\d{1,9}[.)])\s+/, '')
-				.replace(/^\s*\|?[\s:|-]+\|?\s*$/, ''),
-		)
-		.join('\n')
-		.replace(/!\[([^\]]*)]\([^)]*\)/g, '$1')
-		.replace(/\[([^\]]+)]\([^)]*\)/g, '$1')
-		.replace(/[*_~`]/g, '')
-		.replace(/<[^>]+>/g, '')
-		.replace(/\s+/g, ' ')
-		.trim();
-}
-
-export function paragraphIdForSelection(
-	unit: ReadingUnit,
-	selectedText: string,
-): string | null {
-	if (unit.paragraphs.length === 1) {
-		return unit.paragraphs[0].paragraphId;
-	}
-	const selected = normalizeMarkdownText(selectedText);
-	if (!selected) return null;
-	const matches = unit.paragraphs.filter((paragraph) =>
-		normalizeMarkdownText(paragraph.text).includes(selected),
-	);
-	return matches.length === 1 ? matches[0].paragraphId : null;
-}

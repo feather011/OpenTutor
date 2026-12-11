@@ -98,19 +98,29 @@ test.describe('阶段 3 沉浸阅读首批', () => {
 		await expect(citation.getByTestId('citation-jump')).toBeVisible();
 	}
 
-	async function selectCodeLine(page: Page, unitId: string, text: string): Promise<void> {
+	async function selectCodeLine(
+		page: Page,
+		unitId: string,
+		text: string,
+		occurrence = 0,
+	): Promise<void> {
 		const selected = await page
 			.locator(`[data-paragraph-id="${unitId}"] pre code`)
-			.evaluate((code, wanted) => {
-				const line = Array.from(code.children).find((element) => element.textContent === wanted);
-				if (!line) return false;
-				const range = document.createRange();
-				range.selectNodeContents(line);
-				const selection = window.getSelection();
-				selection?.removeAllRanges();
-				selection?.addRange(range);
-				return true;
-			}, text);
+			.evaluate(
+				(code, { wanted, index }) => {
+					const line = Array.from(code.children).filter(
+						(element) => element.textContent === wanted,
+					)[index];
+					if (!line) return false;
+					const range = document.createRange();
+					range.selectNodeContents(line);
+					const selection = window.getSelection();
+					selection?.removeAllRanges();
+					selection?.addRange(range);
+					return true;
+				},
+				{ wanted: text, index: occurrence },
+			);
 		expect(selected).toBe(true);
 	}
 
@@ -413,6 +423,169 @@ test.describe('阶段 3 沉浸阅读首批', () => {
 			'data-paragraph-id',
 			'p1',
 		);
+	});
+
+	test('选区归属按 DOM 位置判定：跨段同文、重复段落与段内重复', async ({ page }) => {
+		await login(page);
+		const projectId = await createProject(page, `E2E 选区归属 ${Date.now()}`);
+		const content = [
+			'```',
+			'alpha',
+			'',
+			'beta',
+			'',
+			'alpha beta',
+			'```',
+			'',
+			'```',
+			'dup',
+			'',
+			'dup',
+			'```',
+			'',
+			'重复 重复',
+		].join(String.fromCharCode(10));
+		const upload = await page.request.post(
+			`/api/resources/import?filename=attribution.md&projectId=${projectId}`,
+			{
+				headers: { 'content-type': 'application/octet-stream' },
+				data: Buffer.from(content),
+			},
+		);
+		expect(upload.status()).toBe(201);
+		const resourceId = ((await upload.json()) as { id: string }).id;
+		createdResources.push(resourceId);
+		const sessionId = await createSession(page, projectId, resourceId);
+		await page.goto(readingUrl(resourceId, projectId, sessionId));
+
+		// Selecting p0→p1 spells "alpha beta", exactly the text of p2. Old text
+		// matching would attribute it to p2; the DOM position must refuse instead.
+		await expect(page.locator('[data-paragraph-id="p0"]')).toHaveAttribute(
+			'data-paragraph-ids',
+			JSON.stringify(['p0', 'p1', 'p2']),
+		);
+		await page.locator('[data-paragraph-id="p0"] pre code').evaluate((code) => {
+			const lines = Array.from(code.children);
+			const first = lines.find((element) => element.textContent === 'alpha');
+			const second = lines.find((element) => element.textContent === 'beta');
+			if (!first || !second) throw new Error('code lines missing');
+			const range = document.createRange();
+			range.setStart(first, 0);
+			range.setEnd(second, second.childNodes.length);
+			const selection = window.getSelection();
+			selection?.removeAllRanges();
+			selection?.addRange(range);
+		});
+		expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('alpha\n\nbeta');
+		await page.getByTestId('reading-pane').dispatchEvent('pointerup');
+		await expect(page.getByTestId('reading-selection-hint')).toContainText(
+			'请只在单个段落内选择文字',
+		);
+		await expect(page.getByTestId('reading-focus-context')).toHaveCount(0);
+
+		// Two identical lines: the mouse maps the first to p3 ...
+		const dupUnit = page.locator('[data-paragraph-id="p3"]');
+		await expect(dupUnit).toHaveAttribute('data-paragraph-ids', JSON.stringify(['p3', 'p4']));
+		await selectCodeLine(page, 'p3', 'dup', 0);
+		await page.getByTestId('reading-pane').dispatchEvent('pointerup');
+		await expect(page.getByTestId('reading-focus-context')).toContainText('p3');
+		await expect(page.getByTestId('reading-focus-context')).toContainText('dup');
+
+		// ... and the keyboard maps the second identical line to p4, then sends it.
+		await selectCodeLine(page, 'p3', 'dup', 1);
+		await dupUnit.focus();
+		await page.keyboard.press('Enter');
+		const focus = page.getByTestId('reading-focus-context');
+		await expect(focus).toContainText('p4');
+		await expect(focus).not.toContainText('p3');
+		await page.getByTestId('reading-composer').fill('这一段是什么？只依据所选段落回答。');
+		await page.getByTestId('reading-send').click();
+		await page.getByTestId('mentor-activity-toggle').last().click();
+		const citation = page.getByTestId('mentor-citation').first();
+		await expect(citation).toContainText('第 5 段');
+		await expandCitation(citation);
+		await expect(citation).toContainText('dup');
+		const segment = await page.request.get(
+			`/api/resources/${resourceId}/segments/p4?projectId=${projectId}`,
+		);
+		expect(segment.status()).toBe(200);
+		expect(((await segment.json()) as { text: string }).text).toContain('dup');
+
+		// Repeating text inside one paragraph still belongs to that paragraph.
+		const repeatUnit = page.locator('[data-paragraph-id="p5"]');
+		await repeatUnit.evaluate((element) => {
+			const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+			for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+				const value = node.textContent ?? '';
+				if (!value.includes('重复 重复')) continue;
+				const index = value.indexOf('重复 重复') + '重复 '.length;
+				const range = document.createRange();
+				range.setStart(node, index);
+				range.setEnd(node, index + '重复'.length);
+				const selection = window.getSelection();
+				selection?.removeAllRanges();
+				selection?.addRange(range);
+				return;
+			}
+		});
+		await page.getByTestId('reading-pane').dispatchEvent('pointerup');
+		await expect(page.getByTestId('reading-focus-context')).toContainText('p5');
+		await expect(page.getByTestId('reading-focus-context')).toContainText('重复');
+	});
+
+	test('硬切续段选区按位置归属，跨切点拒绝', async ({ page }) => {
+		await login(page);
+		const projectId = await createProject(page, `E2E 硬切选区 ${Date.now()}`);
+		const content = `${'A'.repeat(2000)}BCDE`;
+		const upload = await page.request.post(
+			`/api/resources/import?filename=hardcut.md&projectId=${projectId}`,
+			{
+				headers: { 'content-type': 'application/octet-stream' },
+				data: Buffer.from(content),
+			},
+		);
+		expect(upload.status()).toBe(201);
+		const resourceId = ((await upload.json()) as { id: string }).id;
+		createdResources.push(resourceId);
+		const sessionId = await createSession(page, projectId, resourceId);
+		await page.goto(readingUrl(resourceId, projectId, sessionId));
+		const unit = page.locator('[data-paragraph-id="p0"]');
+		await expect(unit).toHaveAttribute('data-paragraph-ids', JSON.stringify(['p0', 'p1']));
+
+		const selectOffsets = async (start: number, end: number) => {
+			await unit.evaluate(
+				(element, { from, to }) => {
+					const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+					for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+						if ((node.textContent ?? '').length < to) continue;
+						const range = document.createRange();
+						range.setStart(node, from);
+						range.setEnd(node, to);
+						const selection = window.getSelection();
+						selection?.removeAllRanges();
+						selection?.addRange(range);
+						return;
+					}
+					throw new Error('text node missing');
+				},
+				{ from: start, to: end },
+			);
+		};
+
+		// The tail belongs to the continuation paragraph.
+		await selectOffsets(2000, 2004);
+		await page.getByTestId('reading-pane').dispatchEvent('pointerup');
+		await expect(page.getByTestId('reading-focus-context')).toContainText('p1');
+		await expect(page.getByTestId('reading-focus-context')).toContainText('BCDE');
+
+		// A selection crossing the hard cut cannot be attributed to one chunk.
+		await selectOffsets(1998, 2002);
+		await unit.focus();
+		await page.keyboard.press('Enter');
+		await expect(page.getByTestId('reading-selection-hint')).toContainText(
+			'请只在单个段落内选择文字',
+		);
+		await expect(page.getByTestId('reading-focus-context')).toHaveCount(0);
 	});
 
 	test('Markdown 阅读、选段提问、引用高亮与位置恢复', async ({ page }) => {
