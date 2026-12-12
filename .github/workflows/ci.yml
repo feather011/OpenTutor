@@ -19,10 +19,12 @@ jobs:
       # uv.lock 把 agentscope 声明为 ../agentscope 的可编辑路径依赖，
       # 与 AGENTSCOPE_SETUP.md 记录的基准 commit 保持一致。
       - name: Checkout AgentScope baseline
-        run: |
-          git clone --depth 1 https://github.com/agentscope-ai/agentscope.git agentscope
-          git -C agentscope fetch --depth 1 origin 782bd43f
-          git -C agentscope checkout 782bd43f
+        uses: actions/checkout@v4
+        with:
+          repository: agentscope-ai/agentscope
+          ref: 782bd43f9f61788a1901fcc4e5486758491d387f
+          path: agentscope
+          persist-credentials: false
 
       - uses: astral-sh/setup-uv@v5
         with:
