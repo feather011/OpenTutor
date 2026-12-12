@@ -11,7 +11,7 @@
 cd backend
 OT_MENTOR_ENABLED=true \
 OT_MENTOR_FAKE_RUNTIME=true \
-OT_MENTOR_CREDENTIAL_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= \
+OT_MENTOR_CREDENTIAL_KEY="$(python -c 'import base64,os;print(base64.b64encode(os.urandom(32)).decode())')" \
 uv run uvicorn app.main:app --host 127.0.0.1 --port 8020
 
 # 2. 前端（projects / resources / tasks / knowledge / assessments / activities / studyPlan / mentorSessions 八个领域都要连真实后端）
