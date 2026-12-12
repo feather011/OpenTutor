@@ -23,7 +23,7 @@ OT_API_TARGET=http://127.0.0.1:8020 \
 npm run dev -- --port 5180
 ```
 
-数据库里需要两个账号（`python -m app seed-account`）：
+数据库里需要两个账号（`python -m app seed-account`）。下表是**本地 E2E 固定测试账号**，只用于本机测试，不是真实用户或生产凭据：
 
 | 账号 | 密码 | 用途 |
 | --- | --- | --- |

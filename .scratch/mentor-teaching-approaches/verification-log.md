@@ -2,7 +2,7 @@
 
 ## 2026-12-09 — 第 1 组：现有闭环基线（HEAD `79481a1`，未改产品代码）
 
-环境：隔离 SQLite `C:/Users/ffff1/AppData/Local/Temp/opentutor-v2-claude-baseline.db`，迁移至 `0035`，只创建 `bob`/`demo`；后端 8021 使用 `tests.e2e_web_server:app` + Fake Runtime + 受控网页连接；前端 5181 指向该后端。
+环境：隔离 SQLite `<临时目录>/opentutor-v2-claude-baseline.db`，迁移至 `0035`，只创建 `bob`/`demo`；后端 8021 使用 `tests.e2e_web_server:app` + Fake Runtime + 受控网页连接；前端 5181 指向该后端。
 
 ### 1.1 阅读页流程
 

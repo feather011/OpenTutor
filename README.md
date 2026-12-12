@@ -34,10 +34,6 @@ OpenTutor 的做法是：用**学习项目**组织资料、知识结构、任务
 
 ## 界面
 
-项目概览：目标、资源、任务与评估证据在同一个项目里。
-
-![项目概览](docs/assets/showcase/project-overview.png)
-
 阅读与导师引用：选中原文段落后提问，引用可展开并回到原文段落。
 
 ![阅读与导师引用](docs/assets/showcase/reading-citation.png)
@@ -45,6 +41,10 @@ OpenTutor 的做法是：用**学习项目**组织资料、知识结构、任务
 学习书：大纲确认后逐章生成、预览、编辑，并核验章节引用。
 
 ![学习书](docs/assets/showcase/learning-book.png)
+
+项目概览：目标、资源、任务与评估证据在同一个项目里。
+
+![项目概览](docs/assets/showcase/project-overview.png)
 
 练习结果：错题显示正确答案、解析与原文依据。
 
@@ -79,7 +79,7 @@ openspec/    已归档的主规格与变更记录
 
 前置：Python 3.11+、[uv](https://docs.astral.sh/uv/)、Node.js、npm、Git。
 
-以下命令以 bash 为例；PowerShell 可用 `Copy-Item .env.example .env` 复制配置，环境变量用 `$env:OT_PORT='8030'` 这类写法。
+以下命令以 bash 为例；PowerShell 可用 `Copy-Item .env.example .env` 复制配置，环境变量用 `$env:OT_PORT='8030'` 这类写法。后端与前端使用**两个独立终端**，命令都从仓库根目录开始。
 
 导师依赖指向独立的 AgentScope 源码目录（不在本仓库内），需要固定版本：
 
@@ -88,18 +88,17 @@ git clone https://github.com/agentscope-ai/agentscope.git agentscope
 git -C agentscope checkout 782bd43f
 ```
 
-### 后端
+### 终端 1：后端
+
+先准备配置，再启动后端：
 
 ```bash
 cd backend
 uv sync --extra mentor
 cp .env.example .env
-uv run alembic upgrade head
-printf '换成你自己的密码\n' | uv run python -m app seed-account alice
-uv run python -m app
 ```
 
-后端默认监听 `http://127.0.0.1:8020`。在 `backend/.env` 中启用导师：
+在 `backend/.env` 中启用导师，并填入一个稳定的加密密钥：
 
 ```dotenv
 OT_MENTOR_ENABLED=true
@@ -112,9 +111,17 @@ OT_MENTOR_CREDENTIAL_KEY=<base64 编码的 32 字节随机值>
 python -c "import base64,os;print(base64.b64encode(os.urandom(32)).decode())"
 ```
 
-密钥需要稳定保存；更换或丢失后，已保存的 Provider 凭据可能无法解密。不要提交 `.env`、数据库或真实密钥。
+密钥需要稳定保存；更换或丢失后，已保存的 Provider 凭据可能无法解密。**配置必须在启动前完成；后端启动后再修改 `.env`，需要重启后端才会生效。**不要提交 `.env`、数据库或真实密钥。
 
-### 前端
+```bash
+uv run alembic upgrade head
+uv run python -m app seed-account alice
+uv run python -m app
+```
+
+`seed-account` 会交互式提示输入并确认密码（不回显，也不进入命令历史），不需要把密码写进命令。后端默认监听 `http://127.0.0.1:8020`。
+
+### 终端 2：前端
 
 ```bash
 cd frontend
@@ -124,11 +131,11 @@ cp .env.example .env.local
 npm run dev -- --port 5180
 ```
 
-访问 `http://localhost:5180`，用刚创建的账号登录。前端默认是演示数据模式；使用真实后端时显式设置 `VITE_OT_DATA_SOURCE=api`。
+访问 `http://localhost:5180`，用刚创建的账号登录。前端默认是演示数据模式；使用真实后端时显式设置 `VITE_OT_DATA_SOURCE=api`。也可以只使用 Mock 数据或关闭导师开关，不影响资料、任务、评估等非 AI 功能。
 
 ### 配置真实模型
 
-登录后进入“设置 → 导师”，选择 Provider、填写模型名称与 API Key，保存并测试连接。调用会产生费用；密钥只保存在本地数据库的加密信封中，页面不会回显。也可以只使用 Mock 数据或关闭导师开关，不影响资料、任务、评估等非 AI 功能。
+登录后按界面操作：**设置 → 导师模型 → 填写凭据 → 测试连接 → 保存 → 确认凭据标记为「当前使用中」**。如果已有多条凭据，保存后点击「使用」切换到目标凭据。调用会产生费用；密钥只保存在本地数据库的加密信封中，页面不会回显。
 
 ### 运行测试
 
@@ -153,7 +160,7 @@ Playwright 需要独立后端、测试账号和浏览器环境，说明见 [fron
 ## 已知限制与验证范围
 
 - **真实模型仍属小样本**：首版验收使用 MiniMax-M2.7 走通导师、学习书、练习与路径。期间学习书章节有 2 次、学习路径有 1 次返回非 JSON，界面给出可重试错误；之后章节与路径各重试一次成功。**不能据此声称模型输出长期稳定。**
-- **网页导入**：功能已实现，并有受控传输的自动化测试；真实公网验收时本机 DNS 将公网域名解析到 `198.18.x` fake-IP，产品按 SSRF 策略拒绝，未放宽校验。用户已决定暂不作为首版发布阻断项；换到正常公网出口后仍需重新验收。
+- **网页导入**：功能已实现，并有受控传输的自动化测试；真实公网验收时本机 DNS 将公网域名解析到 `198.18.x` fake-IP，产品按 SSRF 策略拒绝，未放宽校验；换到正常公网出口后仍需重新验收。
 - **引用质量**：引用能回到原文，但检索到的段落不一定充分支持回答；引用数量不是正确率。
 - **PostgreSQL**：只在真实 PostgreSQL 上做过定向套件验证，不是全量兼容；SQLite 测试通过不等于 PostgreSQL 通过。
 - **阅读位置**：目前只保存在同一浏览器的 localStorage；跨设备/跨浏览器同步未实现、未验证。

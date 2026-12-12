@@ -55,10 +55,10 @@
 
 ### Codex 独立浏览器复验（2026-12-08）
 
-- 新建临时 SQLite 数据库 `C:/Users/ffff1/AppData/Local/Temp/opentutor-v2-codex-web-e2e.db`，迁移到 `0035`，只创建测试账号；隔离后端 18021 使用 `tests.e2e_web_server:app` 与 Fake Runtime，隔离前端 15181 指向该后端。
+- 新建临时 SQLite 数据库 `<临时目录>/opentutor-v2-codex-web-e2e.db`，迁移到 `0035`，只创建测试账号；隔离后端 18021 使用 `tests.e2e_web_server:app` 与 Fake Runtime，隔离前端 15181 指向该后端。
 - 为避免覆盖原截图，临时复制 `frontend/e2e/web-import.spec.ts`，仅替换四个截图输出路径，其他测试内容不变；指定独立 Playwright 输出目录。命令：`OT_E2E_BASE_URL=http://127.0.0.1:15181 npx playwright test e2e/codex-web-isolated.spec.ts --output <独立临时目录> --reporter=list`，结果 **3 passed (18.2s)**。
 - 覆盖网页预览、完整正文、确认、阅读、选段引用跳转、刷新恢复、取消、容量与 390px 布局。测试使用假模型与受控 HTML，不代表真实 Provider、真实公网或 PostgreSQL 验证。
-- 测试结束已停止本次隔离服务并核对端口不再监听；临时 spec 在比对内容后删除。原截图未覆盖；本次截图保存在 `C:/Users/ffff1/AppData/Local/Temp/opentutor-v2-web-e2e-output/`，隔离数据库保留在上述临时路径。
+- 测试结束已停止本次隔离服务并核对端口不再监听；临时 spec 在比对内容后删除。原截图未覆盖；本次截图保存在 `<临时目录>/opentutor-v2-web-e2e-output/`，隔离数据库保留在上述临时路径。
 
 ### Codex 独立 PostgreSQL 定向探针（2026-12-08）
 

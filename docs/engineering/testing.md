@@ -245,8 +245,9 @@ npm run dev -- --port 5180
 
 ```bash
 cd backend
-printf 'bob-password\n' | uv run python -m app seed-account bob
-printf 'dev-password\n' | uv run python -m app seed-account demo
+uv run python -m app seed-account bob
+uv run python -m app seed-account demo
+# 按提示输入密码；本地 E2E 固定测试密码见 frontend/e2e/README.md，仅用于本机测试
 ```
 
 运行：

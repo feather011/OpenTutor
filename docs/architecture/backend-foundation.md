@@ -724,13 +724,13 @@ OT_PORT=$PORT uv run uvicorn app.main:app --host 127.0.0.1 --port $PORT
 冒烟验证（默认 `session` 模式：先登录拿 Cookie，再访问业务端点）：
 
 ```bash
-# 1. 开通账号（密码只从终端提示或标准输入读，不进命令行参数）
-printf 'dev-password\n' | uv run python -m app seed-account demo
+# 1. 开通本机测试账号（按提示输入密码，不回显；下面的 $DEMO_PASSWORD 用同一密码）
+uv run python -m app seed-account demo
 
 # 2. 登录，把会话 Cookie 存进 curl 的 cookie jar
 curl -c /tmp/ot.cookies -X POST http://127.0.0.1:$PORT/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"username":"demo","password":"dev-password"}'
+  -d "{\"username\":\"demo\",\"password\":\"$DEMO_PASSWORD\"}"
 
 # 3. 带上 Cookie 访问业务端点
 curl -b /tmp/ot.cookies http://127.0.0.1:$PORT/api/auth/me

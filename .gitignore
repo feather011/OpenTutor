@@ -41,6 +41,8 @@ secrets/
 
 # 本地验收账号（含密码，绝不提交）
 .scratch/final-acceptance-2026-12-12/local-access.md
+.scratch/final-acceptance-2026-12-12/state.json
+.scratch/final-acceptance-2026-12-12/script*.cjs
 
 # ── 工具产物与临时文件 ───────────────────────────────────────────
 .playwright-cli/

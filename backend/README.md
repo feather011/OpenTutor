@@ -221,7 +221,7 @@ uv run mypy app tests
 Cookie，之后所有业务请求都靠它认证。账号由运维侧命令开通（无自助注册）：
 
 ```bash
-printf 'dev-password\n' | uv run python -m app seed-account alice
+uv run python -m app seed-account alice  # 按提示输入并确认密码，不回显
 ```
 
 `X-User-ID` 请求头是**默认关闭的开发开关**：只有 `OT_AUTH_MODE=header` 时它才是身份
